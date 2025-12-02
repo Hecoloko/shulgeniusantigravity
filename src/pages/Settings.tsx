@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ItemsSettings } from "@/components/settings/ItemsSettings";
 import { TagsSettings } from "@/components/settings/TagsSettings";
 import { ShulInfoSettings } from "@/components/settings/ShulInfoSettings";
+import { ProcessorSettings } from "@/components/settings/ProcessorSettings";
 
 const Settings = () => {
   const navigate = useNavigate();
@@ -111,9 +112,10 @@ const Settings = () => {
         </div>
 
         <Tabs defaultValue="items" className="w-full">
-          <TabsList className="grid w-full grid-cols-3">
+          <TabsList className="grid w-full grid-cols-4">
             <TabsTrigger value="items">Items & Products</TabsTrigger>
             <TabsTrigger value="tags">Tags</TabsTrigger>
+            <TabsTrigger value="processors">Payment Processors</TabsTrigger>
             <TabsTrigger value="shul">Shul Info</TabsTrigger>
           </TabsList>
           
@@ -123,6 +125,10 @@ const Settings = () => {
           
           <TabsContent value="tags">
             <TagsSettings />
+          </TabsContent>
+          
+          <TabsContent value="processors">
+            <ProcessorSettings />
           </TabsContent>
           
           <TabsContent value="shul">
