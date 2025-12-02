@@ -16,6 +16,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { EditMemberDialog } from "./EditMemberDialog";
 
 interface MembersTableProps {
   members: any[];
@@ -25,6 +26,7 @@ interface MembersTableProps {
 export function MembersTable({ members, onMemberUpdated }: MembersTableProps) {
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [editMember, setEditMember] = useState<any | null>(null);
 
   const handleDelete = async () => {
     if (!deleteId) return;
@@ -110,7 +112,7 @@ export function MembersTable({ members, onMemberUpdated }: MembersTableProps) {
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-2">
-                      <Button variant="ghost" size="sm">
+                      <Button variant="ghost" size="sm" onClick={() => setEditMember(member)}>
                         <Edit className="h-4 w-4" />
                       </Button>
                       <Button 
@@ -149,6 +151,15 @@ export function MembersTable({ members, onMemberUpdated }: MembersTableProps) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {editMember && (
+        <EditMemberDialog 
+          open={!!editMember}
+          onOpenChange={(open) => !open && setEditMember(null)}
+          onMemberUpdated={onMemberUpdated}
+          member={editMember}
+        />
+      )}
     </>
   );
 }
