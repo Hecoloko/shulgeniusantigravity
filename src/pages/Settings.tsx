@@ -13,6 +13,7 @@ import { ProcessorSettings } from "@/components/settings/ProcessorSettings";
 import { CommunicationsSettings } from "@/components/settings/CommunicationsSettings";
 import { WebsiteSettings } from "@/components/settings/WebsiteSettings";
 import { RecurringBillingManagement } from "@/components/settings/RecurringBillingManagement";
+import { CSVDataImporter } from "@/components/settings/CSVDataImporter";
 
 const Settings = () => {
   const navigate = useNavigate();
@@ -116,13 +117,14 @@ const Settings = () => {
         </div>
 
         <Tabs defaultValue="general" className="w-full">
-          <TabsList className="grid w-full grid-cols-6">
+          <TabsList className="grid w-full grid-cols-7">
             <TabsTrigger value="general">General</TabsTrigger>
             <TabsTrigger value="website">Website</TabsTrigger>
             <TabsTrigger value="financial">Financial</TabsTrigger>
             <TabsTrigger value="billing">Billing Customization</TabsTrigger>
             <TabsTrigger value="communications">Communications</TabsTrigger>
             <TabsTrigger value="quickbooks">QuickBooks Sync</TabsTrigger>
+            <TabsTrigger value="import">Import Data</TabsTrigger>
           </TabsList>
           
           <TabsContent value="general">
@@ -168,6 +170,10 @@ const Settings = () => {
                 <p className="text-muted-foreground">QuickBooks sync coming soon...</p>
               </CardContent>
             </Card>
+          </TabsContent>
+          
+          <TabsContent value="import">
+            <CSVDataImporter />
           </TabsContent>
         </Tabs>
       </main>
