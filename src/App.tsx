@@ -15,6 +15,8 @@ import Settings from "./pages/Settings";
 import PaymentSuccess from "./pages/PaymentSuccess";
 import Forms from "./pages/Forms";
 import FormBuilder from "./pages/FormBuilder";
+import Seating from "./pages/Seating";
+import SeatingBuilder from "./pages/SeatingBuilder";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -37,6 +39,8 @@ const App = () => (
           <Route path="/reports" element={<Reports />} />
           <Route path="/forms" element={<Forms />} />
           <Route path="/forms/:id" element={<FormBuilder />} />
+          <Route path="/seating" element={<Seating />} />
+          <Route path="/seating/:id" element={<SeatingBuilder />} />
           <Route path="/payment-success" element={<PaymentSuccess />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
