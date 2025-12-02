@@ -1079,7 +1079,7 @@ export type Database = {
         | "completed"
         | "failed"
         | "refunded"
-      processor_type: "stripe" | "charity" | "paypal" | "other"
+      processor_type: "stripe" | "charity" | "paypal" | "other" | "cardknox"
       subscription_status: "active" | "paused" | "cancelled" | "expired"
     }
     CompositeTypes: {
@@ -1231,7 +1231,7 @@ export const Constants = {
         "failed",
         "refunded",
       ],
-      processor_type: ["stripe", "charity", "paypal", "other"],
+      processor_type: ["stripe", "charity", "paypal", "other", "cardknox"],
       subscription_status: ["active", "paused", "cancelled", "expired"],
     },
   },
