@@ -10,6 +10,8 @@ import { ItemsSettings } from "@/components/settings/ItemsSettings";
 import { TagsSettings } from "@/components/settings/TagsSettings";
 import { ShulInfoSettings } from "@/components/settings/ShulInfoSettings";
 import { ProcessorSettings } from "@/components/settings/ProcessorSettings";
+import { CommunicationsSettings } from "@/components/settings/CommunicationsSettings";
+import { WebsiteSettings } from "@/components/settings/WebsiteSettings";
 
 const Settings = () => {
   const navigate = useNavigate();
@@ -127,15 +129,7 @@ const Settings = () => {
           </TabsContent>
           
           <TabsContent value="website">
-            <Card className="shadow-elegant">
-              <CardHeader>
-                <CardTitle>Website Settings</CardTitle>
-                <CardDescription>Configure your public-facing website settings</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-muted-foreground">Website configuration coming soon...</p>
-              </CardContent>
-            </Card>
+            <WebsiteSettings />
           </TabsContent>
           
           <TabsContent value="financial">
@@ -159,15 +153,7 @@ const Settings = () => {
           </TabsContent>
           
           <TabsContent value="communications">
-            <Card className="shadow-elegant">
-              <CardHeader>
-                <CardTitle>Communications</CardTitle>
-                <CardDescription>Email templates, notifications, and messaging settings</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-muted-foreground">Communications settings coming soon...</p>
-              </CardContent>
-            </Card>
+            <CommunicationsSettings />
           </TabsContent>
           
           <TabsContent value="quickbooks">
