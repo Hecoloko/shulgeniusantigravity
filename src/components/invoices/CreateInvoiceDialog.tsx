@@ -8,6 +8,13 @@ import { Loader2, Plus, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
+interface Item {
+  id: string;
+  name: string;
+  price: number | null;
+  campaign_id: string | null;
+}
+
 interface CreateInvoiceDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -18,16 +25,18 @@ interface CreateInvoiceDialogProps {
 export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated, preselectedMemberId }: CreateInvoiceDialogProps) {
   const [loading, setLoading] = useState(false);
   const [members, setMembers] = useState<any[]>([]);
+  const [items, setItems] = useState<Item[]>([]);
   const [selectedMember, setSelectedMember] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [notes, setNotes] = useState("");
   const [lineItems, setLineItems] = useState([
-    { description: "", quantity: 1, unit_price: 0 }
+    { item_id: "", description: "", quantity: 1, unit_price: 0 }
   ]);
 
   useEffect(() => {
     if (open) {
       fetchMembers();
+      fetchItems();
       // Set default due date to 30 days from now
       const defaultDue = new Date();
       defaultDue.setDate(defaultDue.getDate() + 30);
@@ -55,8 +64,24 @@ export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated, pres
     }
   };
 
+  const fetchItems = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('items')
+        .select('id, name, price, campaign_id')
+        .eq('is_active', true)
+        .order('name', { ascending: true });
+
+      if (error) throw error;
+      setItems(data || []);
+    } catch (error: any) {
+      console.error('Error fetching items:', error);
+      toast.error('Failed to load items');
+    }
+  };
+
   const addLineItem = () => {
-    setLineItems([...lineItems, { description: "", quantity: 1, unit_price: 0 }]);
+    setLineItems([...lineItems, { item_id: "", description: "", quantity: 1, unit_price: 0 }]);
   };
 
   const removeLineItem = (index: number) => {
@@ -67,7 +92,22 @@ export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated, pres
 
   const updateLineItem = (index: number, field: string, value: any) => {
     const updated = [...lineItems];
-    updated[index] = { ...updated[index], [field]: value };
+    
+    // If selecting an item from dropdown, populate description and price
+    if (field === 'item_id' && value) {
+      const selectedItem = items.find(item => item.id === value);
+      if (selectedItem) {
+        updated[index] = {
+          ...updated[index],
+          item_id: value,
+          description: selectedItem.name,
+          unit_price: selectedItem.price || 0
+        };
+      }
+    } else {
+      updated[index] = { ...updated[index], [field]: value };
+    }
+    
     setLineItems(updated);
   };
 
@@ -135,6 +175,7 @@ export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated, pres
       // Create invoice items
       const itemsToInsert = lineItems.map(item => ({
         invoice_id: invoice.id,
+        item_id: item.item_id || null,
         description: item.description,
         quantity: item.quantity,
         unit_price: item.unit_price,
@@ -153,7 +194,7 @@ export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated, pres
       setSelectedMember("");
       setDueDate("");
       setNotes("");
-      setLineItems([{ description: "", quantity: 1, unit_price: 0 }]);
+      setLineItems([{ item_id: "", description: "", quantity: 1, unit_price: 0 }]);
       
       onOpenChange(false);
       onInvoiceCreated();
@@ -224,50 +265,68 @@ export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated, pres
             </div>
 
             {lineItems.map((item, index) => (
-              <div key={index} className="flex gap-2">
-                <div className="flex-1">
-                  <Input
-                    placeholder="Description"
-                    value={item.description}
-                    onChange={(e) => updateLineItem(index, 'description', e.target.value)}
-                    disabled={loading}
-                  />
+              <div key={index} className="space-y-2 p-3 border rounded-lg">
+                <div className="flex gap-2">
+                  <div className="flex-1">
+                    <Label className="text-xs">Item</Label>
+                    <Select
+                      value={item.item_id}
+                      onValueChange={(value) => updateLineItem(index, 'item_id', value)}
+                      disabled={loading}
+                    >
+                      <SelectTrigger className="bg-background">
+                        <SelectValue placeholder="Select item" />
+                      </SelectTrigger>
+                      <SelectContent className="bg-background border z-50">
+                        {items.map((dbItem) => (
+                          <SelectItem key={dbItem.id} value={dbItem.id}>
+                            {dbItem.name} - ${(dbItem.price || 0).toFixed(2)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="w-24">
+                    <Label className="text-xs">Qty</Label>
+                    <Input
+                      type="number"
+                      min="1"
+                      value={item.quantity}
+                      onChange={(e) => updateLineItem(index, 'quantity', parseInt(e.target.value) || 1)}
+                      disabled={loading}
+                    />
+                  </div>
+                  <div className="w-32">
+                    <Label className="text-xs">Price</Label>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={item.unit_price}
+                      onChange={(e) => updateLineItem(index, 'unit_price', parseFloat(e.target.value) || 0)}
+                      disabled={loading}
+                    />
+                  </div>
+                  <div className="w-32">
+                    <Label className="text-xs">Total</Label>
+                    <div className="h-10 flex items-center font-medium">
+                      ${(item.quantity * item.unit_price).toFixed(2)}
+                    </div>
+                  </div>
+                  {lineItems.length > 1 && (
+                    <div className="flex items-end">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => removeLineItem(index)}
+                        disabled={loading}
+                      >
+                        <Trash2 className="h-4 w-4 text-destructive" />
+                      </Button>
+                    </div>
+                  )}
                 </div>
-                <div className="w-24">
-                  <Input
-                    type="number"
-                    min="1"
-                    placeholder="Qty"
-                    value={item.quantity}
-                    onChange={(e) => updateLineItem(index, 'quantity', parseInt(e.target.value) || 1)}
-                    disabled={loading}
-                  />
-                </div>
-                <div className="w-32">
-                  <Input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    placeholder="Price"
-                    value={item.unit_price}
-                    onChange={(e) => updateLineItem(index, 'unit_price', parseFloat(e.target.value) || 0)}
-                    disabled={loading}
-                  />
-                </div>
-                <div className="w-32 flex items-center font-medium">
-                  ${(item.quantity * item.unit_price).toFixed(2)}
-                </div>
-                {lineItems.length > 1 && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => removeLineItem(index)}
-                    disabled={loading}
-                  >
-                    <Trash2 className="h-4 w-4 text-destructive" />
-                  </Button>
-                )}
               </div>
             ))}
 

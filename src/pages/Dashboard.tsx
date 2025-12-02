@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Building2, Users, CreditCard, Calendar, LogOut, Loader2, BarChart3, DollarSign, Settings as SettingsIcon } from "lucide-react";
+import { Building2, Users, CreditCard, Calendar, LogOut, Loader2, BarChart3, DollarSign, Settings as SettingsIcon, FileText, Armchair } from "lucide-react";
 import { toast } from "sonner";
 import { useQuery } from "@tanstack/react-query";
 
@@ -139,6 +139,20 @@ const Dashboard = () => {
             >
               <BarChart3 className="h-4 w-4 mr-2" />
               Reports
+            </Button>
+            <Button 
+              variant="ghost" 
+              onClick={() => navigate("/forms")}
+            >
+              <FileText className="h-4 w-4 mr-2" />
+              Forms
+            </Button>
+            <Button 
+              variant="ghost" 
+              onClick={() => navigate("/seating")}
+            >
+              <Armchair className="h-4 w-4 mr-2" />
+              Seating
             </Button>
             <Button 
               variant="ghost" 
@@ -286,6 +300,28 @@ const Dashboard = () => {
               <div className="text-left">
                 <div className="font-semibold">View Reports</div>
                 <div className="text-xs text-muted-foreground">Analytics and data exports</div>
+              </div>
+            </Button>
+            <Button 
+              variant="outline" 
+              className="justify-start h-auto py-4 px-6"
+              onClick={() => navigate("/forms")}
+            >
+              <FileText className="h-5 w-5 mr-3 text-primary" />
+              <div className="text-left">
+                <div className="font-semibold">Form Builder</div>
+                <div className="text-xs text-muted-foreground">Create custom forms</div>
+              </div>
+            </Button>
+            <Button 
+              variant="outline" 
+              className="justify-start h-auto py-4 px-6"
+              onClick={() => navigate("/seating")}
+            >
+              <Armchair className="h-5 w-5 mr-3 text-primary" />
+              <div className="text-left">
+                <div className="font-semibold">Seating Charts</div>
+                <div className="text-xs text-muted-foreground">Manage seat assignments</div>
               </div>
             </Button>
           </CardContent>
