@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Building2, LogOut, Loader2, FileText, DollarSign } from "lucide-react";
+import { Building2, LogOut, Loader2, FileText, DollarSign, Users, CreditCard, BarChart3 } from "lucide-react";
 import { toast } from "sonner";
 import { MemberReport } from "@/components/reports/MemberReport";
 import { FinancialReport } from "@/components/reports/FinancialReport";
@@ -58,25 +58,45 @@ const Reports = () => {
     <div className="min-h-screen bg-gradient-hero">
       {/* Header */}
       <header className="border-b border-border bg-background/80 backdrop-blur-sm sticky top-0 z-50">
-        <div className="container mx-auto px-4 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-lg bg-gradient-primary flex items-center justify-center">
-              <Building2 className="h-5 w-5 text-primary-foreground" />
+        <div className="container mx-auto px-4 py-4">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-3">
+              <div className="h-10 w-10 rounded-lg bg-gradient-primary flex items-center justify-center">
+                <Building2 className="h-5 w-5 text-primary-foreground" />
+              </div>
+              <div>
+                <h1 className="text-xl font-bold text-primary">{shulName}</h1>
+                <p className="text-sm text-muted-foreground">Reports & Analytics</p>
+              </div>
             </div>
-            <div>
-              <h1 className="text-xl font-bold text-primary">{shulName}</h1>
-              <p className="text-sm text-muted-foreground">Reports & Analytics</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-4">
-            <Button variant="ghost" onClick={() => navigate("/dashboard")}>
-              Dashboard
-            </Button>
             <Button variant="outline" onClick={handleSignOut}>
               <LogOut className="h-4 w-4 mr-2" />
               Sign Out
             </Button>
           </div>
+          
+          {/* Navigation Menu */}
+          <nav className="flex gap-2 overflow-x-auto">
+            <Button variant="ghost" onClick={() => navigate("/dashboard")}>
+              Dashboard
+            </Button>
+            <Button variant="ghost" onClick={() => navigate("/members")}>
+              <Users className="h-4 w-4 mr-2" />
+              Members
+            </Button>
+            <Button variant="ghost" onClick={() => navigate("/invoices")}>
+              <CreditCard className="h-4 w-4 mr-2" />
+              Invoices
+            </Button>
+            <Button variant="ghost" onClick={() => navigate("/campaigns")}>
+              <DollarSign className="h-4 w-4 mr-2" />
+              Campaigns
+            </Button>
+            <Button variant="ghost" onClick={() => navigate("/reports")} className="font-semibold">
+              <BarChart3 className="h-4 w-4 mr-2" />
+              Reports
+            </Button>
+          </nav>
         </div>
       </header>
 
