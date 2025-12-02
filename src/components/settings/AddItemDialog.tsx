@@ -196,12 +196,12 @@ export function AddItemDialog({ open, onOpenChange, onItemSaved, editingItem }: 
 
           <div className="space-y-2">
             <Label htmlFor="campaign">Campaign (Optional)</Label>
-            <Select value={campaignId} onValueChange={setCampaignId}>
+            <Select value={campaignId || "none"} onValueChange={(value) => setCampaignId(value === "none" ? "" : value)}>
               <SelectTrigger>
                 <SelectValue placeholder="Select campaign" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="">No Campaign</SelectItem>
+                <SelectItem value="none">No Campaign</SelectItem>
                 {campaigns.map(campaign => (
                   <SelectItem key={campaign.id} value={campaign.id}>
                     {campaign.name}
