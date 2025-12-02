@@ -58,26 +58,60 @@ const Dashboard = () => {
     <div className="min-h-screen bg-gradient-hero">
       {/* Header */}
       <header className="border-b border-border bg-background/80 backdrop-blur-sm sticky top-0 z-50">
-        <div className="container mx-auto px-4 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-lg bg-gradient-primary flex items-center justify-center">
-              <Building2 className="h-5 w-5 text-primary-foreground" />
+        <div className="container mx-auto px-4 py-4">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-3">
+              <div className="h-10 w-10 rounded-lg bg-gradient-primary flex items-center justify-center">
+                <Building2 className="h-5 w-5 text-primary-foreground" />
+              </div>
+              <div>
+                <h1 className="text-xl font-bold text-primary">{shulName}</h1>
+                <p className="text-sm text-muted-foreground">Admin Dashboard</p>
+              </div>
             </div>
-            <div>
-              <h1 className="text-xl font-bold text-primary">{shulName}</h1>
-              <p className="text-sm text-muted-foreground">Admin Dashboard</p>
+            <div className="flex items-center gap-4">
+              <div className="text-right hidden md:block">
+                <p className="text-sm font-medium">{userName}</p>
+                <p className="text-xs text-muted-foreground">{user?.email}</p>
+              </div>
+              <Button variant="outline" onClick={handleSignOut}>
+                <LogOut className="h-4 w-4 mr-2" />
+                Sign Out
+              </Button>
             </div>
           </div>
-          <div className="flex items-center gap-4">
-            <div className="text-right hidden md:block">
-              <p className="text-sm font-medium">{userName}</p>
-              <p className="text-xs text-muted-foreground">{user?.email}</p>
-            </div>
-            <Button variant="outline" onClick={handleSignOut}>
-              <LogOut className="h-4 w-4 mr-2" />
-              Sign Out
+          
+          {/* Navigation Menu */}
+          <nav className="flex gap-2">
+            <Button 
+              variant="ghost" 
+              onClick={() => navigate("/dashboard")}
+              className="font-semibold"
+            >
+              Dashboard
             </Button>
-          </div>
+            <Button 
+              variant="ghost" 
+              onClick={() => navigate("/members")}
+            >
+              <Users className="h-4 w-4 mr-2" />
+              Members
+            </Button>
+            <Button 
+              variant="ghost" 
+              onClick={() => navigate("/invoices")}
+            >
+              <CreditCard className="h-4 w-4 mr-2" />
+              Invoices
+            </Button>
+            <Button 
+              variant="ghost" 
+              onClick={() => navigate("/reports")}
+            >
+              <BarChart3 className="h-4 w-4 mr-2" />
+              Reports
+            </Button>
+          </nav>
         </div>
       </header>
 
@@ -157,8 +191,8 @@ const Dashboard = () => {
             >
               <Users className="h-5 w-5 mr-3 text-primary" />
               <div className="text-left">
-                <div className="font-semibold">Add Members</div>
-                <div className="text-xs text-muted-foreground">Import or create new member profiles</div>
+                <div className="font-semibold">Manage Members</div>
+                <div className="text-xs text-muted-foreground">View, add, and edit member profiles</div>
               </div>
             </Button>
             <Button 
