@@ -3,7 +3,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Loader2, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 
@@ -51,8 +52,33 @@ export const MemberPaymentsTab = ({ memberId }: MemberPaymentsTabProps) => {
       case 'processing': return 'bg-blue-500';
       case 'pending': return 'bg-yellow-500';
       case 'failed': return 'bg-red-500';
-      case 'refunded': return 'bg-gray-500';
+      case 'refunded': return 'bg-purple-500';
       default: return 'bg-gray-500';
+    }
+  };
+
+  const handleRefund = async (payment: any) => {
+    if (!confirm(`Refund $${payment.amount.toFixed(2)} payment? This action cannot be undone.`)) return;
+
+    try {
+      const { data, error } = await supabase.functions.invoke('cardknox-transaction', {
+        body: {
+          transaction_type: 'refund',
+          processor_account_id: payment.processor_account_id,
+          payment_id: payment.id,
+          ref_num: payment.processor_transaction_id,
+          amount: payment.amount,
+          reason: 'Admin refund request'
+        }
+      });
+
+      if (error) throw error;
+
+      toast.success('Payment refunded successfully');
+      fetchPayments();
+    } catch (error: any) {
+      console.error('Refund error:', error);
+      toast.error(error.message || 'Failed to process refund');
     }
   };
 
@@ -84,6 +110,7 @@ export const MemberPaymentsTab = ({ memberId }: MemberPaymentsTabProps) => {
                 <TableHead>Applied To</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Notes</TableHead>
+                <TableHead>Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -106,6 +133,20 @@ export const MemberPaymentsTab = ({ memberId }: MemberPaymentsTabProps) => {
                     </Badge>
                   </TableCell>
                   <TableCell className="max-w-xs truncate">{payment.notes || '-'}</TableCell>
+                  <TableCell>
+                    {payment.status === 'completed' && 
+                     payment.payment_method === 'credit_card' && 
+                     payment.processor_transaction_id && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleRefund(payment)}
+                      >
+                        <RotateCcw className="h-4 w-4 mr-1" />
+                        Refund
+                      </Button>
+                    )}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
