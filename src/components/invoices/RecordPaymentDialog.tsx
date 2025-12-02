@@ -114,7 +114,32 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
   };
 
   const handleStripePayment = async () => {
-    toast.info("Stripe payment integration coming soon!");
+    try {
+      setLoading(true);
+
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) {
+        toast.error("You must be logged in");
+        return;
+      }
+
+      const response = await supabase.functions.invoke('create-checkout-session', {
+        body: { invoiceId: invoice.id },
+      });
+
+      if (response.error) throw response.error;
+
+      // Redirect to Stripe Checkout
+      if (response.data?.url) {
+        window.location.href = response.data.url;
+      } else {
+        throw new Error('No checkout URL returned');
+      }
+    } catch (error: any) {
+      console.error('Error creating checkout session:', error);
+      toast.error(error.message || "Failed to initiate payment");
+      setLoading(false);
+    }
   };
 
   return (
