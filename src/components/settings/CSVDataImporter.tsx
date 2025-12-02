@@ -17,6 +17,7 @@ export function CSVDataImporter() {
     payments?: File;
     subscriptions?: File;
     kibbudim?: File;
+    line_items?: File;
   }>({});
 
   const handleFileChange = (key: string, file: File | null) => {
@@ -173,6 +174,21 @@ export function CSVDataImporter() {
               <p className="text-xs text-muted-foreground">✓ {files.kibbudim.name}</p>
             )}
           </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="line_items">Line Items (Products)</Label>
+            <input
+              id="line_items"
+              type="file"
+              accept=".csv"
+              onChange={(e) => handleFileChange('line_items', e.target.files?.[0] || null)}
+              disabled={loading}
+              className="block w-full text-sm file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-primary file:text-primary-foreground hover:file:bg-primary/90"
+            />
+            {files.line_items && (
+              <p className="text-xs text-muted-foreground">✓ {files.line_items.name}</p>
+            )}
+          </div>
         </div>
 
         <Button
@@ -251,6 +267,30 @@ export function CSVDataImporter() {
                 <div>
                   <p className="text-sm font-medium">{results.subscriptions || 0}</p>
                   <p className="text-xs text-muted-foreground">Subscriptions</p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-5 w-5 text-green-500" />
+                <div>
+                  <p className="text-sm font-medium">{results.subscription_templates || 0}</p>
+                  <p className="text-xs text-muted-foreground">Templates</p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-5 w-5 text-green-500" />
+                <div>
+                  <p className="text-sm font-medium">{results.kibbud_types || 0}</p>
+                  <p className="text-xs text-muted-foreground">Kibbud Types</p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-5 w-5 text-green-500" />
+                <div>
+                  <p className="text-sm font-medium">{results.kibbudim || 0}</p>
+                  <p className="text-xs text-muted-foreground">Kibbudim</p>
                 </div>
               </div>
             </div>
