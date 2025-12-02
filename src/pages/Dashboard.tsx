@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Building2, Users, CreditCard, Calendar, LogOut, Loader2 } from "lucide-react";
+import { Building2, Users, CreditCard, Calendar, LogOut, Loader2, BarChart3 } from "lucide-react";
 import { toast } from "sonner";
 
 const Dashboard = () => {
@@ -173,6 +173,17 @@ const Dashboard = () => {
               <div className="text-left">
                 <div className="font-semibold">Schedule Event</div>
                 <div className="text-xs text-muted-foreground">Add shul events and programs</div>
+              </div>
+            </Button>
+            <Button 
+              variant="outline" 
+              className="justify-start h-auto py-4 px-6"
+              onClick={() => navigate("/reports")}
+            >
+              <BarChart3 className="h-5 w-5 mr-3 text-primary" />
+              <div className="text-left">
+                <div className="font-semibold">View Reports</div>
+                <div className="text-xs text-muted-foreground">Analytics and data exports</div>
               </div>
             </Button>
           </CardContent>
