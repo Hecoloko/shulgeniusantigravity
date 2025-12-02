@@ -161,11 +161,15 @@ const Dashboard = () => {
                 <div className="text-xs text-muted-foreground">Import or create new member profiles</div>
               </div>
             </Button>
-            <Button variant="outline" className="justify-start h-auto py-4 px-6">
+            <Button 
+              variant="outline" 
+              className="justify-start h-auto py-4 px-6"
+              onClick={() => navigate("/invoices")}
+            >
               <CreditCard className="h-5 w-5 mr-3 text-primary" />
               <div className="text-left">
-                <div className="font-semibold">Create Campaign</div>
-                <div className="text-xs text-muted-foreground">Set up membership or fundraising</div>
+                <div className="font-semibold">Create Invoice</div>
+                <div className="text-xs text-muted-foreground">Bill members and track payments</div>
               </div>
             </Button>
             <Button variant="outline" className="justify-start h-auto py-4 px-6">
