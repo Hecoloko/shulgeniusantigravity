@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
 import { ManageProcessorsDialog } from "@/components/campaigns/ManageProcessorsDialog";
+import { CreateCampaignDialog } from "@/components/campaigns/CreateCampaignDialog";
 
 const Campaigns = () => {
   const navigate = useNavigate();
@@ -17,6 +18,7 @@ const Campaigns = () => {
   const [campaigns, setCampaigns] = useState<any[]>([]);
   const [selectedCampaign, setSelectedCampaign] = useState<{ id: string; name: string } | null>(null);
   const [showProcessorsDialog, setShowProcessorsDialog] = useState(false);
+  const [showCreateDialog, setShowCreateDialog] = useState(false);
 
   useEffect(() => {
     checkAuth();
@@ -149,7 +151,7 @@ const Campaigns = () => {
             <h2 className="text-3xl font-bold mb-2">Campaigns & Memberships</h2>
             <p className="text-muted-foreground">Manage fundraising campaigns and recurring memberships</p>
           </div>
-          <Button>
+          <Button onClick={() => setShowCreateDialog(true)}>
             <Plus className="h-4 w-4 mr-2" />
             Create Campaign
           </Button>
@@ -291,7 +293,7 @@ const Campaigns = () => {
                 <p className="text-muted-foreground mb-4">
                   Create your first campaign to start fundraising or manage memberships
                 </p>
-                <Button>
+                <Button onClick={() => setShowCreateDialog(true)}>
                   <Plus className="h-4 w-4 mr-2" />
                   Create Campaign
                 </Button>
@@ -339,6 +341,13 @@ const Campaigns = () => {
           </Card>
         </div>
       </main>
+
+      {/* Create Campaign Dialog */}
+      <CreateCampaignDialog
+        open={showCreateDialog}
+        onOpenChange={setShowCreateDialog}
+        onCampaignCreated={fetchCampaigns}
+      />
 
       {/* Manage Processors Dialog */}
       {selectedCampaign && (
