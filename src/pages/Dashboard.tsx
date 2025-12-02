@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Building2, Users, CreditCard, Calendar, LogOut, Loader2, BarChart3, DollarSign } from "lucide-react";
+import { Building2, Users, CreditCard, Calendar, LogOut, Loader2, BarChart3, DollarSign, Settings as SettingsIcon } from "lucide-react";
 import { toast } from "sonner";
 import { useQuery } from "@tanstack/react-query";
 
@@ -139,6 +139,13 @@ const Dashboard = () => {
             >
               <BarChart3 className="h-4 w-4 mr-2" />
               Reports
+            </Button>
+            <Button 
+              variant="ghost" 
+              onClick={() => navigate("/settings")}
+            >
+              <SettingsIcon className="h-4 w-4 mr-2" />
+              Settings
             </Button>
           </nav>
         </div>

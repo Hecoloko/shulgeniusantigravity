@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Building2, Users, CreditCard, LogOut, Loader2, BarChart3, Plus, DollarSign, Calendar } from "lucide-react";
+import { Building2, Users, CreditCard, LogOut, Loader2, BarChart3, Plus, DollarSign, Calendar, Settings } from "lucide-react";
 import { toast } from "sonner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
@@ -115,6 +115,10 @@ const Campaigns = () => {
             <Button variant="ghost" onClick={() => navigate("/reports")}>
               <BarChart3 className="h-4 w-4 mr-2" />
               Reports
+            </Button>
+            <Button variant="ghost" onClick={() => navigate("/settings")}>
+              <Settings className="h-4 w-4 mr-2" />
+              Settings
             </Button>
           </nav>
         </div>
