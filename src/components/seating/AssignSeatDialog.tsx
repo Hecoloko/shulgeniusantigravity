@@ -59,7 +59,7 @@ export const AssignSeatDialog = ({
 
   const assignSeatMutation = useMutation({
     mutationFn: async () => {
-      if (!selectedPerson) {
+      if (!selectedPerson || selectedPerson === "UNASSIGN") {
         // Remove assignment
         if (currentAssignment) {
           const { error } = await supabase
@@ -123,7 +123,7 @@ export const AssignSeatDialog = ({
                 <SelectValue placeholder="Select person or guest" />
               </SelectTrigger>
               <SelectContent className="bg-background border z-50">
-                <SelectItem value="">Unassign</SelectItem>
+                <SelectItem value="UNASSIGN">Unassign</SelectItem>
                 {members?.map((member) => (
                   <SelectItem key={member.id} value={member.id}>
                     {member.first_name} {member.last_name}
