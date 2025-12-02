@@ -46,10 +46,11 @@ const Members = () => {
     try {
       const { data, error } = await supabase
         .from('people')
-        .select('*')
+        .select('id, first_name, last_name, email, phone, mobile, city, state, hebrew_name, balance, parent_family_id')
         .order('last_name', { ascending: true });
 
       if (error) throw error;
+      console.log('Fetched members with balances:', data?.slice(0, 3));
       setMembers(data || []);
     } catch (error: any) {
       console.error('Error fetching members:', error);
