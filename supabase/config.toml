@@ -20,3 +20,6 @@ verify_jwt = false
 
 [functions.cardknox-recurring]
 verify_jwt = true
+
+[functions.import-csv-data]
+verify_jwt = true
