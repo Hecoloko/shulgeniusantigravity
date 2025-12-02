@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import IField from "@cardknox/react-ifields";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -37,13 +37,43 @@ export function CardknoxPaymentForm({
   const [zip, setZip] = useState("");
   const [cardFieldReady, setCardFieldReady] = useState(false);
   const [cvvFieldReady, setCvvFieldReady] = useState(false);
+  const [xKey, setXKey] = useState<string>("");
+  const [fetchingKey, setFetchingKey] = useState(true);
 
   const cardFieldRef = useRef<any>(null);
   const cvvFieldRef = useRef<any>(null);
 
-  // Account configuration - xKey should come from processor account settings
+  useEffect(() => {
+    fetchProcessorKey();
+  }, [processorAccountId]);
+
+  const fetchProcessorKey = async () => {
+    try {
+      const { data, error } = await supabase
+        .rpc('decrypt_processor_credentials', {
+          p_processor_account_id: processorAccountId
+        });
+
+      if (error) throw error;
+      
+      // Type assertion for the credentials object
+      const credentials = data as any;
+      if (!credentials || !credentials.xKey) {
+        throw new Error('Cardknox xKey not configured');
+      }
+
+      setXKey(credentials.xKey);
+    } catch (error: any) {
+      console.error('Error fetching processor key:', error);
+      toast.error('Failed to initialize payment form');
+    } finally {
+      setFetchingKey(false);
+    }
+  };
+
+  // Account configuration
   const account = {
-    xKey: "PLACEHOLDER_KEY", // This will be replaced with actual key from processor_accounts
+    xKey: xKey,
     xSoftwareName: "ShulGenius",
     xSoftwareVersion: "1.0",
   };
@@ -149,6 +179,30 @@ export function CardknoxPaymentForm({
       setLoading(false);
     }
   };
+
+  if (fetchingKey) {
+    return (
+      <Card>
+        <CardContent className="flex items-center justify-center py-12">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (!xKey) {
+    return (
+      <Card>
+        <CardContent className="py-8">
+          <Alert>
+            <AlertDescription>
+              Payment processor not properly configured. Please contact support.
+            </AlertDescription>
+          </Alert>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <Card>
