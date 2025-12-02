@@ -15,6 +15,8 @@ interface CardknoxPaymentFormProps {
   processorAccountId: string;
   onSuccess: () => void;
   onCancel: () => void;
+  campaignId?: string;
+  saveCard?: boolean;
 }
 
 interface TokenData {
@@ -28,6 +30,8 @@ export function CardknoxPaymentForm({
   processorAccountId,
   onSuccess,
   onCancel,
+  campaignId,
+  saveCard = false,
 }: CardknoxPaymentFormProps) {
   const [loading, setLoading] = useState(false);
   const [cardToken, setCardToken] = useState<string>("");
@@ -156,6 +160,8 @@ export function CardknoxPaymentForm({
             cvv_token: cvvToken,
             name: name,
             zip: zip,
+            campaign_id: campaignId,
+            save_card: saveCard,
           },
         }
       );

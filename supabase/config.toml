@@ -15,5 +15,8 @@ verify_jwt = true
 [functions.cardknox-transaction]
 verify_jwt = true
 
+[functions.process-recurring-billing]
+verify_jwt = false
+
 [functions.cardknox-recurring]
 verify_jwt = true
