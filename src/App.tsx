@@ -7,6 +7,7 @@ import Landing from "./pages/Landing";
 import Auth from "./pages/Auth";
 import Dashboard from "./pages/Dashboard";
 import Members from "./pages/Members";
+import MemberDetail from "./pages/MemberDetail";
 import Reports from "./pages/Reports";
 import Invoices from "./pages/Invoices";
 import PaymentSuccess from "./pages/PaymentSuccess";
@@ -25,6 +26,7 @@ const App = () => (
           <Route path="/auth" element={<Auth />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/members" element={<Members />} />
+          <Route path="/members/:id" element={<MemberDetail />} />
           <Route path="/invoices" element={<Invoices />} />
           <Route path="/reports" element={<Reports />} />
           <Route path="/payment-success" element={<PaymentSuccess />} />
