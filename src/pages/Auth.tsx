@@ -123,7 +123,7 @@ const Auth = () => {
           </CardTitle>
           <CardDescription>
             {isSignup 
-              ? "Start managing your synagogue with ShulSpace" 
+              ? "Start managing your synagogue with ShulGenius" 
               : "Sign in to access your dashboard"}
           </CardDescription>
         </CardHeader>

@@ -54,7 +54,7 @@ const Landing = () => {
         <div className="container mx-auto px-4 py-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Building2 className="h-8 w-8 text-primary" />
-            <h1 className="text-2xl font-bold text-primary">ShulSpace</h1>
+            <h1 className="text-2xl font-bold text-primary">ShulGenius</h1>
           </div>
           <div className="flex items-center gap-4">
             <Link to="/auth">
@@ -138,7 +138,7 @@ const Landing = () => {
             Ready to Transform Your Shul Management?
           </h3>
           <p className="text-primary-foreground/90 text-lg mb-8">
-            Join hundreds of synagogues using ShulSpace to simplify operations and engage their communities.
+            Join hundreds of synagogues using ShulGenius to simplify operations and engage their communities.
           </p>
           <Link to="/auth?mode=signup">
             <Button size="lg" variant="secondary" className="text-lg px-8 shadow-glow">
@@ -151,7 +151,7 @@ const Landing = () => {
       {/* Footer */}
       <footer className="border-t border-border bg-background/50 py-8">
         <div className="container mx-auto px-4 text-center text-muted-foreground">
-          <p>&copy; 2025 ShulSpace. All rights reserved.</p>
+          <p>&copy; 2025 ShulGenius. All rights reserved.</p>
         </div>
       </footer>
     </div>
