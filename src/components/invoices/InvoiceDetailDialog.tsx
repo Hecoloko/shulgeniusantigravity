@@ -3,7 +3,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Loader2, CheckCircle2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
@@ -16,6 +17,7 @@ interface InvoiceDetailDialogProps {
 
 export function InvoiceDetailDialog({ open, onOpenChange, invoice, onInvoiceUpdated }: InvoiceDetailDialogProps) {
   const [loading, setLoading] = useState(true);
+  const [markingPaid, setMarkingPaid] = useState(false);
   const [items, setItems] = useState<any[]>([]);
   const [payments, setPayments] = useState<any[]>([]);
 
@@ -54,6 +56,94 @@ export function InvoiceDetailDialog({ open, onOpenChange, invoice, onInvoiceUpda
     }
   };
 
+  const handleMarkAsPaid = async () => {
+    try {
+      setMarkingPaid(true);
+      
+      const balanceDue = invoice.balance_due || 0;
+      if (balanceDue <= 0) {
+        toast.error('Invoice is already paid');
+        return;
+      }
+
+      // Get current user
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error('Not authenticated');
+
+      // Get user's shul
+      const { data: userData } = await supabase
+        .from('users')
+        .select('shul_id')
+        .eq('id', user.id)
+        .single();
+
+      if (!userData) throw new Error('User data not found');
+
+      // Create manual payment record
+      const { data: payment, error: paymentError } = await supabase
+        .from('payments')
+        .insert({
+          shul_id: userData.shul_id,
+          person_id: invoice.person_id,
+          amount: balanceDue,
+          payment_method: 'other',
+          payment_date: new Date().toISOString().split('T')[0],
+          status: 'completed',
+          notes: 'Marked as paid by admin',
+        })
+        .select()
+        .single();
+
+      if (paymentError) throw paymentError;
+
+      // Apply payment to invoice
+      const { error: applicationError } = await supabase
+        .from('payment_applications')
+        .insert({
+          payment_id: payment.id,
+          invoice_id: invoice.id,
+          amount: balanceDue,
+        });
+
+      if (applicationError) throw applicationError;
+
+      // Update invoice status
+      const { error: invoiceError } = await supabase
+        .from('invoices')
+        .update({
+          amount_paid: (invoice.amount_paid || 0) + balanceDue,
+          balance_due: 0,
+          status: 'paid',
+        })
+        .eq('id', invoice.id);
+
+      if (invoiceError) throw invoiceError;
+
+      // Update member balance
+      const { data: person } = await supabase
+        .from('people')
+        .select('balance')
+        .eq('id', invoice.person_id)
+        .single();
+
+      if (person) {
+        await supabase
+          .from('people')
+          .update({ balance: (person.balance || 0) - balanceDue })
+          .eq('id', invoice.person_id);
+      }
+
+      toast.success('Invoice marked as paid');
+      onInvoiceUpdated();
+      onOpenChange(false);
+    } catch (error: any) {
+      console.error('Error marking invoice as paid:', error);
+      toast.error(error.message || 'Failed to mark invoice as paid');
+    } finally {
+      setMarkingPaid(false);
+    }
+  };
+
   if (loading) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
@@ -70,10 +160,33 @@ export function InvoiceDetailDialog({ open, onOpenChange, invoice, onInvoiceUpda
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Invoice {invoice.invoice_number}</DialogTitle>
-          <DialogDescription>
-            View invoice details and payment history
-          </DialogDescription>
+          <div className="flex items-center justify-between">
+            <div>
+              <DialogTitle>Invoice {invoice.invoice_number}</DialogTitle>
+              <DialogDescription>
+                View invoice details and payment history
+              </DialogDescription>
+            </div>
+            {invoice.status !== 'paid' && invoice.balance_due > 0 && (
+              <Button
+                onClick={handleMarkAsPaid}
+                disabled={markingPaid}
+                className="bg-green-600 hover:bg-green-700"
+              >
+                {markingPaid ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Processing...
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="mr-2 h-4 w-4" />
+                    Mark as Paid
+                  </>
+                )}
+              </Button>
+            )}
+          </div>
         </DialogHeader>
 
         <div className="space-y-6">
