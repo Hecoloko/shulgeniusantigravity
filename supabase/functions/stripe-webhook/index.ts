@@ -1,38 +1,68 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import Stripe from "https://esm.sh/stripe@14.21.0";
 
-const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY') || '', {
-  apiVersion: '2023-10-16',
-});
-
 serve(async (req) => {
   const signature = req.headers.get('stripe-signature');
-  const webhookSecret = Deno.env.get('STRIPE_WEBHOOK_SECRET');
 
-  if (!signature || !webhookSecret) {
-    return new Response('Missing signature or webhook secret', { status: 400 });
+  if (!signature) {
+    return new Response('Missing signature', { status: 400 });
   }
 
   try {
     const body = await req.text();
-    const event = stripe.webhooks.constructEvent(body, signature, webhookSecret);
+    const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
+    const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+
+    // Parse the event first to get processor_account_id
+    const bodyJson = JSON.parse(body);
+    const session = bodyJson.data?.object;
+    const { invoice_id, person_id, shul_id, processor_account_id } = session?.metadata || {};
+
+    if (!processor_account_id) {
+      return new Response('Missing processor account ID', { status: 400 });
+    }
+
+    // Fetch processor credentials
+    const credentialsResponse = await fetch(
+      `${supabaseUrl}/rest/v1/rpc/decrypt_processor_credentials`,
+      {
+        method: 'POST',
+        headers: {
+          'apikey': supabaseKey,
+          'Authorization': `Bearer ${supabaseKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ p_processor_account_id: processor_account_id }),
+      }
+    );
+
+    const credentials = await credentialsResponse.json();
+    
+    if (!credentials || !credentials.stripe_secret_key || !credentials.stripe_webhook_secret) {
+      return new Response('Invalid processor credentials', { status: 400 });
+    }
+
+    // Initialize Stripe with shul-specific credentials
+    const stripe = new Stripe(credentials.stripe_secret_key, {
+      apiVersion: '2023-10-16',
+    });
+
+    // Verify webhook signature with shul-specific secret
+    const event = stripe.webhooks.constructEvent(body, signature, credentials.stripe_webhook_secret);
 
     if (event.type === 'checkout.session.completed') {
-      const session = event.data.object as Stripe.Checkout.Session;
-      const { invoice_id, person_id, shul_id } = session.metadata!;
-
-      const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-      const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+      const sessionData = event.data.object as Stripe.Checkout.Session;
 
       // Create payment record
       const paymentData = {
         shul_id,
         person_id,
-        amount: session.amount_total! / 100,
+        amount: sessionData.amount_total! / 100,
         payment_date: new Date().toISOString().split('T')[0],
         payment_method: 'card',
         status: 'completed',
-        processor_transaction_id: session.payment_intent as string,
+        processor_transaction_id: sessionData.payment_intent as string,
+        processor_account_id,
       };
 
       const paymentResponse = await fetch(`${supabaseUrl}/rest/v1/payments`, {
