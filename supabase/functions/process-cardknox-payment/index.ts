@@ -37,7 +37,12 @@ serve(async (req) => {
       invoice_id, 
       processor_account_id,
       payment_token,
-      amount 
+      amount,
+      cvv_token,
+      name,
+      zip,
+      campaign_id,
+      save_card
     } = await req.json();
 
     if (!invoice_id || !processor_account_id || !payment_token || !amount) {
@@ -84,7 +89,11 @@ serve(async (req) => {
     // Prepare Cardknox API request
     const cardknoxUrl = 'https://x1.cardknox.com/gatewayjson';
     
-    const cardknoxData = {
+    // Parse name from form (split first/last)
+    const [firstNameFromForm = '', ...restName] = (name || '').trim().split(' ');
+    const lastNameFromForm = restName.join(' ');
+    
+    const cardknoxData: any = {
       xKey: credentials.xKey,
       xVersion: '5.0.0',
       xSoftwareName: credentials.xSoftwareName || 'ShulGenius',
@@ -94,11 +103,17 @@ serve(async (req) => {
       xToken: payment_token,
       xInvoice: invoice.invoice_number,
       xEmail: invoice.people?.email || '',
-      xBillFirstName: invoice.people?.first_name || '',
-      xBillLastName: invoice.people?.last_name || '',
+      xBillFirstName: firstNameFromForm || invoice.people?.first_name || '',
+      xBillLastName: lastNameFromForm || invoice.people?.last_name || '',
+      xBillZip: zip || '',
       xCustom01: invoice_id, // Store invoice ID for reference
       xCustom02: invoice.shul_id, // Store shul ID
     };
+
+    // Add CVV token if provided (Cardknox uses xCVV for tokenized CVV)
+    if (cvv_token) {
+      cardknoxData.xCVV = cvv_token;
+    }
 
     console.log('Calling Cardknox API...');
 
@@ -191,6 +206,48 @@ serve(async (req) => {
         .from('people')
         .update({ balance: newBalance })
         .eq('id', invoice.person_id);
+    }
+
+    // Save card for campaign if requested
+    if (save_card && campaign_id) {
+      try {
+        console.log('Saving payment method for campaign:', campaign_id);
+        
+        // Check if member already has a saved card for this campaign
+        const { data: existingMethod } = await supabase
+          .from('subscriptions')
+          .select('metadata')
+          .eq('person_id', invoice.person_id)
+          .eq('campaign_id', campaign_id)
+          .eq('status', 'active')
+          .single();
+
+        // Store card info in subscription metadata for future recurring charges
+        if (existingMethod) {
+          await supabase
+            .from('subscriptions')
+            .update({
+              processor_account_id: processor_account_id,
+              metadata: {
+                ...(existingMethod.metadata as any || {}),
+                saved_card: {
+                  last4: cardknoxResult.xMaskedCardNumber?.slice(-4),
+                  brand: cardknoxResult.xCardType,
+                  token: payment_token,
+                  saved_at: new Date().toISOString()
+                }
+              }
+            })
+            .eq('person_id', invoice.person_id)
+            .eq('campaign_id', campaign_id)
+            .eq('status', 'active');
+          
+          console.log('Updated subscription with saved card info');
+        }
+      } catch (saveError) {
+        console.error('Error saving card for campaign:', saveError);
+        // Don't throw - payment already succeeded
+      }
     }
 
     console.log('Payment processed successfully');
