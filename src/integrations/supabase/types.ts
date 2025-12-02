@@ -770,6 +770,95 @@ export type Database = {
           },
         ]
       }
+      seat_assignments: {
+        Row: {
+          created_at: string
+          id: string
+          language: string | null
+          notes: string | null
+          person_id: string | null
+          seat_label: string
+          seating_chart_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          language?: string | null
+          notes?: string | null
+          person_id?: string | null
+          seat_label: string
+          seating_chart_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          language?: string | null
+          notes?: string | null
+          person_id?: string | null
+          seat_label?: string
+          seating_chart_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "seat_assignments_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "seat_assignments_seating_chart_id_fkey"
+            columns: ["seating_chart_id"]
+            isOneToOne: false
+            referencedRelation: "seating_charts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      seating_charts: {
+        Row: {
+          columns: number
+          created_at: string
+          id: string
+          metadata: Json | null
+          name: string
+          rows: number
+          shul_id: string
+          updated_at: string
+        }
+        Insert: {
+          columns?: number
+          created_at?: string
+          id?: string
+          metadata?: Json | null
+          name: string
+          rows?: number
+          shul_id: string
+          updated_at?: string
+        }
+        Update: {
+          columns?: number
+          created_at?: string
+          id?: string
+          metadata?: Json | null
+          name?: string
+          rows?: number
+          shul_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "seating_charts_shul_id_fkey"
+            columns: ["shul_id"]
+            isOneToOne: false
+            referencedRelation: "shuls"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       settings: {
         Row: {
           created_at: string
