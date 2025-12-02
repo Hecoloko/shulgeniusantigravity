@@ -186,6 +186,85 @@ export type Database = {
           },
         ]
       }
+      form_fields: {
+        Row: {
+          created_at: string
+          display_order: number
+          field_label: string
+          field_options: Json | null
+          field_type: string
+          form_id: string
+          id: string
+          is_required: boolean | null
+        }
+        Insert: {
+          created_at?: string
+          display_order: number
+          field_label: string
+          field_options?: Json | null
+          field_type: string
+          form_id: string
+          id?: string
+          is_required?: boolean | null
+        }
+        Update: {
+          created_at?: string
+          display_order?: number
+          field_label?: string
+          field_options?: Json | null
+          field_type?: string
+          form_id?: string
+          id?: string
+          is_required?: boolean | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "form_fields_form_id_fkey"
+            columns: ["form_id"]
+            isOneToOne: false
+            referencedRelation: "forms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      forms: {
+        Row: {
+          created_at: string
+          description: string | null
+          id: string
+          is_active: boolean | null
+          name: string
+          shul_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean | null
+          name: string
+          shul_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean | null
+          name?: string
+          shul_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "forms_shul_id_fkey"
+            columns: ["shul_id"]
+            isOneToOne: false
+            referencedRelation: "shuls"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       invoice_items: {
         Row: {
           campaign_id: string | null
