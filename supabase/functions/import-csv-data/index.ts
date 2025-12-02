@@ -622,7 +622,7 @@ serve(async (req) => {
       console.log(`Found ${invoiceMap.size} existing invoices`);
       
       // Process in batches to avoid timeouts
-      const BATCH_SIZE = 50;
+      const BATCH_SIZE = 3000;
       for (let i = 0; i < itemsData.length; i += BATCH_SIZE) {
         const batch = itemsData.slice(i, i + BATCH_SIZE);
         console.log(`Processing batch ${Math.floor(i / BATCH_SIZE) + 1} of ${Math.ceil(itemsData.length / BATCH_SIZE)} (${batch.length} items)`);
