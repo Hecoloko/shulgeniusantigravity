@@ -3,17 +3,20 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Building2, Users, CreditCard, LogOut, Loader2, BarChart3, Plus, DollarSign, Calendar, Settings } from "lucide-react";
+import { Building2, Users, CreditCard, LogOut, Loader2, BarChart3, Plus, DollarSign, Calendar, Settings as SettingsIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
+import { ManageProcessorsDialog } from "@/components/campaigns/ManageProcessorsDialog";
 
 const Campaigns = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
   const [campaigns, setCampaigns] = useState<any[]>([]);
+  const [selectedCampaign, setSelectedCampaign] = useState<{ id: string; name: string } | null>(null);
+  const [showProcessorsDialog, setShowProcessorsDialog] = useState(false);
 
   useEffect(() => {
     checkAuth();
@@ -35,7 +38,17 @@ const Campaigns = () => {
     try {
       const { data, error } = await supabase
         .from('campaigns')
-        .select('*')
+        .select(`
+          *,
+          campaign_processors(
+            id,
+            is_primary,
+            processor_account:processor_accounts(
+              account_name,
+              processor:payment_processors(processor_type)
+            )
+          )
+        `)
         .order('created_at', { ascending: false });
 
       if (error) throw error;
@@ -46,6 +59,11 @@ const Campaigns = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const openProcessorsDialog = (campaignId: string, campaignName: string) => {
+    setSelectedCampaign({ id: campaignId, name: campaignName });
+    setShowProcessorsDialog(true);
   };
 
   const handleSignOut = async () => {
@@ -117,7 +135,7 @@ const Campaigns = () => {
               Reports
             </Button>
             <Button variant="ghost" onClick={() => navigate("/settings")}>
-              <Settings className="h-4 w-4 mr-2" />
+              <SettingsIcon className="h-4 w-4 mr-2" />
               Settings
             </Button>
           </nav>
@@ -196,10 +214,12 @@ const Campaigns = () => {
                   <TableRow>
                     <TableHead>Campaign Name</TableHead>
                     <TableHead>Type</TableHead>
+                    <TableHead>Payment Processors</TableHead>
                     <TableHead>Goal</TableHead>
                     <TableHead>Start Date</TableHead>
                     <TableHead>End Date</TableHead>
                     <TableHead>Status</TableHead>
+                    <TableHead>Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -219,6 +239,24 @@ const Campaigns = () => {
                         </Badge>
                       </TableCell>
                       <TableCell>
+                        {campaign.campaign_processors && campaign.campaign_processors.length > 0 ? (
+                          <div className="flex flex-col gap-1">
+                            {campaign.campaign_processors.map((cp: any) => (
+                              <Badge 
+                                key={cp.id} 
+                                variant={cp.is_primary ? "default" : "outline"}
+                                className="text-xs"
+                              >
+                                {cp.processor_account?.account_name} 
+                                {cp.is_primary && " (Primary)"}
+                              </Badge>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-muted-foreground text-sm">None</span>
+                        )}
+                      </TableCell>
+                      <TableCell>
                         {campaign.goal_amount ? `$${Number(campaign.goal_amount).toLocaleString()}` : '-'}
                       </TableCell>
                       <TableCell>
@@ -231,6 +269,16 @@ const Campaigns = () => {
                         <Badge className={campaign.is_active ? 'bg-green-500' : 'bg-gray-500'}>
                           {campaign.is_active ? 'Active' : 'Inactive'}
                         </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => openProcessorsDialog(campaign.id, campaign.name)}
+                        >
+                          <SettingsIcon className="h-4 w-4 mr-2" />
+                          Processors
+                        </Button>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -291,6 +339,17 @@ const Campaigns = () => {
           </Card>
         </div>
       </main>
+
+      {/* Manage Processors Dialog */}
+      {selectedCampaign && (
+        <ManageProcessorsDialog
+          open={showProcessorsDialog}
+          onOpenChange={setShowProcessorsDialog}
+          campaignId={selectedCampaign.id}
+          campaignName={selectedCampaign.name}
+          onProcessorsUpdated={fetchCampaigns}
+        />
+      )}
     </div>
   );
 };
