@@ -636,8 +636,11 @@ export type Database = {
           account_name: string
           api_key_encrypted: string | null
           created_at: string
+          encrypted_credentials: string | null
           id: string
           is_active: boolean | null
+          key_id: string | null
+          nonce: string | null
           processor_id: string
           settings: Json | null
           shul_id: string
@@ -647,8 +650,11 @@ export type Database = {
           account_name: string
           api_key_encrypted?: string | null
           created_at?: string
+          encrypted_credentials?: string | null
           id?: string
           is_active?: boolean | null
+          key_id?: string | null
+          nonce?: string | null
           processor_id: string
           settings?: Json | null
           shul_id: string
@@ -658,8 +664,11 @@ export type Database = {
           account_name?: string
           api_key_encrypted?: string | null
           created_at?: string
+          encrypted_credentials?: string | null
           id?: string
           is_active?: boolean | null
+          key_id?: string | null
+          nonce?: string | null
           processor_id?: string
           settings?: Json | null
           shul_id?: string
@@ -1028,6 +1037,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      decrypt_processor_credentials: {
+        Args: { p_processor_account_id: string }
+        Returns: Json
+      }
+      encrypt_processor_credentials: {
+        Args: { p_credentials: Json; p_processor_account_id: string }
+        Returns: boolean
+      }
       get_user_shul_id: { Args: { _user_id: string }; Returns: string }
       has_role: {
         Args: {

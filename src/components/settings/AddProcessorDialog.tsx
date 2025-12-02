@@ -1,12 +1,13 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { Loader2 } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Loader2, Lock } from "lucide-react";
 import { toast } from "sonner";
 
 interface AddProcessorDialogProps {
@@ -19,12 +20,18 @@ interface AddProcessorDialogProps {
 export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editingProcessor }: AddProcessorDialogProps) {
   const [loading, setLoading] = useState(false);
   const [processors, setProcessors] = useState<any[]>([]);
+  const [selectedProcessorType, setSelectedProcessorType] = useState("");
   const [formData, setFormData] = useState({
     account_name: "",
     processor_id: "",
     is_active: true,
     api_key_encrypted: "",
   });
+  
+  // Cardknox-specific fields
+  const [cardknoxKey, setCardknoxKey] = useState("");
+  const [cardknoxSoftwareName, setCardknoxSoftwareName] = useState("ShulGenius");
+  const [cardknoxSoftwareVersion, setCardknoxSoftwareVersion] = useState("1.0");
 
   useEffect(() => {
     if (open) {
@@ -36,6 +43,8 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
           is_active: editingProcessor.is_active ?? true,
           api_key_encrypted: "",
         });
+        const processor = processors.find(p => p.id === editingProcessor.processor_id);
+        setSelectedProcessorType(processor?.processor_type || "");
       } else {
         setFormData({
           account_name: "",
@@ -43,9 +52,13 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
           is_active: true,
           api_key_encrypted: "",
         });
+        setSelectedProcessorType("");
+        setCardknoxKey("");
+        setCardknoxSoftwareName("ShulGenius");
+        setCardknoxSoftwareVersion("1.0");
       }
     }
-  }, [open, editingProcessor]);
+  }, [open, editingProcessor, processors]);
 
   const fetchProcessors = async () => {
     try {
@@ -70,6 +83,12 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
       return;
     }
 
+    // Validate Cardknox fields
+    if (selectedProcessorType === 'cardknox' && !cardknoxKey && !editingProcessor) {
+      toast.error("Cardknox xKey is required");
+      return;
+    }
+
     try {
       setLoading(true);
 
@@ -89,8 +108,9 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
         processor_id: formData.processor_id,
         is_active: formData.is_active,
         shul_id: userData.shul_id,
-        ...(formData.api_key_encrypted && { api_key_encrypted: formData.api_key_encrypted }),
       };
+
+      let processorAccountId: string;
 
       if (editingProcessor) {
         const { error } = await supabase
@@ -99,14 +119,42 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
           .eq('id', editingProcessor.id);
 
         if (error) throw error;
+        processorAccountId = editingProcessor.id;
         toast.success('Payment processor updated successfully');
       } else {
-        const { error } = await supabase
+        const { data: newProcessor, error } = await supabase
           .from('processor_accounts')
-          .insert(payload);
+          .insert(payload)
+          .select()
+          .single();
 
         if (error) throw error;
+        processorAccountId = newProcessor.id;
         toast.success('Payment processor added successfully');
+      }
+
+      // Store encrypted credentials for Cardknox
+      if (selectedProcessorType === 'cardknox' && cardknoxKey) {
+        const credentials = {
+          xKey: cardknoxKey,
+          xSoftwareName: cardknoxSoftwareName,
+          xSoftwareVersion: cardknoxSoftwareVersion
+        };
+
+        const { error: credError } = await supabase.functions.invoke('add-processor-credentials', {
+          body: {
+            processor_account_id: processorAccountId,
+            credentials: credentials
+          }
+        });
+
+        if (credError) {
+          console.error('Credential storage error:', credError);
+          toast.error('Failed to securely store credentials');
+          throw credError;
+        }
+
+        toast.success("Credentials securely encrypted and stored");
       }
 
       onProcessorSaved();
@@ -119,6 +167,12 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
     }
   };
 
+  const handleProcessorChange = (value: string) => {
+    setFormData({ ...formData, processor_id: value });
+    const processor = processors.find(p => p.id === value);
+    setSelectedProcessorType(processor?.processor_type || "");
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
@@ -126,16 +180,26 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
           <DialogTitle>
             {editingProcessor ? 'Edit Payment Processor' : 'Add Payment Processor'}
           </DialogTitle>
+          <DialogDescription>
+            Configure payment processor credentials with bank-grade encryption
+          </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          <Alert>
+            <Lock className="h-4 w-4" />
+            <AlertDescription>
+              All API keys and credentials are encrypted using military-grade encryption before storage
+            </AlertDescription>
+          </Alert>
+
           <div className="space-y-2">
             <Label htmlFor="account_name">Account Name *</Label>
             <Input
               id="account_name"
               value={formData.account_name}
               onChange={(e) => setFormData({ ...formData, account_name: e.target.value })}
-              placeholder="e.g., Main Stripe Account"
+              placeholder="e.g., Main Cardknox Account"
               disabled={loading}
             />
           </div>
@@ -144,7 +208,7 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
             <Label htmlFor="processor_id">Processor Type *</Label>
             <Select
               value={formData.processor_id}
-              onValueChange={(value) => setFormData({ ...formData, processor_id: value })}
+              onValueChange={handleProcessorChange}
               disabled={loading}
             >
               <SelectTrigger>
@@ -160,20 +224,63 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
             </Select>
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="api_key">API Key (Optional)</Label>
-            <Input
-              id="api_key"
-              type="password"
-              value={formData.api_key_encrypted}
-              onChange={(e) => setFormData({ ...formData, api_key_encrypted: e.target.value })}
-              placeholder="Enter API key if needed"
-              disabled={loading}
-            />
-            <p className="text-xs text-muted-foreground">
-              Leave empty if not required or to keep existing key
-            </p>
-          </div>
+          {selectedProcessorType === 'cardknox' && (
+            <>
+              <div className="space-y-2">
+                <Label htmlFor="cardknox_key">Cardknox xKey *</Label>
+                <Input
+                  id="cardknox_key"
+                  type="password"
+                  value={cardknoxKey}
+                  onChange={(e) => setCardknoxKey(e.target.value)}
+                  placeholder="Enter Cardknox xKey"
+                  disabled={loading}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Your Cardknox transaction key (will be encrypted)
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="software_name">Software Name</Label>
+                  <Input
+                    id="software_name"
+                    value={cardknoxSoftwareName}
+                    onChange={(e) => setCardknoxSoftwareName(e.target.value)}
+                    disabled={loading}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="software_version">Version</Label>
+                  <Input
+                    id="software_version"
+                    value={cardknoxSoftwareVersion}
+                    onChange={(e) => setCardknoxSoftwareVersion(e.target.value)}
+                    disabled={loading}
+                  />
+                </div>
+              </div>
+            </>
+          )}
+
+          {selectedProcessorType !== 'cardknox' && (
+            <div className="space-y-2">
+              <Label htmlFor="api_key">API Key (Optional)</Label>
+              <Input
+                id="api_key"
+                type="password"
+                value={formData.api_key_encrypted}
+                onChange={(e) => setFormData({ ...formData, api_key_encrypted: e.target.value })}
+                placeholder="Enter API key if needed"
+                disabled={loading}
+              />
+              <p className="text-xs text-muted-foreground">
+                Leave empty if not required or to keep existing key
+              </p>
+            </div>
+          )}
 
           <div className="flex items-center space-x-2">
             <Switch
