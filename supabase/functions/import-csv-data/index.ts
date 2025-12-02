@@ -126,9 +126,33 @@ serve(async (req) => {
             }
           };
 
-          const { error } = await supabase
-            .from('people')
-            .upsert(personPayload, { onConflict: 'shul_id,email' });
+          // Check if person exists first
+          let existingPerson = null;
+          if (personPayload.email) {
+            const { data } = await supabase
+              .from('people')
+              .select('id')
+              .eq('shul_id', shulId)
+              .eq('email', personPayload.email)
+              .single();
+            existingPerson = data;
+          }
+
+          let error = null;
+          if (existingPerson) {
+            // Update existing person
+            const result = await supabase
+              .from('people')
+              .update(personPayload)
+              .eq('id', existingPerson.id);
+            error = result.error;
+          } else {
+            // Insert new person
+            const result = await supabase
+              .from('people')
+              .insert(personPayload);
+            error = result.error;
+          }
 
           if (error) {
             results.errors.push(`Person ${person['Name']}: ${error.message}`);
@@ -195,15 +219,27 @@ serve(async (req) => {
 
       for (const kibbudName of uniqueKibbudim) {
         try {
-          const { error } = await supabase
+          // Check if item exists
+          const { data: existingItem } = await supabase
             .from('items')
-            .upsert({
-              shul_id: shulId,
-              name: kibbudName,
-              item_type: 'kibbud',
-              is_active: true,
-              campaign_id: campaignMap.get('Aliyahs') || null
-            }, { onConflict: 'shul_id,name' });
+            .select('id')
+            .eq('shul_id', shulId)
+            .eq('name', kibbudName)
+            .single();
+
+          let error = null;
+          if (!existingItem) {
+            const result = await supabase
+              .from('items')
+              .insert({
+                shul_id: shulId,
+                name: kibbudName,
+                item_type: 'kibbud',
+                is_active: true,
+                campaign_id: campaignMap.get('Aliyahs') || null
+              });
+            error = result.error;
+          }
 
           if (!error) {
             results.items++;
@@ -291,9 +327,27 @@ serve(async (req) => {
             }
           };
 
-          const { error } = await supabase
+          // Check if invoice exists
+          const { data: existingInvoice } = await supabase
             .from('invoices')
-            .upsert(invoicePayload, { onConflict: 'shul_id,invoice_number' });
+            .select('id')
+            .eq('shul_id', shulId)
+            .eq('invoice_number', invoice['Invoice Number'])
+            .single();
+
+          let error = null;
+          if (existingInvoice) {
+            const result = await supabase
+              .from('invoices')
+              .update(invoicePayload)
+              .eq('id', existingInvoice.id);
+            error = result.error;
+          } else {
+            const result = await supabase
+              .from('invoices')
+              .insert(invoicePayload);
+            error = result.error;
+          }
 
           if (error) {
             results.errors.push(`Invoice ${invoice['Invoice Number']}: ${error.message}`);
