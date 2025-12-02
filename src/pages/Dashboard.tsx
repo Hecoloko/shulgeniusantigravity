@@ -5,11 +5,33 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Building2, Users, CreditCard, Calendar, LogOut, Loader2, BarChart3, DollarSign } from "lucide-react";
 import { toast } from "sonner";
+import { useQuery } from "@tanstack/react-query";
 
 const Dashboard = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
+
+  // Fetch dashboard stats
+  const { data: stats } = useQuery({
+    queryKey: ["dashboard-stats"],
+    queryFn: async () => {
+      const [membersResult, campaignsResult, invoicesResult] = await Promise.all([
+        supabase.from("people").select("id", { count: "exact", head: true }),
+        supabase.from("campaigns").select("id", { count: "exact", head: true }),
+        supabase.from("invoices").select("balance_due").neq("status", "paid").neq("status", "cancelled"),
+      ]);
+
+      const totalOutstanding = invoicesResult.data?.reduce((sum, inv) => sum + (inv.balance_due || 0), 0) || 0;
+
+      return {
+        memberCount: membersResult.count || 0,
+        campaignCount: campaignsResult.count || 0,
+        outstandingAmount: totalOutstanding,
+      };
+    },
+    enabled: !!user,
+  });
 
   useEffect(() => {
     const checkAuth = async () => {
@@ -131,7 +153,11 @@ const Dashboard = () => {
 
         {/* Quick Stats */}
         <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          <Card className="animate-fade-in shadow-elegant" style={{ animationDelay: "0.1s" }}>
+          <Card 
+            className="animate-fade-in shadow-elegant cursor-pointer hover:shadow-lg transition-shadow" 
+            style={{ animationDelay: "0.1s" }}
+            onClick={() => navigate("/members")}
+          >
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">
                 Total Members
@@ -139,38 +165,37 @@ const Dashboard = () => {
               <Users className="h-4 w-4 text-primary" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">0</div>
-              <p className="text-xs text-muted-foreground mt-1">No members yet</p>
+              <div className="text-2xl font-bold">{stats?.memberCount || 0}</div>
+              <p className="text-xs text-muted-foreground mt-1">
+                {stats?.memberCount === 0 ? "No members yet" : "Click to view all"}
+              </p>
             </CardContent>
           </Card>
 
-          <Card className="animate-fade-in shadow-elegant" style={{ animationDelay: "0.2s" }}>
+          <Card 
+            className="animate-fade-in shadow-elegant cursor-pointer hover:shadow-lg transition-shadow" 
+            style={{ animationDelay: "0.2s" }}
+            onClick={() => navigate("/campaigns")}
+          >
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">
                 Active Campaigns
               </CardTitle>
-              <CreditCard className="h-4 w-4 text-primary" />
+              <DollarSign className="h-4 w-4 text-primary" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">0</div>
-              <p className="text-xs text-muted-foreground mt-1">Start your first campaign</p>
+              <div className="text-2xl font-bold">{stats?.campaignCount || 0}</div>
+              <p className="text-xs text-muted-foreground mt-1">
+                {stats?.campaignCount === 0 ? "Start your first campaign" : "Click to view all"}
+              </p>
             </CardContent>
           </Card>
 
-          <Card className="animate-fade-in shadow-elegant" style={{ animationDelay: "0.3s" }}>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                Upcoming Events
-              </CardTitle>
-              <Calendar className="h-4 w-4 text-primary" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">0</div>
-              <p className="text-xs text-muted-foreground mt-1">No events scheduled</p>
-            </CardContent>
-          </Card>
-
-          <Card className="animate-fade-in shadow-elegant" style={{ animationDelay: "0.4s" }}>
+          <Card 
+            className="animate-fade-in shadow-elegant cursor-pointer hover:shadow-lg transition-shadow" 
+            style={{ animationDelay: "0.3s" }}
+            onClick={() => navigate("/invoices")}
+          >
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">
                 Outstanding Invoices
@@ -178,8 +203,29 @@ const Dashboard = () => {
               <CreditCard className="h-4 w-4 text-accent" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">$0</div>
-              <p className="text-xs text-muted-foreground mt-1">All clear</p>
+              <div className="text-2xl font-bold">
+                ${(stats?.outstandingAmount || 0).toFixed(2)}
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">
+                {stats?.outstandingAmount === 0 ? "All clear" : "Click to view invoices"}
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card 
+            className="animate-fade-in shadow-elegant cursor-pointer hover:shadow-lg transition-shadow" 
+            style={{ animationDelay: "0.4s" }}
+            onClick={() => navigate("/reports")}
+          >
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <CardTitle className="text-sm font-medium text-muted-foreground">
+                Reports & Analytics
+              </CardTitle>
+              <BarChart3 className="h-4 w-4 text-primary" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">View</div>
+              <p className="text-xs text-muted-foreground mt-1">Click to see insights</p>
             </CardContent>
           </Card>
         </div>
