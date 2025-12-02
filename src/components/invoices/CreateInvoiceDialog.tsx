@@ -12,9 +12,10 @@ interface CreateInvoiceDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onInvoiceCreated: () => void;
+  preselectedMemberId?: string;
 }
 
-export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated }: CreateInvoiceDialogProps) {
+export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated, preselectedMemberId }: CreateInvoiceDialogProps) {
   const [loading, setLoading] = useState(false);
   const [members, setMembers] = useState<any[]>([]);
   const [selectedMember, setSelectedMember] = useState("");
@@ -31,8 +32,13 @@ export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated }: Cr
       const defaultDue = new Date();
       defaultDue.setDate(defaultDue.getDate() + 30);
       setDueDate(defaultDue.toISOString().split('T')[0]);
+      
+      // Set preselected member if provided
+      if (preselectedMemberId) {
+        setSelectedMember(preselectedMemberId);
+      }
     }
-  }, [open]);
+  }, [open, preselectedMemberId]);
 
   const fetchMembers = async () => {
     try {
@@ -172,7 +178,7 @@ export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated }: Cr
           <div className="grid md:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="member">Member *</Label>
-              <Select value={selectedMember} onValueChange={setSelectedMember}>
+              <Select value={selectedMember} onValueChange={setSelectedMember} disabled={!!preselectedMemberId}>
                 <SelectTrigger>
                   <SelectValue placeholder="Select member" />
                 </SelectTrigger>

@@ -4,9 +4,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Eye, Loader2 } from "lucide-react";
+import { Eye, Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { InvoiceDetailDialog } from "@/components/invoices/InvoiceDetailDialog";
+import { CreateInvoiceDialog } from "@/components/invoices/CreateInvoiceDialog";
 import { format } from "date-fns";
 
 interface MemberInvoicesTabProps {
@@ -18,6 +19,7 @@ export const MemberInvoicesTab = ({ memberId }: MemberInvoicesTabProps) => {
   const [invoices, setInvoices] = useState<any[]>([]);
   const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
   const [showDetail, setShowDetail] = useState(false);
+  const [showCreateDialog, setShowCreateDialog] = useState(false);
 
   useEffect(() => {
     fetchInvoices();
@@ -66,8 +68,16 @@ export const MemberInvoicesTab = ({ memberId }: MemberInvoicesTabProps) => {
     <>
       <Card className="shadow-elegant">
         <CardHeader>
-          <CardTitle>Invoice History</CardTitle>
-          <CardDescription>All invoices for this member</CardDescription>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle>Invoice History</CardTitle>
+              <CardDescription>All invoices for this member</CardDescription>
+            </div>
+            <Button onClick={() => setShowCreateDialog(true)}>
+              <Plus className="h-4 w-4 mr-2" />
+              Create Invoice
+            </Button>
+          </div>
         </CardHeader>
         <CardContent>
           {invoices.length > 0 ? (
@@ -123,6 +133,13 @@ export const MemberInvoicesTab = ({ memberId }: MemberInvoicesTabProps) => {
           )}
         </CardContent>
       </Card>
+
+      <CreateInvoiceDialog
+        open={showCreateDialog}
+        onOpenChange={setShowCreateDialog}
+        onInvoiceCreated={fetchInvoices}
+        preselectedMemberId={memberId}
+      />
 
       {selectedInvoice && (
         <InvoiceDetailDialog
