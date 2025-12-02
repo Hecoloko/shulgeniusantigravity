@@ -106,23 +106,30 @@ serve(async (req) => {
         try {
           const personPayload = {
             shul_id: shulId,
-            first_name: person['First Name'] || person['Name']?.split(',')[1]?.trim() || 'Unknown',
-            last_name: person['Last Name'] || person['Name']?.split(',')[0]?.trim() || 'Unknown',
+            first_name: person['First Name'] || 'Unknown',
+            last_name: person['Last Name'] || 'Unknown',
             email: person['Email'] || null,
             phone: formatPhone(person['Phone']),
-            mobile: formatPhone(person['Cell'] || person['Mobile']),
-            address: person['Street address'] || person['Address'] || null,
+            mobile: formatPhone(person['Phone']), // Using Phone for mobile as well
+            address: person['Street address'] || null,
             city: person['City'] || null,
             state: person['State'] || null,
             zip: person['Zip'] || null,
+            country: person['Country'] || null,
             hebrew_name: person['Hebrew Name'] || null,
             date_of_birth: parseDate(person['Date of Birth']),
             balance: parseAmount(person['Balance']),
-            notes: person['Notes'] || null,
+            notes: null,
             metadata: {
-              old_id: person['Id'],
-              title: person['Title'],
-              kohen_levi_yisroel: person['Kohen/Levi/Yisroel']
+              old_id: person['ID'],
+              hebrew_last_name: person['Hebrew Last Name'],
+              kohen_levi_yisroel: person['Kohen/Levi/Yisroel'],
+              tags: person['Tags'],
+              subscriptions: person['Subscriptions'],
+              last_donation: person['Last donation'],
+              last_donation_date: person['Last donation date'],
+              last_login: person['Last login'],
+              address_line_2: person['Address Line 2']
             }
           };
 
@@ -207,45 +214,46 @@ serve(async (req) => {
       }
     }
 
-    // Import Kibbudim as Items
+    // Import Kibbudim records (not as items, but as invoice line items for historical tracking)
     if (csvData.kibbudim) {
-      console.log('Importing kibbudim...');
+      console.log('Importing kibbudim records...');
       const kibbudimData = parseCSV(csvData.kibbudim);
       
-      const uniqueKibbudim = new Set<string>();
-      kibbudimData.forEach(k => {
-        if (k['Kibbud']) uniqueKibbudim.add(k['Kibbud']);
-      });
-
-      for (const kibbudName of uniqueKibbudim) {
+      for (const kibbud of kibbudimData) {
         try {
-          // Check if item exists
-          const { data: existingItem } = await supabase
-            .from('items')
-            .select('id')
-            .eq('shul_id', shulId)
-            .eq('name', kibbudName)
-            .single();
-
-          let error = null;
-          if (!existingItem) {
-            const result = await supabase
+          // This is historical data - we'll store it as metadata for now
+          // In future, this could be linked to actual invoices or stored in a dedicated table
+          console.log(`Processing kibbud: ${kibbud['Kibbud']} for ${kibbud['Member']}`);
+          
+          // Optional: Create items for unique kibbudim types
+          const kibbudName = kibbud['Kibbud'];
+          if (kibbudName) {
+            const { data: existingItem } = await supabase
               .from('items')
-              .insert({
-                shul_id: shulId,
-                name: kibbudName,
-                item_type: 'kibbud',
-                is_active: true,
-                campaign_id: campaignMap.get('Aliyahs') || null
-              });
-            error = result.error;
-          }
+              .select('id')
+              .eq('shul_id', shulId)
+              .eq('name', kibbudName)
+              .single();
 
-          if (!error) {
-            results.items++;
+            if (!existingItem) {
+              await supabase
+                .from('items')
+                .insert({
+                  shul_id: shulId,
+                  name: kibbudName,
+                  item_type: 'kibbud',
+                  price: parseAmount(kibbud['Price']),
+                  is_active: true,
+                  campaign_id: campaignMap.get('Aliyahs') || campaignMap.get('Kibbudim') || null,
+                  metadata: {
+                    kibbud_tag: kibbud['Kibbud tag']
+                  }
+                });
+              results.items++;
+            }
           }
         } catch (error: any) {
-          console.error(`Error creating kibbud ${kibbudName}:`, error);
+          console.error(`Error processing kibbud:`, error);
         }
       }
     }
@@ -291,39 +299,52 @@ serve(async (req) => {
       
       for (const invoice of invoicesData) {
         try {
-          const personId = findPerson(
-            invoice['Email'],
-            invoice['Cell'],
-            invoice['First Name'],
-            invoice['Last Name']
-          );
+          // Find person by ID from metadata or by name
+          let personId = null;
+          
+          // Try to find by person name
+          if (invoice['Person'] && allPeople) {
+            const personName = invoice['Person'];
+            const nameParts = personName.split(' ');
+            if (nameParts.length >= 2) {
+              const firstName = nameParts[0];
+              const lastName = nameParts.slice(1).join(' ');
+              const match = allPeople.find(p => 
+                p.first_name?.toLowerCase() === firstName.toLowerCase() &&
+                p.last_name?.toLowerCase() === lastName.toLowerCase()
+              );
+              if (match) personId = match.id;
+            }
+          }
 
           if (!personId) {
-            results.errors.push(`Invoice ${invoice['Invoice Number']}: Person not found`);
+            results.errors.push(`Invoice ${invoice['Invoice Number']}: Person "${invoice['Person']}" not found`);
             continue;
           }
 
           const campaignName = invoice['Campaign'] || 'Uncategorized';
           const campaignId = campaignMap.get(campaignName);
 
-          const total = parseAmount(invoice['Total']);
+          const amount = parseAmount(invoice['Amount']);
           const balance = parseAmount(invoice['Balance']);
-          const paid = invoice['Paid']?.toLowerCase() === 'true';
+          const status = invoice['Status']?.toLowerCase() || 'draft';
 
           const invoicePayload = {
             shul_id: shulId,
             person_id: personId,
             invoice_number: invoice['Invoice Number'],
-            invoice_date: parseDate(invoice['Date']) || new Date().toISOString().split('T')[0],
-            total_amount: total,
-            subtotal: total,
+            invoice_date: parseDate(invoice['Created']) || new Date().toISOString().split('T')[0],
+            due_date: parseDate(invoice['Due Date']),
+            total_amount: amount,
+            subtotal: amount,
             balance_due: balance,
-            amount_paid: total - balance,
-            status: paid ? 'paid' : (balance === total ? 'sent' : 'partial'),
+            amount_paid: amount - balance,
+            status: status as any,
             notes: invoice['Notes'] || null,
             metadata: {
               campaign: campaignName,
-              tags: invoice['Tags']
+              payment_link: invoice['Payment Link'],
+              date_paid: invoice['Date Paid']
             }
           };
 
@@ -367,7 +388,7 @@ serve(async (req) => {
       
       for (const item of itemsData) {
         try {
-          const invoiceNumber = item['For Invoice'];
+          const invoiceNumber = item['Invoice'];
           if (!invoiceNumber) continue;
 
           const { data: invoice } = await supabase
@@ -384,16 +405,22 @@ serve(async (req) => {
 
           const campaignName = item['Campaign'] || 'Uncategorized';
           const campaignId = campaignMap.get(campaignName);
-          const total = parseAmount(item['Total']);
+          const amount = parseAmount(item['Amount']);
+          const quantity = parseFloat(item['Quantity']) || 1;
+          const price = parseAmount(item['Price']);
+          const discount = parseAmount(item['Discount']);
+          const tax = parseAmount(item['Tax']);
+          const subtotal = parseAmount(item['Subtotal']);
 
           const { error } = await supabase
             .from('invoice_items')
             .insert({
               invoice_id: invoice.id,
               description: item['Item'] || 'Item',
-              unit_price: total,
-              quantity: 1,
-              total_amount: total,
+              unit_price: price,
+              quantity: quantity,
+              total_amount: subtotal,
+              tax_rate: tax > 0 ? (tax / subtotal) * 100 : 0,
               campaign_id: campaignId || null
             });
 
@@ -415,128 +442,142 @@ serve(async (req) => {
       
       for (const payment of paymentsData) {
         try {
-          const invoiceNumber = payment['For Invoice'];
-          if (!invoiceNumber) continue;
+          // Find person by name
+          let personId = null;
+          if (payment['Person'] && allPeople) {
+            const personName = payment['Person'];
+            const nameParts = personName.split(' ');
+            if (nameParts.length >= 2) {
+              const firstName = nameParts[0];
+              const lastName = nameParts.slice(1).join(' ');
+              const match = allPeople.find(p => 
+                p.first_name?.toLowerCase() === firstName.toLowerCase() &&
+                p.last_name?.toLowerCase() === lastName.toLowerCase()
+              );
+              if (match) personId = match.id;
+            }
+          }
 
-            // Handle multiple invoices (comma-separated)
-            const invoiceNumbers = invoiceNumber.split(',').map((n: string) => n.trim());
+          if (!personId) {
+            results.errors.push(`Payment: Person "${payment['Person']}" not found`);
+            continue;
+          }
+
+          const invoiceNumber = payment['Invoice'];
+          let invoiceId = null;
           
-          for (const invNum of invoiceNumbers) {
+          if (invoiceNumber) {
             const { data: invoice } = await supabase
               .from('invoices')
-              .select('id, person_id')
+              .select('id')
               .eq('shul_id', shulId)
-              .eq('invoice_number', invNum)
+              .eq('invoice_number', invoiceNumber)
               .single();
+            
+            if (invoice) invoiceId = invoice.id;
+          }
 
-            if (!invoice) continue;
+          const amount = parseAmount(payment['Amount']);
+          const campaignName = payment['Campaign'] || 'Uncategorized';
+          const campaignId = campaignMap.get(campaignName);
 
-            const amount = parseAmount(payment['Total']) / invoiceNumbers.length;
-            const campaignName = payment['Campaigns'] || 'Uncategorized';
-            const campaignId = campaignMap.get(campaignName);
+          const paymentPayload = {
+            shul_id: shulId,
+            person_id: personId,
+            amount: amount,
+            payment_date: parseDate(payment['Date']) || new Date().toISOString().split('T')[0],
+            payment_method: payment['Payment Method'] || 'Other',
+            reference_number: payment['Transaction ID'] || null,
+            processor_transaction_id: payment['Transaction ID'] || null,
+            campaign_id: campaignId || null,
+            status: 'completed' as any,
+            notes: payment['Note'] || null,
+            metadata: {
+              balance_before: payment['Balance Before'],
+              balance_after: payment['Balance After'],
+              payment_processor: payment['Payment Processor'],
+              raw_response: payment['Raw Response']
+            }
+          };
 
-            const paymentPayload = {
-              shul_id: shulId,
-              person_id: invoice.person_id,
-              amount: amount,
-              payment_date: parseDate(payment['Date']) || new Date().toISOString().split('T')[0],
-              payment_method: payment['Type'] || 'Other',
-              reference_number: payment['Payment Identifier'] || null,
-              processor_transaction_id: payment['Id'] || null,
-              campaign_id: campaignId || null,
-              status: 'completed',
-              notes: payment['Notes'] || null,
-              metadata: {
-                payment_method_last4: payment['Payment Method'],
-                tags: payment['Tags']
-              }
-            };
+          const { data: newPayment, error: paymentError } = await supabase
+            .from('payments')
+            .insert(paymentPayload)
+            .select()
+            .single();
 
-            const { data: newPayment, error: paymentError } = await supabase
-              .from('payments')
-              .insert(paymentPayload)
-              .select()
-              .single();
+          if (paymentError) {
+            results.errors.push(`Payment: ${paymentError.message}`);
+          } else {
+            results.payments++;
 
-            if (paymentError) {
-              results.errors.push(`Payment ${payment['Id']}: ${paymentError.message}`);
-            } else {
-              results.payments++;
-
-              // Create payment application
+            // Create payment application if invoice exists
+            if (invoiceId) {
               await supabase
                 .from('payment_applications')
                 .insert({
                   payment_id: newPayment.id,
-                  invoice_id: invoice.id,
+                  invoice_id: invoiceId,
                   amount: amount
                 });
             }
           }
         } catch (error: any) {
-          results.errors.push(`Payment ${payment['Id']}: ${error.message}`);
+          results.errors.push(`Payment: ${error.message}`);
         }
       }
     }
 
-    // Import Subscriptions
+    // Import Subscriptions (as Items/Products)
     if (csvData.subscriptions) {
-      console.log('Importing subscriptions...');
+      console.log('Importing subscription types as items...');
       const subscriptionsData = parseCSV(csvData.subscriptions);
       
       for (const subscription of subscriptionsData) {
         try {
-          const personId = findPerson(
-            subscription['Email'],
-            subscription['Mobile'],
-            subscription['First Name'],
-            subscription['Last Name']
-          );
+          const subscriptionName = subscription['Subscription'];
+          if (!subscriptionName) continue;
 
-          if (!personId) {
-            results.errors.push(`Subscription ${subscription['Id']}: Person not found`);
-            continue;
-          }
+          // Check if item already exists
+          const { data: existingItem } = await supabase
+            .from('items')
+            .select('id')
+            .eq('shul_id', shulId)
+            .eq('name', subscriptionName)
+            .single();
 
-          const campaignName = subscription['Campaign'] || 'Membership';
-          const campaignId = campaignMap.get(campaignName);
+          if (!existingItem) {
+            const price = parseAmount(subscription['Price']);
+            const isActive = subscription['Active']?.toLowerCase() === 'true';
+            const isHidden = subscription['Hidden']?.toLowerCase() === 'true';
 
-          if (!campaignId) {
-            results.errors.push(`Subscription ${subscription['Id']}: Campaign not found`);
-            continue;
-          }
+            const { error } = await supabase
+              .from('items')
+              .insert({
+                shul_id: shulId,
+                name: subscriptionName,
+                price: price,
+                item_type: 'subscription',
+                is_active: isActive && !isHidden,
+                description: subscription['Description'] || null,
+                campaign_id: campaignMap.get('Membership') || null,
+                metadata: {
+                  recurring_period: subscription['Recurring period'],
+                  auto_renew: subscription['Auto Renew'],
+                  default: subscription['Default'],
+                  group: subscription['Group'],
+                  sort: subscription['Sort']
+                }
+              });
 
-          const status = subscription['Status']?.toLowerCase() === 'true' ? 'active' : 'paused';
-
-          const subscriptionPayload = {
-            shul_id: shulId,
-            person_id: personId,
-            campaign_id: campaignId,
-            subscription_name: `${subscription['First Name']} ${subscription['Last Name']} - ${campaignName}`,
-            amount: parseAmount(subscription['Total']),
-            frequency: subscription['Frequency']?.toLowerCase() || 'monthly',
-            start_date: parseDate(subscription['Start date']) || new Date().toISOString().split('T')[0],
-            end_date: parseDate(subscription['End date']),
-            next_billing_date: parseDate(subscription['Next Run']),
-            status: status as any,
-            metadata: {
-              old_subscription_id: subscription['Id'],
-              type: subscription['Type'],
-              processor_account: subscription['Processor account']
+            if (error) {
+              results.errors.push(`Subscription item ${subscriptionName}: ${error.message}`);
+            } else {
+              results.items++;
             }
-          };
-
-          const { error } = await supabase
-            .from('subscriptions')
-            .insert(subscriptionPayload);
-
-          if (error) {
-            results.errors.push(`Subscription ${subscription['Id']}: ${error.message}`);
-          } else {
-            results.subscriptions++;
           }
         } catch (error: any) {
-          results.errors.push(`Subscription ${subscription['Id']}: ${error.message}`);
+          results.errors.push(`Subscription item: ${error.message}`);
         }
       }
     }
