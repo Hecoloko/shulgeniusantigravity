@@ -33,9 +33,13 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
   const [cardknoxSoftwareName, setCardknoxSoftwareName] = useState("ShulGenius");
   const [cardknoxSoftwareVersion, setCardknoxSoftwareVersion] = useState("1.0");
 
+  // Fetch processors on mount
+  useEffect(() => {
+    fetchProcessors();
+  }, []);
+
   useEffect(() => {
     if (open) {
-      fetchProcessors();
       if (editingProcessor) {
         setFormData({
           account_name: editingProcessor.account_name || "",
