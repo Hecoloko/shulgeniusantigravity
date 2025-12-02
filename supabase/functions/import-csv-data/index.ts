@@ -605,60 +605,98 @@ serve(async (req) => {
     if (csvData.invoice_items) {
       console.log('Importing invoice line items...');
       const itemsData = parseCSV(csvData.invoice_items);
+      console.log(`Processing ${itemsData.length} invoice line items...`);
       
-      for (const item of itemsData) {
-        try {
-          const { data: invoice } = await supabase
-            .from('invoices')
-            .select('id')
-            .eq('shul_id', shulId)
-            .eq('invoice_number', item['For Invoice'] || item['Invoice'])
-            .single();
-
-          if (!invoice) {
-            results.errors.push(`Line item: Invoice not found`);
-            continue;
-          }
-
-          const campaignName = item['Campaign'];
-          const campaignId = campaignName ? campaignMap.get(campaignName) : null;
-
-          const personId = findPerson(
-            '',
-            item['First Name'],
-            item['Last Name'],
-            item['Phone'] || item['Mobile']
-          );
-
-          await supabase.from('invoice_items').insert({
-            invoice_id: invoice.id,
-            description: item['Item'] || item['Notes'] || '',
-            legacy_item_name: item['Item'],
-            parsha_chodesh: item['Parsha / Chodesh'] || item['Parsha/ Chodesh'],
-            event_date: parseDate(item['Date']),
-            legacy_name: item['Name'],
-            legacy_first_name: item['First Name'],
-            legacy_last_name: item['Last Name'],
-            legacy_phone: item['Phone'],
-            legacy_mobile: item['Mobile'],
-            legacy_for_invoice: item['For Invoice'] || item['Invoice'],
-            legacy_campaign: item['Campaign'],
-            notes: item['Notes'],
-            legacy_tags: item['Tags'],
-            unit_price: parseAmount(item['Price']),
-            quantity: parseFloat(item['Quantity']) || 1,
-            total_amount: parseAmount(item['Total'] || item['Amount']),
-            line_total: parseAmount(item['Total'] || item['Amount']),
-            tax_rate: 0,
-            campaign_id: campaignId,
-            person_id: personId
-          });
-
-          results.invoice_items++;
-        } catch (error: any) {
-          results.errors.push(`Invoice line item: ${error.message}`);
+      // Fetch all invoices at once for better performance
+      const { data: allInvoices } = await supabase
+        .from('invoices')
+        .select('id, invoice_number')
+        .eq('shul_id', shulId);
+      
+      const invoiceMap = new Map<string, string>();
+      if (allInvoices) {
+        for (const inv of allInvoices) {
+          invoiceMap.set(inv.invoice_number, inv.id);
         }
       }
+      console.log(`Found ${invoiceMap.size} existing invoices`);
+      
+      // Process in batches to avoid timeouts
+      const BATCH_SIZE = 50;
+      for (let i = 0; i < itemsData.length; i += BATCH_SIZE) {
+        const batch = itemsData.slice(i, i + BATCH_SIZE);
+        console.log(`Processing batch ${Math.floor(i / BATCH_SIZE) + 1} of ${Math.ceil(itemsData.length / BATCH_SIZE)} (${batch.length} items)`);
+        
+        const itemsToInsert = [];
+        
+        for (const item of batch) {
+          try {
+            const invoiceNumber = item['For Invoice'] || item['Invoice'];
+            const invoiceId = invoiceMap.get(invoiceNumber);
+
+            if (!invoiceId) {
+              results.errors.push(`Line item: Invoice ${invoiceNumber} not found`);
+              continue;
+            }
+
+            const campaignName = item['Campaign'];
+            const campaignId = campaignName ? campaignMap.get(campaignName) : null;
+
+            const personId = findPerson(
+              '',
+              item['First Name'],
+              item['Last Name'],
+              item['Phone'] || item['Mobile']
+            );
+
+            itemsToInsert.push({
+              invoice_id: invoiceId,
+              description: item['Item'] || item['Notes'] || '',
+              legacy_item_name: item['Item'],
+              parsha_chodesh: item['Parsha / Chodesh'] || item['Parsha/ Chodesh'],
+              event_date: parseDate(item['Date']),
+              legacy_name: item['Name'],
+              legacy_first_name: item['First Name'],
+              legacy_last_name: item['Last Name'],
+              legacy_phone: item['Phone'],
+              legacy_mobile: item['Mobile'],
+              legacy_for_invoice: invoiceNumber,
+              legacy_campaign: item['Campaign'],
+              notes: item['Notes'],
+              legacy_tags: item['Tags'],
+              unit_price: parseAmount(item['Price']),
+              quantity: parseFloat(item['Quantity']) || 1,
+              total_amount: parseAmount(item['Total'] || item['Amount']),
+              line_total: parseAmount(item['Total'] || item['Amount']),
+              tax_rate: 0,
+              campaign_id: campaignId,
+              person_id: personId
+            });
+          } catch (error: any) {
+            results.errors.push(`Invoice line item prep: ${error.message}`);
+          }
+        }
+        
+        // Batch insert
+        if (itemsToInsert.length > 0) {
+          try {
+            const { error } = await supabase
+              .from('invoice_items')
+              .insert(itemsToInsert);
+            
+            if (error) {
+              console.error('Batch insert error:', error);
+              results.errors.push(`Batch insert: ${error.message}`);
+            } else {
+              results.invoice_items += itemsToInsert.length;
+              console.log(`Successfully inserted ${itemsToInsert.length} items`);
+            }
+          } catch (error: any) {
+            results.errors.push(`Batch insert error: ${error.message}`);
+          }
+        }
+      }
+      console.log(`Completed invoice items import: ${results.invoice_items} items inserted`);
     }
 
     // Import Payments
