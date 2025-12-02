@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Building2, LogOut, Loader2, Users, CreditCard, DollarSign, BarChart3, Settings as SettingsIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ItemsSettings } from "@/components/settings/ItemsSettings";
 import { TagsSettings } from "@/components/settings/TagsSettings";
 import { ShulInfoSettings } from "@/components/settings/ShulInfoSettings";
@@ -108,31 +109,77 @@ const Settings = () => {
       <main className="container mx-auto px-4 py-8">
         <div className="mb-8">
           <h2 className="text-3xl font-bold mb-2">Settings & Configuration</h2>
-          <p className="text-muted-foreground">Manage items, tags, campaigns, and shul information</p>
+          <p className="text-muted-foreground">Manage your shul's settings, payment processors, website, and integrations</p>
         </div>
 
-        <Tabs defaultValue="items" className="w-full">
-          <TabsList className="grid w-full grid-cols-4">
-            <TabsTrigger value="items">Items & Products</TabsTrigger>
-            <TabsTrigger value="tags">Tags</TabsTrigger>
-            <TabsTrigger value="processors">Payment Processors</TabsTrigger>
-            <TabsTrigger value="shul">Shul Info</TabsTrigger>
+        <Tabs defaultValue="general" className="w-full">
+          <TabsList className="grid w-full grid-cols-6">
+            <TabsTrigger value="general">General</TabsTrigger>
+            <TabsTrigger value="website">Website</TabsTrigger>
+            <TabsTrigger value="financial">Financial</TabsTrigger>
+            <TabsTrigger value="billing">Billing Customization</TabsTrigger>
+            <TabsTrigger value="communications">Communications</TabsTrigger>
+            <TabsTrigger value="quickbooks">QuickBooks Sync</TabsTrigger>
           </TabsList>
           
-          <TabsContent value="items">
-            <ItemsSettings />
-          </TabsContent>
-          
-          <TabsContent value="tags">
-            <TagsSettings />
-          </TabsContent>
-          
-          <TabsContent value="processors">
-            <ProcessorSettings />
-          </TabsContent>
-          
-          <TabsContent value="shul">
+          <TabsContent value="general">
             <ShulInfoSettings />
+          </TabsContent>
+          
+          <TabsContent value="website">
+            <Card className="shadow-elegant">
+              <CardHeader>
+                <CardTitle>Website Settings</CardTitle>
+                <CardDescription>Configure your public-facing website settings</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <p className="text-muted-foreground">Website configuration coming soon...</p>
+              </CardContent>
+            </Card>
+          </TabsContent>
+          
+          <TabsContent value="financial">
+            <div className="space-y-6">
+              <ProcessorSettings />
+              <ItemsSettings />
+              <TagsSettings />
+            </div>
+          </TabsContent>
+          
+          <TabsContent value="billing">
+            <Card className="shadow-elegant">
+              <CardHeader>
+                <CardTitle>Billing Customization</CardTitle>
+                <CardDescription>Customize invoices, statements, and billing settings</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <p className="text-muted-foreground">Billing customization coming soon...</p>
+              </CardContent>
+            </Card>
+          </TabsContent>
+          
+          <TabsContent value="communications">
+            <Card className="shadow-elegant">
+              <CardHeader>
+                <CardTitle>Communications</CardTitle>
+                <CardDescription>Email templates, notifications, and messaging settings</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <p className="text-muted-foreground">Communications settings coming soon...</p>
+              </CardContent>
+            </Card>
+          </TabsContent>
+          
+          <TabsContent value="quickbooks">
+            <Card className="shadow-elegant">
+              <CardHeader>
+                <CardTitle>QuickBooks Integration</CardTitle>
+                <CardDescription>Sync your financial data with QuickBooks</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <p className="text-muted-foreground">QuickBooks sync coming soon...</p>
+              </CardContent>
+            </Card>
           </TabsContent>
         </Tabs>
       </main>
