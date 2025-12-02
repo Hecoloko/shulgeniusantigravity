@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Building2, LogOut, Search, Plus, Loader2, Users, CreditCard, BarChart3, DollarSign } from "lucide-react";
+import { Building2, LogOut, Search, Plus, Loader2, Users, CreditCard, BarChart3, DollarSign, Settings } from "lucide-react";
 import { toast } from "sonner";
 import { AddMemberDialog } from "@/components/members/AddMemberDialog";
 import { MembersTable } from "@/components/members/MembersTable";
@@ -124,6 +124,10 @@ const Members = () => {
             <Button variant="ghost" onClick={() => navigate("/reports")}>
               <BarChart3 className="h-4 w-4 mr-2" />
               Reports
+            </Button>
+            <Button variant="ghost" onClick={() => navigate("/settings")}>
+              <Settings className="h-4 w-4 mr-2" />
+              Settings
             </Button>
           </nav>
         </div>

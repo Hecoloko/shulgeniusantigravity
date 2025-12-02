@@ -11,6 +11,7 @@ import MemberDetail from "./pages/MemberDetail";
 import Reports from "./pages/Reports";
 import Invoices from "./pages/Invoices";
 import Campaigns from "./pages/Campaigns";
+import Settings from "./pages/Settings";
 import PaymentSuccess from "./pages/PaymentSuccess";
 import NotFound from "./pages/NotFound";
 
@@ -30,6 +31,7 @@ const App = () => (
           <Route path="/members/:id" element={<MemberDetail />} />
           <Route path="/invoices" element={<Invoices />} />
           <Route path="/campaigns" element={<Campaigns />} />
+          <Route path="/settings" element={<Settings />} />
           <Route path="/reports" element={<Reports />} />
           <Route path="/payment-success" element={<PaymentSuccess />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
