@@ -150,7 +150,11 @@ const Dashboard = () => {
             <CardDescription>Get started with common tasks</CardDescription>
           </CardHeader>
           <CardContent className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-            <Button variant="outline" className="justify-start h-auto py-4 px-6">
+            <Button 
+              variant="outline" 
+              className="justify-start h-auto py-4 px-6"
+              onClick={() => navigate("/members")}
+            >
               <Users className="h-5 w-5 mr-3 text-primary" />
               <div className="text-left">
                 <div className="font-semibold">Add Members</div>
