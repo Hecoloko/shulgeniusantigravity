@@ -12,14 +12,34 @@ serve(async (req) => {
   }
 
   try {
-    const { invoiceId } = await req.json();
+    const { invoiceId, processorAccountId } = await req.json();
     
-    const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY') || '', {
-      apiVersion: '2023-10-16',
-    });
-
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
     const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+
+    // Fetch processor credentials from database
+    const credentialsResponse = await fetch(
+      `${supabaseUrl}/rest/v1/rpc/decrypt_processor_credentials`,
+      {
+        method: 'POST',
+        headers: {
+          'apikey': supabaseKey,
+          'Authorization': `Bearer ${supabaseKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ p_processor_account_id: processorAccountId }),
+      }
+    );
+
+    const credentials = await credentialsResponse.json();
+    
+    if (!credentials || !credentials.stripe_secret_key) {
+      throw new Error('Invalid processor credentials');
+    }
+
+    const stripe = new Stripe(credentials.stripe_secret_key, {
+      apiVersion: '2023-10-16',
+    });
 
     // Fetch invoice details
     const invoiceResponse = await fetch(
@@ -73,6 +93,7 @@ serve(async (req) => {
         invoice_id: invoiceId,
         person_id: invoice.person_id,
         shul_id: invoice.shul_id,
+        processor_account_id: processorAccountId,
       },
     });
 

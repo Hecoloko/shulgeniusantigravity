@@ -164,8 +164,18 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
         return;
       }
 
+      // Find Stripe processor account
+      const stripeProcessor = processorAccounts.find(p => p.payment_processors?.processor_type === 'stripe');
+      
+      if (!stripeProcessor) {
+        throw new Error('No Stripe processor configured. Please add one in Settings.');
+      }
+
       const response = await supabase.functions.invoke('create-checkout-session', {
-        body: { invoiceId: invoice.id },
+        body: { 
+          invoiceId: invoice.id,
+          processorAccountId: stripeProcessor.id
+        },
       });
 
       if (response.error) throw response.error;
@@ -199,7 +209,11 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
               <Banknote className="h-4 w-4" />
               Manual
             </TabsTrigger>
-            <TabsTrigger value="stripe" className="flex items-center gap-2">
+            <TabsTrigger 
+              value="stripe" 
+              className="flex items-center gap-2"
+              disabled={!processorAccounts.some(p => p.payment_processors?.processor_type === 'stripe')}
+            >
               <CreditCard className="h-4 w-4" />
               Stripe
             </TabsTrigger>
@@ -282,19 +296,34 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
           </TabsContent>
 
           <TabsContent value="stripe">
-            <div className="space-y-4 py-8">
-              <p className="text-center text-muted-foreground">
-                Online payment processing via Stripe
-              </p>
-              <Button 
-                onClick={handleStripePayment}
-                disabled={loading}
-                className="w-full bg-gradient-primary"
-              >
-                <CreditCard className="mr-2 h-4 w-4" />
-                Pay with Card
-              </Button>
-            </div>
+            {processorAccounts.find(p => p.payment_processors?.processor_type === 'stripe') ? (
+              <div className="space-y-4 py-8">
+                <p className="text-center text-muted-foreground">
+                  Online payment processing via Stripe
+                </p>
+                <Button 
+                  onClick={handleStripePayment}
+                  disabled={loading}
+                  className="w-full bg-gradient-primary"
+                >
+                  {loading ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Processing...
+                    </>
+                  ) : (
+                    <>
+                      <CreditCard className="mr-2 h-4 w-4" />
+                      Pay with Card
+                    </>
+                  )}
+                </Button>
+              </div>
+            ) : (
+              <div className="text-center py-8 text-muted-foreground">
+                No Stripe processor configured. Please add one in Settings.
+              </div>
+            )}
           </TabsContent>
 
           <TabsContent value="cardknox">
