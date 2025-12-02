@@ -142,6 +142,7 @@ export type Database = {
           goal_amount: number | null
           id: string
           is_active: boolean | null
+          legacy_name: string | null
           name: string
           settings: Json | null
           shul_id: string
@@ -156,6 +157,7 @@ export type Database = {
           goal_amount?: number | null
           id?: string
           is_active?: boolean | null
+          legacy_name?: string | null
           name: string
           settings?: Json | null
           shul_id: string
@@ -170,6 +172,7 @@ export type Database = {
           goal_amount?: number | null
           id?: string
           is_active?: boolean | null
+          legacy_name?: string | null
           name?: string
           settings?: Json | null
           shul_id?: string
@@ -270,9 +273,22 @@ export type Database = {
           campaign_id: string | null
           created_at: string
           description: string
+          event_date: string | null
           id: string
           invoice_id: string
           item_id: string | null
+          legacy_campaign: string | null
+          legacy_first_name: string | null
+          legacy_for_invoice: string | null
+          legacy_item_name: string | null
+          legacy_last_name: string | null
+          legacy_mobile: string | null
+          legacy_name: string | null
+          legacy_phone: string | null
+          legacy_tags: string | null
+          line_total: number | null
+          notes: string | null
+          parsha_chodesh: string | null
           quantity: number | null
           tax_rate: number | null
           total_amount: number
@@ -282,9 +298,22 @@ export type Database = {
           campaign_id?: string | null
           created_at?: string
           description: string
+          event_date?: string | null
           id?: string
           invoice_id: string
           item_id?: string | null
+          legacy_campaign?: string | null
+          legacy_first_name?: string | null
+          legacy_for_invoice?: string | null
+          legacy_item_name?: string | null
+          legacy_last_name?: string | null
+          legacy_mobile?: string | null
+          legacy_name?: string | null
+          legacy_phone?: string | null
+          legacy_tags?: string | null
+          line_total?: number | null
+          notes?: string | null
+          parsha_chodesh?: string | null
           quantity?: number | null
           tax_rate?: number | null
           total_amount: number
@@ -294,9 +323,22 @@ export type Database = {
           campaign_id?: string | null
           created_at?: string
           description?: string
+          event_date?: string | null
           id?: string
           invoice_id?: string
           item_id?: string | null
+          legacy_campaign?: string | null
+          legacy_first_name?: string | null
+          legacy_for_invoice?: string | null
+          legacy_item_name?: string | null
+          legacy_last_name?: string | null
+          legacy_mobile?: string | null
+          legacy_name?: string | null
+          legacy_phone?: string | null
+          legacy_tags?: string | null
+          line_total?: number | null
+          notes?: string | null
+          parsha_chodesh?: string | null
           quantity?: number | null
           tax_rate?: number | null
           total_amount?: number
@@ -335,8 +377,18 @@ export type Database = {
           id: string
           invoice_date: string
           invoice_number: string
+          legacy_campaign: string | null
+          legacy_cell: string | null
+          legacy_email: string | null
+          legacy_first_name: string | null
+          legacy_invoice_number: string | null
+          legacy_last_name: string | null
+          legacy_name: string | null
+          legacy_phone: string | null
+          legacy_tags: string | null
           metadata: Json | null
           notes: string | null
+          paid: boolean | null
           person_id: string
           shul_id: string
           status: Database["public"]["Enums"]["invoice_status"] | null
@@ -353,8 +405,18 @@ export type Database = {
           id?: string
           invoice_date?: string
           invoice_number: string
+          legacy_campaign?: string | null
+          legacy_cell?: string | null
+          legacy_email?: string | null
+          legacy_first_name?: string | null
+          legacy_invoice_number?: string | null
+          legacy_last_name?: string | null
+          legacy_name?: string | null
+          legacy_phone?: string | null
+          legacy_tags?: string | null
           metadata?: Json | null
           notes?: string | null
+          paid?: boolean | null
           person_id: string
           shul_id: string
           status?: Database["public"]["Enums"]["invoice_status"] | null
@@ -371,8 +433,18 @@ export type Database = {
           id?: string
           invoice_date?: string
           invoice_number?: string
+          legacy_campaign?: string | null
+          legacy_cell?: string | null
+          legacy_email?: string | null
+          legacy_first_name?: string | null
+          legacy_invoice_number?: string | null
+          legacy_last_name?: string | null
+          legacy_name?: string | null
+          legacy_phone?: string | null
+          legacy_tags?: string | null
           metadata?: Json | null
           notes?: string | null
+          paid?: boolean | null
           person_id?: string
           shul_id?: string
           status?: Database["public"]["Enums"]["invoice_status"] | null
@@ -402,11 +474,15 @@ export type Database = {
         Row: {
           campaign_id: string | null
           created_at: string
+          default_campaign_id: string | null
           description: string | null
+          hebrew_description: string | null
           id: string
           is_active: boolean | null
+          is_kibbud: boolean | null
           is_taxable: boolean | null
           item_type: string | null
+          legacy_name: string | null
           metadata: Json | null
           name: string
           price: number | null
@@ -416,11 +492,15 @@ export type Database = {
         Insert: {
           campaign_id?: string | null
           created_at?: string
+          default_campaign_id?: string | null
           description?: string | null
+          hebrew_description?: string | null
           id?: string
           is_active?: boolean | null
+          is_kibbud?: boolean | null
           is_taxable?: boolean | null
           item_type?: string | null
+          legacy_name?: string | null
           metadata?: Json | null
           name: string
           price?: number | null
@@ -430,11 +510,15 @@ export type Database = {
         Update: {
           campaign_id?: string | null
           created_at?: string
+          default_campaign_id?: string | null
           description?: string | null
+          hebrew_description?: string | null
           id?: string
           is_active?: boolean | null
+          is_kibbud?: boolean | null
           is_taxable?: boolean | null
           item_type?: string | null
+          legacy_name?: string | null
           metadata?: Json | null
           name?: string
           price?: number | null
@@ -450,7 +534,185 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "items_default_campaign_id_fkey"
+            columns: ["default_campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "items_shul_id_fkey"
+            columns: ["shul_id"]
+            isOneToOne: false
+            referencedRelation: "shuls"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      kibbud_types: {
+        Row: {
+          created_at: string | null
+          default_campaign_id: string | null
+          default_price: number | null
+          id: string
+          item_id: string | null
+          kibbud_tag: string | null
+          name: string
+          shul_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          default_campaign_id?: string | null
+          default_price?: number | null
+          id?: string
+          item_id?: string | null
+          kibbud_tag?: string | null
+          name: string
+          shul_id: string
+        }
+        Update: {
+          created_at?: string | null
+          default_campaign_id?: string | null
+          default_price?: number | null
+          id?: string
+          item_id?: string | null
+          kibbud_tag?: string | null
+          name?: string
+          shul_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kibbud_types_default_campaign_id_fkey"
+            columns: ["default_campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kibbud_types_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kibbud_types_shul_id_fkey"
+            columns: ["shul_id"]
+            isOneToOne: false
+            referencedRelation: "shuls"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      kibbudim: {
+        Row: {
+          bought_by_id: string | null
+          campaign_id: string | null
+          created_at: string | null
+          event_date: string | null
+          id: string
+          invoice_id: string | null
+          invoice_line_item_id: string | null
+          kibbud_tag: string | null
+          kibbud_type_id: string | null
+          legacy_bought_by: string | null
+          legacy_kibbud: string | null
+          legacy_member: string | null
+          member_id: string | null
+          mi_sheberach: string | null
+          parsha_chodesh: string | null
+          price: number | null
+          reason: string | null
+          shul_id: string
+          year: number | null
+        }
+        Insert: {
+          bought_by_id?: string | null
+          campaign_id?: string | null
+          created_at?: string | null
+          event_date?: string | null
+          id?: string
+          invoice_id?: string | null
+          invoice_line_item_id?: string | null
+          kibbud_tag?: string | null
+          kibbud_type_id?: string | null
+          legacy_bought_by?: string | null
+          legacy_kibbud?: string | null
+          legacy_member?: string | null
+          member_id?: string | null
+          mi_sheberach?: string | null
+          parsha_chodesh?: string | null
+          price?: number | null
+          reason?: string | null
+          shul_id: string
+          year?: number | null
+        }
+        Update: {
+          bought_by_id?: string | null
+          campaign_id?: string | null
+          created_at?: string | null
+          event_date?: string | null
+          id?: string
+          invoice_id?: string | null
+          invoice_line_item_id?: string | null
+          kibbud_tag?: string | null
+          kibbud_type_id?: string | null
+          legacy_bought_by?: string | null
+          legacy_kibbud?: string | null
+          legacy_member?: string | null
+          member_id?: string | null
+          mi_sheberach?: string | null
+          parsha_chodesh?: string | null
+          price?: number | null
+          reason?: string | null
+          shul_id?: string
+          year?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kibbudim_bought_by_id_fkey"
+            columns: ["bought_by_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kibbudim_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kibbudim_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: false
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kibbudim_invoice_line_item_id_fkey"
+            columns: ["invoice_line_item_id"]
+            isOneToOne: false
+            referencedRelation: "invoice_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kibbudim_kibbud_type_id_fkey"
+            columns: ["kibbud_type_id"]
+            isOneToOne: false
+            referencedRelation: "kibbud_types"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kibbudim_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kibbudim_shul_id_fkey"
             columns: ["shul_id"]
             isOneToOne: false
             referencedRelation: "shuls"
@@ -525,52 +787,97 @@ export type Database = {
         Row: {
           amount: number
           campaign_id: string | null
+          convenience_fee: number | null
           created_at: string
           id: string
+          legacy_campaigns: string | null
+          legacy_email: string | null
+          legacy_for_invoice: string | null
+          legacy_mobile: string | null
+          legacy_name: string | null
+          legacy_payment_id: string | null
+          legacy_phone: string | null
+          legacy_processor_account: string | null
+          legacy_subscription: string | null
+          legacy_tags: string | null
           metadata: Json | null
           notes: string | null
           payment_date: string
+          payment_identifier: string | null
           payment_method: string | null
           person_id: string
+          person_notes: string | null
           processor_account_id: string | null
           processor_transaction_id: string | null
           reference_number: string | null
+          sent_to_quickbooks: boolean | null
           shul_id: string
           status: Database["public"]["Enums"]["payment_status"] | null
+          type: string | null
           updated_at: string
         }
         Insert: {
           amount: number
           campaign_id?: string | null
+          convenience_fee?: number | null
           created_at?: string
           id?: string
+          legacy_campaigns?: string | null
+          legacy_email?: string | null
+          legacy_for_invoice?: string | null
+          legacy_mobile?: string | null
+          legacy_name?: string | null
+          legacy_payment_id?: string | null
+          legacy_phone?: string | null
+          legacy_processor_account?: string | null
+          legacy_subscription?: string | null
+          legacy_tags?: string | null
           metadata?: Json | null
           notes?: string | null
           payment_date?: string
+          payment_identifier?: string | null
           payment_method?: string | null
           person_id: string
+          person_notes?: string | null
           processor_account_id?: string | null
           processor_transaction_id?: string | null
           reference_number?: string | null
+          sent_to_quickbooks?: boolean | null
           shul_id: string
           status?: Database["public"]["Enums"]["payment_status"] | null
+          type?: string | null
           updated_at?: string
         }
         Update: {
           amount?: number
           campaign_id?: string | null
+          convenience_fee?: number | null
           created_at?: string
           id?: string
+          legacy_campaigns?: string | null
+          legacy_email?: string | null
+          legacy_for_invoice?: string | null
+          legacy_mobile?: string | null
+          legacy_name?: string | null
+          legacy_payment_id?: string | null
+          legacy_phone?: string | null
+          legacy_processor_account?: string | null
+          legacy_subscription?: string | null
+          legacy_tags?: string | null
           metadata?: Json | null
           notes?: string | null
           payment_date?: string
+          payment_identifier?: string | null
           payment_method?: string | null
           person_id?: string
+          person_notes?: string | null
           processor_account_id?: string | null
           processor_transaction_id?: string | null
           reference_number?: string | null
+          sent_to_quickbooks?: boolean | null
           shul_id?: string
           status?: Database["public"]["Enums"]["payment_status"] | null
+          type?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -607,26 +914,45 @@ export type Database = {
       people: {
         Row: {
           address: string | null
+          address_line_2: string | null
           anniversary_date: string | null
           balance: number | null
+          cell: string | null
           city: string | null
+          company: string | null
           country: string | null
           created_at: string
           date_of_birth: string | null
           email: string | null
           first_name: string
+          gender: string | null
           hebrew_birthday: string | null
+          hebrew_last_name: string | null
           hebrew_name: string | null
           id: string
+          kohen_levi_yisroel: string | null
+          last_donation: number | null
+          last_donation_date: string | null
+          last_login: string | null
           last_name: string
+          legacy_id: string | null
+          legacy_name: string | null
           metadata: Json | null
           mobile: string | null
           notes: string | null
           parent_family_id: string | null
           phone: string | null
           shul_id: string
+          sms_enabled: boolean | null
+          spouse_first_name: string | null
           spouse_id: string | null
+          spouse_last_name: string | null
+          spouse_title: string | null
           state: string | null
+          street_address: string | null
+          subscriptions_raw: string | null
+          tags_raw: string | null
+          title: string | null
           updated_at: string
           yahrzeit_date: string | null
           yahrzeit_hebrew: string | null
@@ -634,26 +960,45 @@ export type Database = {
         }
         Insert: {
           address?: string | null
+          address_line_2?: string | null
           anniversary_date?: string | null
           balance?: number | null
+          cell?: string | null
           city?: string | null
+          company?: string | null
           country?: string | null
           created_at?: string
           date_of_birth?: string | null
           email?: string | null
           first_name: string
+          gender?: string | null
           hebrew_birthday?: string | null
+          hebrew_last_name?: string | null
           hebrew_name?: string | null
           id?: string
+          kohen_levi_yisroel?: string | null
+          last_donation?: number | null
+          last_donation_date?: string | null
+          last_login?: string | null
           last_name: string
+          legacy_id?: string | null
+          legacy_name?: string | null
           metadata?: Json | null
           mobile?: string | null
           notes?: string | null
           parent_family_id?: string | null
           phone?: string | null
           shul_id: string
+          sms_enabled?: boolean | null
+          spouse_first_name?: string | null
           spouse_id?: string | null
+          spouse_last_name?: string | null
+          spouse_title?: string | null
           state?: string | null
+          street_address?: string | null
+          subscriptions_raw?: string | null
+          tags_raw?: string | null
+          title?: string | null
           updated_at?: string
           yahrzeit_date?: string | null
           yahrzeit_hebrew?: string | null
@@ -661,26 +1006,45 @@ export type Database = {
         }
         Update: {
           address?: string | null
+          address_line_2?: string | null
           anniversary_date?: string | null
           balance?: number | null
+          cell?: string | null
           city?: string | null
+          company?: string | null
           country?: string | null
           created_at?: string
           date_of_birth?: string | null
           email?: string | null
           first_name?: string
+          gender?: string | null
           hebrew_birthday?: string | null
+          hebrew_last_name?: string | null
           hebrew_name?: string | null
           id?: string
+          kohen_levi_yisroel?: string | null
+          last_donation?: number | null
+          last_donation_date?: string | null
+          last_login?: string | null
           last_name?: string
+          legacy_id?: string | null
+          legacy_name?: string | null
           metadata?: Json | null
           mobile?: string | null
           notes?: string | null
           parent_family_id?: string | null
           phone?: string | null
           shul_id?: string
+          sms_enabled?: boolean | null
+          spouse_first_name?: string | null
           spouse_id?: string | null
+          spouse_last_name?: string | null
+          spouse_title?: string | null
           state?: string | null
+          street_address?: string | null
+          subscriptions_raw?: string | null
+          tags_raw?: string | null
+          title?: string | null
           updated_at?: string
           yahrzeit_date?: string | null
           yahrzeit_hebrew?: string | null
@@ -954,16 +1318,93 @@ export type Database = {
         }
         Relationships: []
       }
+      subscription_templates: {
+        Row: {
+          active: boolean | null
+          auto_renew: boolean | null
+          created_at: string | null
+          description: string | null
+          group: string | null
+          hidden: boolean | null
+          id: string
+          is_default: boolean | null
+          legacy_name: string | null
+          name: string
+          price: number | null
+          recurring_period: string | null
+          shul_id: string
+          sort_order: number | null
+          updated_at: string | null
+        }
+        Insert: {
+          active?: boolean | null
+          auto_renew?: boolean | null
+          created_at?: string | null
+          description?: string | null
+          group?: string | null
+          hidden?: boolean | null
+          id?: string
+          is_default?: boolean | null
+          legacy_name?: string | null
+          name: string
+          price?: number | null
+          recurring_period?: string | null
+          shul_id: string
+          sort_order?: number | null
+          updated_at?: string | null
+        }
+        Update: {
+          active?: boolean | null
+          auto_renew?: boolean | null
+          created_at?: string | null
+          description?: string | null
+          group?: string | null
+          hidden?: boolean | null
+          id?: string
+          is_default?: boolean | null
+          legacy_name?: string | null
+          name?: string
+          price?: number | null
+          recurring_period?: string | null
+          shul_id?: string
+          sort_order?: number | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "subscription_templates_shul_id_fkey"
+            columns: ["shul_id"]
+            isOneToOne: false
+            referencedRelation: "shuls"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       subscriptions: {
         Row: {
           amount: number
           campaign_id: string
+          convenience_fee: number | null
           created_at: string
+          created_updated_on: string | null
           end_date: string | null
           frequency: string
           id: string
+          installments_paid: number | null
+          legacy_campaign: string | null
+          legacy_email: string | null
+          legacy_first_name: string | null
+          legacy_last_name: string | null
+          legacy_mobile: string | null
+          legacy_name: string | null
+          legacy_person_id: string | null
+          legacy_phone: string | null
+          legacy_processor_account: string | null
+          legacy_subscription_id: string | null
+          legacy_tags: string | null
           metadata: Json | null
           next_billing_date: string | null
+          number_of_installments: number | null
           person_id: string
           processor_account_id: string | null
           processor_subscription_id: string | null
@@ -971,17 +1412,35 @@ export type Database = {
           start_date: string
           status: Database["public"]["Enums"]["subscription_status"] | null
           subscription_name: string
+          subscription_template_id: string | null
+          total_amount: number | null
+          type: string | null
           updated_at: string
         }
         Insert: {
           amount: number
           campaign_id: string
+          convenience_fee?: number | null
           created_at?: string
+          created_updated_on?: string | null
           end_date?: string | null
           frequency: string
           id?: string
+          installments_paid?: number | null
+          legacy_campaign?: string | null
+          legacy_email?: string | null
+          legacy_first_name?: string | null
+          legacy_last_name?: string | null
+          legacy_mobile?: string | null
+          legacy_name?: string | null
+          legacy_person_id?: string | null
+          legacy_phone?: string | null
+          legacy_processor_account?: string | null
+          legacy_subscription_id?: string | null
+          legacy_tags?: string | null
           metadata?: Json | null
           next_billing_date?: string | null
+          number_of_installments?: number | null
           person_id: string
           processor_account_id?: string | null
           processor_subscription_id?: string | null
@@ -989,17 +1448,35 @@ export type Database = {
           start_date: string
           status?: Database["public"]["Enums"]["subscription_status"] | null
           subscription_name: string
+          subscription_template_id?: string | null
+          total_amount?: number | null
+          type?: string | null
           updated_at?: string
         }
         Update: {
           amount?: number
           campaign_id?: string
+          convenience_fee?: number | null
           created_at?: string
+          created_updated_on?: string | null
           end_date?: string | null
           frequency?: string
           id?: string
+          installments_paid?: number | null
+          legacy_campaign?: string | null
+          legacy_email?: string | null
+          legacy_first_name?: string | null
+          legacy_last_name?: string | null
+          legacy_mobile?: string | null
+          legacy_name?: string | null
+          legacy_person_id?: string | null
+          legacy_phone?: string | null
+          legacy_processor_account?: string | null
+          legacy_subscription_id?: string | null
+          legacy_tags?: string | null
           metadata?: Json | null
           next_billing_date?: string | null
+          number_of_installments?: number | null
           person_id?: string
           processor_account_id?: string | null
           processor_subscription_id?: string | null
@@ -1007,6 +1484,9 @@ export type Database = {
           start_date?: string
           status?: Database["public"]["Enums"]["subscription_status"] | null
           subscription_name?: string
+          subscription_template_id?: string | null
+          total_amount?: number | null
+          type?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -1036,6 +1516,13 @@ export type Database = {
             columns: ["shul_id"]
             isOneToOne: false
             referencedRelation: "shuls"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subscriptions_subscription_template_id_fkey"
+            columns: ["subscription_template_id"]
+            isOneToOne: false
+            referencedRelation: "subscription_templates"
             referencedColumns: ["id"]
           },
         ]
