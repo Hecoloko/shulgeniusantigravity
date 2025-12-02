@@ -24,7 +24,7 @@ export function ItemsSettings() {
         .from('items')
         .select(`
           *,
-          campaign:campaigns(name)
+          default_campaign:campaigns!items_default_campaign_id_fkey(name)
         `)
         .order('name');
 
@@ -109,7 +109,7 @@ export function ItemsSettings() {
                       {item.price ? `$${Number(item.price).toFixed(2)}` : '-'}
                     </TableCell>
                     <TableCell>
-                      {item.campaign?.name || '-'}
+                      {item.default_campaign?.name || '-'}
                     </TableCell>
                     <TableCell>
                       <Badge className={item.is_active ? 'bg-green-500' : 'bg-gray-500'}>
