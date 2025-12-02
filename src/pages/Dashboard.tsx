@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Building2, Users, CreditCard, Calendar, LogOut, Loader2, BarChart3 } from "lucide-react";
+import { Building2, Users, CreditCard, Calendar, LogOut, Loader2, BarChart3, DollarSign } from "lucide-react";
 import { toast } from "sonner";
 
 const Dashboard = () => {
@@ -82,7 +82,7 @@ const Dashboard = () => {
           </div>
           
           {/* Navigation Menu */}
-          <nav className="flex gap-2">
+          <nav className="flex gap-2 overflow-x-auto">
             <Button 
               variant="ghost" 
               onClick={() => navigate("/dashboard")}
@@ -103,6 +103,13 @@ const Dashboard = () => {
             >
               <CreditCard className="h-4 w-4 mr-2" />
               Invoices
+            </Button>
+            <Button 
+              variant="ghost" 
+              onClick={() => navigate("/campaigns")}
+            >
+              <DollarSign className="h-4 w-4 mr-2" />
+              Campaigns
             </Button>
             <Button 
               variant="ghost" 
@@ -206,11 +213,15 @@ const Dashboard = () => {
                 <div className="text-xs text-muted-foreground">Bill members and track payments</div>
               </div>
             </Button>
-            <Button variant="outline" className="justify-start h-auto py-4 px-6">
-              <Calendar className="h-5 w-5 mr-3 text-primary" />
+            <Button 
+              variant="outline" 
+              className="justify-start h-auto py-4 px-6"
+              onClick={() => navigate("/campaigns")}
+            >
+              <DollarSign className="h-5 w-5 mr-3 text-primary" />
               <div className="text-left">
-                <div className="font-semibold">Schedule Event</div>
-                <div className="text-xs text-muted-foreground">Add shul events and programs</div>
+                <div className="font-semibold">Manage Campaigns</div>
+                <div className="text-xs text-muted-foreground">Memberships and fundraising</div>
               </div>
             </Button>
             <Button 
