@@ -75,10 +75,32 @@ export function ItemsSettings() {
                 Manage billable items, services, and products for invoices
               </CardDescription>
             </div>
-            <Button onClick={() => setShowAddDialog(true)}>
-              <Plus className="h-4 w-4 mr-2" />
-              Add Item
-            </Button>
+            <div className="flex gap-2">
+              <Button 
+                variant="outline" 
+                onClick={async () => {
+                  if (!confirm('Activate all items?')) return;
+                  try {
+                    const { error } = await supabase
+                      .from('items')
+                      .update({ is_active: true })
+                      .eq('is_active', false);
+                    
+                    if (error) throw error;
+                    toast.success('All items activated');
+                    fetchItems();
+                  } catch (error: any) {
+                    toast.error('Failed to activate items');
+                  }
+                }}
+              >
+                Activate All
+              </Button>
+              <Button onClick={() => setShowAddDialog(true)}>
+                <Plus className="h-4 w-4 mr-2" />
+                Add Item
+              </Button>
+            </div>
           </div>
         </CardHeader>
         <CardContent>
