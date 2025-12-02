@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Loader2, CreditCard, Banknote } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { CardknoxPaymentForm } from "@/components/payments/CardknoxPaymentForm";
 
 interface RecordPaymentDialogProps {
   open: boolean;
@@ -22,6 +23,46 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
   const [amount, setAmount] = useState(invoice?.balance_due?.toString() || "");
   const [referenceNumber, setReferenceNumber] = useState("");
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().split('T')[0]);
+  const [processorAccounts, setProcessorAccounts] = useState<any[]>([]);
+  const [selectedTab, setSelectedTab] = useState("manual");
+
+  useEffect(() => {
+    if (open) {
+      fetchProcessorAccounts();
+    }
+  }, [open]);
+
+  const fetchProcessorAccounts = async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      const { data: userData } = await supabase
+        .from('users')
+        .select('shul_id')
+        .eq('id', user.id)
+        .single();
+
+      if (!userData?.shul_id) return;
+
+      const { data, error } = await supabase
+        .from('processor_accounts')
+        .select(`
+          *,
+          payment_processors (
+            processor_type,
+            name
+          )
+        `)
+        .eq('shul_id', userData.shul_id)
+        .eq('is_active', true);
+
+      if (error) throw error;
+      setProcessorAccounts(data || []);
+    } catch (error: any) {
+      console.error('Error fetching processor accounts:', error);
+    }
+  };
 
   const handleManualPayment = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -152,15 +193,23 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
           </DialogDescription>
         </DialogHeader>
 
-        <Tabs defaultValue="manual" className="w-full">
-          <TabsList className="grid w-full grid-cols-2">
+        <Tabs value={selectedTab} onValueChange={setSelectedTab} className="w-full">
+          <TabsList className="grid w-full grid-cols-3">
             <TabsTrigger value="manual" className="flex items-center gap-2">
               <Banknote className="h-4 w-4" />
               Manual
             </TabsTrigger>
             <TabsTrigger value="stripe" className="flex items-center gap-2">
               <CreditCard className="h-4 w-4" />
-              Card
+              Stripe
+            </TabsTrigger>
+            <TabsTrigger 
+              value="cardknox" 
+              className="flex items-center gap-2"
+              disabled={!processorAccounts.some(p => p.payment_processors?.processor_type === 'cardknox')}
+            >
+              <CreditCard className="h-4 w-4" />
+              Cardknox
             </TabsTrigger>
           </TabsList>
 
@@ -246,6 +295,25 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
                 Pay with Card
               </Button>
             </div>
+          </TabsContent>
+
+          <TabsContent value="cardknox">
+            {processorAccounts.find(p => p.payment_processors?.processor_type === 'cardknox') ? (
+              <CardknoxPaymentForm
+                invoiceId={invoice.id}
+                amount={invoice.balance_due}
+                processorAccountId={processorAccounts.find(p => p.payment_processors?.processor_type === 'cardknox')?.id}
+                onSuccess={() => {
+                  onPaymentRecorded();
+                  onOpenChange(false);
+                }}
+                onCancel={() => setSelectedTab("manual")}
+              />
+            ) : (
+              <div className="text-center py-8 text-muted-foreground">
+                No Cardknox processor configured. Please add one in Settings.
+              </div>
+            )}
           </TabsContent>
         </Tabs>
       </DialogContent>
