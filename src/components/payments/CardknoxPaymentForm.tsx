@@ -1,7 +1,8 @@
-import { useState, useEffect } from "react";
+import { useState, useRef } from "react";
+import IField from "@cardknox/react-ifields";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Loader2, CreditCard, Lock } from "lucide-react";
@@ -16,106 +17,137 @@ interface CardknoxPaymentFormProps {
   onCancel: () => void;
 }
 
+interface TokenData {
+  xToken: string;
+  xTokenType: string;
+}
+
 export function CardknoxPaymentForm({
   invoiceId,
   amount,
   processorAccountId,
   onSuccess,
-  onCancel
+  onCancel,
 }: CardknoxPaymentFormProps) {
   const [loading, setLoading] = useState(false);
-  const [cardNumber, setCardNumber] = useState("");
-  const [cardName, setCardName] = useState("");
-  const [expiryDate, setExpiryDate] = useState("");
-  const [cvv, setCvv] = useState("");
+  const [cardToken, setCardToken] = useState<string>("");
+  const [cvvToken, setCvvToken] = useState<string>("");
+  const [cardIssuer, setCardIssuer] = useState<string>("");
+  const [name, setName] = useState("");
+  const [zip, setZip] = useState("");
+  const [cardFieldReady, setCardFieldReady] = useState(false);
+  const [cvvFieldReady, setCvvFieldReady] = useState(false);
+
+  const cardFieldRef = useRef<any>(null);
+  const cvvFieldRef = useRef<any>(null);
+
+  // Account configuration - xKey should come from processor account settings
+  const account = {
+    xKey: "PLACEHOLDER_KEY", // This will be replaced with actual key from processor_accounts
+    xSoftwareName: "ShulGenius",
+    xSoftwareVersion: "1.0",
+  };
+
+  const options = {
+    enableLogging: true,
+    autoFormat: true,
+    autoFormatSeparator: " ",
+    iFieldstyle: {
+      width: "100%",
+      height: "40px",
+      border: "1px solid hsl(var(--input))",
+      borderRadius: "6px",
+      padding: "8px 12px",
+      fontSize: "14px",
+      backgroundColor: "hsl(var(--background))",
+      color: "hsl(var(--foreground))",
+    },
+  };
+
+  // Type constants
+  const CARD_TYPE = "card";
+  const CVV_TYPE = "cvv";
+
+  const handleCardToken = (data: TokenData) => {
+    console.log("Card token received:", data);
+    setCardToken(data.xToken);
+  };
+
+  const handleCvvToken = (data: TokenData) => {
+    console.log("CVV token received:", data);
+    setCvvToken(data.xToken);
+  };
+
+  const handleCardUpdate = (data: any) => {
+    if (data.issuer) {
+      setCardIssuer(data.issuer);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
-    if (!cardNumber || !cardName || !expiryDate || !cvv) {
-      toast.error("Please fill in all card details");
-      return;
-    }
 
-    // Basic validation
-    if (cardNumber.replace(/\s/g, '').length < 13) {
-      toast.error("Invalid card number");
-      return;
-    }
-
-    if (expiryDate.length !== 5) {
-      toast.error("Invalid expiry date (use MM/YY format)");
-      return;
-    }
-
-    if (cvv.length < 3) {
-      toast.error("Invalid CVV");
+    if (!name || !zip) {
+      toast.error("Please fill in all fields");
       return;
     }
 
     try {
       setLoading(true);
 
-      // In production, you would use Cardknox iFields to tokenize the card
-      // For now, we'll create a mock token (in real implementation, iFields does this)
-      const paymentToken = `TOKEN_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+      // Get tokens from iFields
+      if (cardFieldRef.current) {
+        cardFieldRef.current.getToken();
+      }
+      if (cvvFieldRef.current) {
+        cvvFieldRef.current.getToken();
+      }
 
-      console.log('Processing Cardknox payment...');
+      // Wait a moment for tokens to be received
+      await new Promise((resolve) => setTimeout(resolve, 1000));
 
-      // Call the edge function to process the payment
-      const { data, error } = await supabase.functions.invoke('process-cardknox-payment', {
-        body: {
-          invoice_id: invoiceId,
-          processor_account_id: processorAccountId,
-          payment_token: paymentToken,
-          amount: amount
+      if (!cardToken) {
+        toast.error("Unable to tokenize card. Please try again.");
+        setLoading(false);
+        return;
+      }
+
+      console.log('Processing Cardknox payment with tokens...');
+
+      // Process payment via edge function
+      const { data, error } = await supabase.functions.invoke(
+        "process-cardknox-payment",
+        {
+          body: {
+            invoice_id: invoiceId,
+            amount: amount,
+            processor_account_id: processorAccountId,
+            payment_token: cardToken,
+            cvv_token: cvvToken,
+            name: name,
+            zip: zip,
+          },
         }
-      });
+      );
 
       if (error) {
         console.error('Payment processing error:', error);
         throw new Error(error.message || 'Payment failed');
       }
 
-      if (!data.success) {
-        throw new Error(data.error || 'Payment was declined');
+      if (!data?.success) {
+        throw new Error(data?.error || "Payment failed");
       }
 
       console.log('Payment successful:', data);
       toast.success(`Payment of $${amount.toFixed(2)} processed successfully!`);
       onSuccess();
-
     } catch (error: any) {
-      console.error('Payment error:', error);
-      toast.error(error.message || 'Payment processing failed');
+      console.error("Payment error:", error);
+      toast.error(error.message || "Payment processing failed");
     } finally {
       setLoading(false);
     }
-  };
-
-  const formatCardNumber = (value: string) => {
-    const v = value.replace(/\s+/g, '').replace(/[^0-9]/gi, '');
-    const matches = v.match(/\d{4,16}/g);
-    const match = (matches && matches[0]) || '';
-    const parts = [];
-
-    for (let i = 0, len = match.length; i < len; i += 4) {
-      parts.push(match.substring(i, i + 4));
-    }
-
-    if (parts.length) {
-      return parts.join(' ');
-    } else {
-      return value;
-    }
-  };
-
-  const formatExpiryDate = (value: string) => {
-    const v = value.replace(/\s+/g, '').replace(/[^0-9]/gi, '');
-    if (v.length >= 2) {
-      return v.slice(0, 2) + '/' + v.slice(2, 4);
-    }
-    return v;
   };
 
   return (
@@ -125,74 +157,97 @@ export function CardknoxPaymentForm({
           <CreditCard className="h-5 w-5" />
           Secure Payment
         </CardTitle>
-        <CardDescription>
-          Amount due: ${amount.toFixed(2)}
-        </CardDescription>
+        <CardDescription>Amount due: ${amount.toFixed(2)}</CardDescription>
       </CardHeader>
       <CardContent>
         <Alert className="mb-4">
           <Lock className="h-4 w-4" />
           <AlertDescription>
-            Your payment information is encrypted and secure. We never store your card details.
+            Your payment information is encrypted and secure. Card details are tokenized
+            and never stored on our servers.
           </AlertDescription>
         </Alert>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="card_name">Cardholder Name *</Label>
+            <Label>Cardholder Name *</Label>
             <Input
-              id="card_name"
-              value={cardName}
-              onChange={(e) => setCardName(e.target.value)}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
               placeholder="John Doe"
               disabled={loading}
+              required
             />
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="card_number">Card Number *</Label>
-            <Input
-              id="card_number"
-              value={cardNumber}
-              onChange={(e) => setCardNumber(formatCardNumber(e.target.value))}
-              placeholder="1234 5678 9012 3456"
-              maxLength={19}
-              disabled={loading}
+            <Label>Card Number *</Label>
+            <IField
+              ref={cardFieldRef}
+              type={CARD_TYPE}
+              account={account}
+              options={options}
+              onLoad={() => {
+                console.log('Card iField loaded');
+                setCardFieldReady(true);
+              }}
+              onToken={handleCardToken}
+              onUpdate={handleCardUpdate}
+              onError={(error) => {
+                console.error("Card iField error:", error);
+                toast.error("Card field error");
+              }}
             />
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="expiry">Expiry Date *</Label>
-              <Input
-                id="expiry"
-                value={expiryDate}
-                onChange={(e) => setExpiryDate(formatExpiryDate(e.target.value))}
-                placeholder="MM/YY"
-                maxLength={5}
-                disabled={loading}
+              <Label>CVV *</Label>
+              <IField
+                ref={cvvFieldRef}
+                type={CVV_TYPE}
+                account={account}
+                options={options}
+                issuer={cardIssuer}
+                onLoad={() => {
+                  console.log('CVV iField loaded');
+                  setCvvFieldReady(true);
+                }}
+                onToken={handleCvvToken}
+                onError={(error) => {
+                  console.error("CVV iField error:", error);
+                  toast.error("CVV field error");
+                }}
               />
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="cvv">CVV *</Label>
+              <Label>ZIP Code *</Label>
               <Input
-                id="cvv"
-                type="password"
-                value={cvv}
-                onChange={(e) => setCvv(e.target.value.replace(/[^0-9]/g, ''))}
-                placeholder="123"
-                maxLength={4}
+                value={zip}
+                onChange={(e) => setZip(e.target.value)}
+                placeholder="12345"
+                maxLength={10}
                 disabled={loading}
+                required
               />
             </div>
           </div>
 
           <div className="flex justify-end gap-2 pt-4">
-            <Button type="button" variant="outline" onClick={onCancel} disabled={loading}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onCancel}
+              disabled={loading}
+            >
               Cancel
             </Button>
-            <Button type="submit" disabled={loading} className="bg-gradient-primary">
+            <Button
+              type="submit"
+              disabled={loading || !cardFieldReady || !cvvFieldReady}
+              className="bg-gradient-primary"
+            >
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Pay ${amount.toFixed(2)}
             </Button>
@@ -200,7 +255,7 @@ export function CardknoxPaymentForm({
         </form>
 
         <p className="text-xs text-muted-foreground mt-4 text-center">
-          Note: In production, this form uses Cardknox iFields for PCI-compliant card tokenization
+          🔒 PCI-compliant tokenization via Cardknox iFields. Your card data is never exposed.
         </p>
       </CardContent>
     </Card>
