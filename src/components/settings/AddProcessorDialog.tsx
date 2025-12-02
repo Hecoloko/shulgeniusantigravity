@@ -29,7 +29,8 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
   });
   
   // Cardknox-specific fields
-  const [cardknoxKey, setCardknoxKey] = useState("");
+  const [cardknoxIFieldsKey, setCardknoxIFieldsKey] = useState("");
+  const [cardknoxApiKey, setCardknoxApiKey] = useState("");
   const [cardknoxSoftwareName, setCardknoxSoftwareName] = useState("ShulGenius");
   const [cardknoxSoftwareVersion, setCardknoxSoftwareVersion] = useState("1.0");
 
@@ -57,7 +58,8 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
           api_key_encrypted: "",
         });
         setSelectedProcessorType("");
-        setCardknoxKey("");
+        setCardknoxIFieldsKey("");
+        setCardknoxApiKey("");
         setCardknoxSoftwareName("ShulGenius");
         setCardknoxSoftwareVersion("1.0");
       }
@@ -88,9 +90,11 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
     }
 
     // Validate Cardknox fields
-    if (selectedProcessorType === 'cardknox' && !cardknoxKey && !editingProcessor) {
-      toast.error("Cardknox xKey is required");
-      return;
+    if (selectedProcessorType === 'cardknox' && !editingProcessor) {
+      if (!cardknoxIFieldsKey || !cardknoxApiKey) {
+        toast.error("Both Cardknox iFields key and API key are required");
+        return;
+      }
     }
 
     try {
@@ -138,9 +142,10 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
       }
 
       // Store encrypted credentials for Cardknox
-      if (selectedProcessorType === 'cardknox' && cardknoxKey) {
+      if (selectedProcessorType === 'cardknox' && (cardknoxIFieldsKey || cardknoxApiKey)) {
         const credentials = {
-          xKey: cardknoxKey,
+          xKey: cardknoxApiKey || undefined, // Transaction key for backend
+          xIFieldsKey: cardknoxIFieldsKey || undefined, // Token key for frontend
           xSoftwareName: cardknoxSoftwareName,
           xSoftwareVersion: cardknoxSoftwareVersion
         };
@@ -231,17 +236,32 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
           {selectedProcessorType === 'cardknox' && (
             <>
               <div className="space-y-2">
-                <Label htmlFor="cardknox_key">Cardknox xKey *</Label>
+                <Label htmlFor="cardknox_ifields_key">iFields (Token key) *</Label>
                 <Input
-                  id="cardknox_key"
+                  id="cardknox_ifields_key"
                   type="password"
-                  value={cardknoxKey}
-                  onChange={(e) => setCardknoxKey(e.target.value)}
-                  placeholder="Enter Cardknox xKey"
+                  value={cardknoxIFieldsKey}
+                  onChange={(e) => setCardknoxIFieldsKey(e.target.value)}
+                  placeholder="Enter Cardknox iFields key"
                   disabled={loading}
                 />
                 <p className="text-xs text-muted-foreground">
-                  Your Cardknox transaction key (will be encrypted)
+                  Used for frontend card tokenization (will be encrypted)
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="cardknox_api_key">API (Transaction key) *</Label>
+                <Input
+                  id="cardknox_api_key"
+                  type="password"
+                  value={cardknoxApiKey}
+                  onChange={(e) => setCardknoxApiKey(e.target.value)}
+                  placeholder="Enter Cardknox API key"
+                  disabled={loading}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Used for backend transaction processing (will be encrypted)
                 </p>
               </div>
 

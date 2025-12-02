@@ -62,11 +62,11 @@ export function CardknoxPaymentForm({
       
       // Type assertion for the credentials object
       const credentials = data as any;
-      if (!credentials || !credentials.xKey) {
-        throw new Error('Cardknox xKey not configured');
+      if (!credentials || !credentials.xIFieldsKey) {
+        throw new Error('Cardknox iFields key not configured');
       }
 
-      setXKey(credentials.xKey);
+      setXKey(credentials.xIFieldsKey); // Use iFields key for frontend tokenization
     } catch (error: any) {
       console.error('Error fetching processor key:', error);
       toast.error('Failed to initialize payment form');
