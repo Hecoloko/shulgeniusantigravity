@@ -12,6 +12,7 @@ import { ShulInfoSettings } from "@/components/settings/ShulInfoSettings";
 import { ProcessorSettings } from "@/components/settings/ProcessorSettings";
 import { CommunicationsSettings } from "@/components/settings/CommunicationsSettings";
 import { WebsiteSettings } from "@/components/settings/WebsiteSettings";
+import { RecurringBillingManagement } from "@/components/settings/RecurringBillingManagement";
 
 const Settings = () => {
   const navigate = useNavigate();
@@ -134,6 +135,7 @@ const Settings = () => {
           
           <TabsContent value="financial">
             <div className="space-y-6">
+              <RecurringBillingManagement />
               <ProcessorSettings />
               <ItemsSettings />
               <TagsSettings />

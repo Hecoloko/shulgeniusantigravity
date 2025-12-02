@@ -11,6 +11,7 @@ import { MemberInvoicesTab } from "@/components/members/detail/MemberInvoicesTab
 import { MemberPaymentsTab } from "@/components/members/detail/MemberPaymentsTab";
 import { MemberFamilyTab } from "@/components/members/detail/MemberFamilyTab";
 import { MemberSubscriptionsTab } from "@/components/members/detail/MemberSubscriptionsTab";
+import { MemberPaymentMethodsTab } from "@/components/members/detail/MemberPaymentMethodsTab";
 
 const MemberDetail = () => {
   const navigate = useNavigate();
@@ -166,11 +167,12 @@ const MemberDetail = () => {
 
           {/* Tabs */}
           <Tabs defaultValue="profile" className="w-full">
-            <TabsList className="grid w-full grid-cols-5">
+            <TabsList className="grid w-full grid-cols-6">
               <TabsTrigger value="profile">Profile</TabsTrigger>
               <TabsTrigger value="invoices">Invoices</TabsTrigger>
               <TabsTrigger value="payments">Payments</TabsTrigger>
               <TabsTrigger value="subscriptions">Subscriptions</TabsTrigger>
+              <TabsTrigger value="payment-methods">Cards</TabsTrigger>
               <TabsTrigger value="family">Family</TabsTrigger>
             </TabsList>
             
@@ -188,6 +190,10 @@ const MemberDetail = () => {
             
             <TabsContent value="subscriptions">
               <MemberSubscriptionsTab memberId={member.id} />
+            </TabsContent>
+            
+            <TabsContent value="payment-methods">
+              <MemberPaymentMethodsTab memberId={member.id} />
             </TabsContent>
             
             <TabsContent value="family">
