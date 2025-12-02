@@ -49,10 +49,12 @@ serve(async (req) => {
       people: 0,
       campaigns: 0,
       items: 0,
+      subscription_templates: 0,
       invoices: 0,
       invoice_items: 0,
       payments: 0,
       subscriptions: 0,
+      kibbud_types: 0,
       kibbudim: 0,
       errors: [] as string[]
     };
@@ -74,7 +76,7 @@ serve(async (req) => {
           if (char === '"') {
             if (inQuotes && nextChar === '"') {
               current += '"';
-              i++; // Skip next quote
+              i++;
             } else {
               inQuotes = !inQuotes;
             }
@@ -132,39 +134,39 @@ serve(async (req) => {
         try {
           const personPayload = {
             shul_id: shulId,
+            legacy_id: person['Id'] || person['ID'],
+            legacy_name: person['Name'],
+            title: person['Title'],
             first_name: person['First Name'] || 'Unknown',
             last_name: person['Last Name'] || 'Unknown',
+            spouse_title: person['Spouse Title'],
+            spouse_first_name: person['Spouse First Name'],
+            spouse_last_name: person['Spouse Last Name'],
             email: person['Email'] || null,
             phone: formatPhone(person['Phone']),
+            cell: formatPhone(person['Cell']),
             mobile: formatPhone(person['Cell'] || person['Mobile']),
-            address: person['Street address'] || null,
-            city: person['City'] || null,
-            state: person['State'] || null,
-            zip: person['Zip'] || null,
-            country: person['Country'] || null,
-            hebrew_name: person['Hebrew Name'] || null,
+            company: person['Company'],
+            notes: person['Notes'],
+            sms_enabled: person['SMS Enabled']?.toLowerCase() === 'true',
+            gender: person['Gender'],
+            address: person['Address'] || person['Street address'],
+            street_address: person['Street address'],
+            address_line_2: person['Address Line 2'],
+            city: person['City'],
+            state: person['State'],
+            zip: person['Zip'],
+            country: person['Country'],
             date_of_birth: parseDate(person['Date of Birth']),
+            hebrew_name: person['Hebrew Name'],
+            hebrew_last_name: person['Hebrew Last Name'],
+            kohen_levi_yisroel: person['Kohen/Levi/Yisroel'],
+            tags_raw: person['Tags'],
+            subscriptions_raw: person['Subscriptions'],
             balance: parseAmount(person['Balance']),
-            notes: person['Notes'] || null,
-            metadata: {
-              id: person['Id'] || person['ID'],
-              name: person['Name'],
-              title: person['Title'],
-              spouse_title: person['Spouse Title'],
-              spouse_first_name: person['Spouse First Name'],
-              spouse_last_name: person['Spouse Last Name'],
-              company: person['Company'],
-              sms_enabled: person['SMS Enabled'],
-              gender: person['Gender'],
-              address_line_2: person['Address Line 2'],
-              hebrew_last_name: person['Hebrew Last Name'],
-              kohen_levi_yisroel: person['Kohen/Levi/Yisroel'],
-              tags: person['Tags'],
-              subscriptions: person['Subscriptions'],
-              last_donation: person['Last donation'],
-              last_donation_date: person['Last donation date'],
-              last_login: person['Last login']
-            }
+            last_donation: parseAmount(person['Last donation']),
+            last_donation_date: parseDate(person['Last donation date']),
+            last_login: parseDate(person['Last login'])
           };
 
           let existingPerson = null;
@@ -218,7 +220,12 @@ serve(async (req) => {
       if (!campaign) {
         const { data: newCampaign } = await supabase
           .from('campaigns')
-          .insert({ shul_id: shulId, name: campaignName, is_active: true })
+          .insert({ 
+            shul_id: shulId, 
+            name: campaignName, 
+            legacy_name: campaignName,
+            is_active: true 
+          })
           .select('id')
           .single();
         if (newCampaign) {
@@ -233,11 +240,16 @@ serve(async (req) => {
     // Get all people for matching
     const { data: allPeople } = await supabase
       .from('people')
-      .select('id, email, mobile, phone, first_name, last_name')
+      .select('id, email, mobile, cell, phone, first_name, last_name, legacy_id')
       .eq('shul_id', shulId);
 
-    const findPerson = (email: string, firstName: string, lastName: string, phone: string): string | null => {
+    const findPerson = (email: string, firstName: string, lastName: string, phone: string, legacyId?: string): string | null => {
       if (!allPeople) return null;
+      
+      if (legacyId) {
+        const match = allPeople.find(p => p.legacy_id === legacyId);
+        if (match) return match.id;
+      }
       
       if (email) {
         const match = allPeople.find(p => p.email?.toLowerCase() === email.toLowerCase());
@@ -246,7 +258,7 @@ serve(async (req) => {
       
       if (phone) {
         const cleanPhone = formatPhone(phone);
-        const match = allPeople.find(p => formatPhone(p.mobile || p.phone || '') === cleanPhone);
+        const match = allPeople.find(p => formatPhone(p.mobile || p.cell || p.phone || '') === cleanPhone);
         if (match) return match.id;
       }
       
@@ -270,18 +282,19 @@ serve(async (req) => {
         try {
           const campaignName = item['Default Campaign'];
           const campaignId = campaignName ? campaignMap.get(campaignName) : null;
+          const isKibbud = item['Kibbud']?.toLowerCase() === 'true';
 
           const itemPayload = {
             shul_id: shulId,
             name: item['Name'],
+            legacy_name: item['Name'],
             description: item['Hebrew Description'] || null,
+            hebrew_description: item['Hebrew Description'],
             is_active: item['Active']?.toLowerCase() === 'true',
-            item_type: item['Kibbud']?.toLowerCase() === 'true' ? 'kibbud' : 'general',
+            item_type: isKibbud ? 'kibbud' : 'general',
+            is_kibbud: isKibbud,
             campaign_id: campaignId,
-            metadata: {
-              hebrew_description: item['Hebrew Description'],
-              kibbud: item['Kibbud']
-            }
+            default_campaign_id: campaignId
           };
 
           const { data: existing } = await supabase
@@ -311,7 +324,122 @@ serve(async (req) => {
       }
     }
 
-    // Import Kibbudim
+    // Import Subscription Templates (from Shul Subscriptions CSV - these are product templates, not person subscriptions)
+    if (csvData.subscriptions) {
+      console.log('Importing subscription templates...');
+      const subscriptionsData = parseCSV(csvData.subscriptions);
+      
+      // Check if this looks like subscription templates or person subscriptions
+      const firstRow = subscriptionsData[0];
+      const isTemplate = firstRow && firstRow['Subscription'] && !firstRow['person Id'];
+      
+      if (isTemplate) {
+        for (const sub of subscriptionsData) {
+          try {
+            const templatePayload = {
+              shul_id: shulId,
+              name: sub['Subscription'],
+              legacy_name: sub['Subscription'],
+              price: parseAmount(sub['Price']),
+              recurring_period: sub['Recurring period'],
+              active: sub['Active']?.toLowerCase() === 'true',
+              auto_renew: sub['Auto Renew']?.toLowerCase() === 'true',
+              is_default: sub['Default']?.toLowerCase() === 'true',
+              group: sub['Group'],
+              description: sub['Description'],
+              hidden: sub['Hidden']?.toLowerCase() === 'true',
+              sort_order: parseInt(sub['Sort']) || null
+            };
+
+            const { data: existing } = await supabase
+              .from('subscription_templates')
+              .select('id')
+              .eq('shul_id', shulId)
+              .eq('name', sub['Subscription'])
+              .single();
+
+            let error = null;
+            if (existing) {
+              const result = await supabase.from('subscription_templates').update(templatePayload).eq('id', existing.id);
+              error = result.error;
+            } else {
+              const result = await supabase.from('subscription_templates').insert(templatePayload);
+              error = result.error;
+            }
+
+            if (error) {
+              results.errors.push(`Subscription template ${sub['Subscription']}: ${error.message}`);
+            } else {
+              results.subscription_templates++;
+            }
+          } catch (error: any) {
+            results.errors.push(`Subscription template: ${error.message}`);
+          }
+        }
+      } else {
+        // These are person subscriptions
+        for (const sub of subscriptionsData) {
+          try {
+            const personId = findPerson(
+              sub['Email'],
+              sub['First Name'],
+              sub['Last Name'],
+              sub['Phone'] || sub['Mobile'],
+              sub['person Id']
+            );
+
+            if (!personId) {
+              results.errors.push(`Subscription: Person not found`);
+              continue;
+            }
+
+            const campaignName = sub['Campaign'];
+            const campaignId = campaignName ? campaignMap.get(campaignName) : null;
+
+            if (!campaignId) {
+              results.errors.push(`Subscription: Campaign not found`);
+              continue;
+            }
+
+            await supabase.from('subscriptions').insert({
+              shul_id: shulId,
+              person_id: personId,
+              campaign_id: campaignId,
+              legacy_subscription_id: sub['Id'],
+              legacy_person_id: sub['person Id'],
+              legacy_name: sub['Name'],
+              legacy_first_name: sub['First Name'],
+              legacy_last_name: sub['Last Name'],
+              legacy_email: sub['Email'],
+              subscription_name: sub['Name'] || sub['Type'] || 'Subscription',
+              type: sub['Type'],
+              frequency: sub['Frequency']?.toLowerCase() || 'monthly',
+              status: sub['Status']?.toLowerCase() || 'active',
+              installments_paid: parseInt(sub['Installments Paid']) || null,
+              number_of_installments: parseInt(sub['Number of Installments']) || null,
+              legacy_campaign: sub['Campaign'],
+              legacy_tags: sub['Tags'],
+              convenience_fee: parseAmount(sub['Convenience Fee']),
+              amount: parseAmount(sub['Total']),
+              total_amount: parseAmount(sub['Total']),
+              start_date: parseDate(sub['Start date']) || new Date().toISOString().split('T')[0],
+              end_date: parseDate(sub['End date']),
+              next_billing_date: parseDate(sub['Next Run']),
+              created_updated_on: parseDate(sub['Created/ Updated on']),
+              legacy_phone: sub['Phone'],
+              legacy_mobile: sub['Mobile'],
+              legacy_processor_account: sub['Processor account']
+            });
+
+            results.subscriptions++;
+          } catch (error: any) {
+            results.errors.push(`Subscription: ${error.message}`);
+          }
+        }
+      }
+    }
+
+    // Import Kibbudim & Create Kibbud Types
     if (csvData.kibbudim) {
       console.log('Importing kibbudim...');
       const kibbudimData = parseCSV(csvData.kibbudim);
@@ -319,30 +447,80 @@ serve(async (req) => {
       for (const kibbud of kibbudimData) {
         try {
           const kibbudName = kibbud['Kibbud'];
+          const memberName = kibbud['Member'];
+          const boughtByName = kibbud['Bought by'];
+          
+          // Create kibbud type if it doesn't exist
+          let kibbudTypeId = null;
           if (kibbudName) {
-            const { data: existingItem } = await supabase
-              .from('items')
+            const { data: existingType } = await supabase
+              .from('kibbud_types')
               .select('id')
               .eq('shul_id', shulId)
               .eq('name', kibbudName)
-              .eq('item_type', 'kibbud')
               .single();
 
-            if (!existingItem) {
-              await supabase.from('items').insert({
-                shul_id: shulId,
-                name: kibbudName,
-                item_type: 'kibbud',
-                price: parseAmount(kibbud['Price']),
-                is_active: true,
-                campaign_id: campaignMap.get('Aliyahs') || campaignMap.get('Kibbudim'),
-                metadata: { kibbud_tag: kibbud['Kibbud tag'] }
-              });
-              results.kibbudim++;
+            if (existingType) {
+              kibbudTypeId = existingType.id;
+            } else {
+              const { data: newType } = await supabase
+                .from('kibbud_types')
+                .insert({
+                  shul_id: shulId,
+                  name: kibbudName,
+                  default_campaign_id: campaignMap.get('Aliyahs') || campaignMap.get('Kibbudim'),
+                  default_price: parseAmount(kibbud['Price']),
+                  kibbud_tag: kibbud['Kibbud tag']
+                })
+                .select('id')
+                .single();
+              
+              if (newType) {
+                kibbudTypeId = newType.id;
+                results.kibbud_types++;
+              }
             }
           }
+
+          // Find member
+          let memberId = null;
+          if (memberName) {
+            const [firstName, ...lastNameParts] = memberName.split(' ');
+            const lastName = lastNameParts.join(' ');
+            memberId = findPerson('', firstName, lastName, '');
+          }
+
+          // Find bought_by person
+          let boughtById = null;
+          if (boughtByName) {
+            const [firstName, ...lastNameParts] = boughtByName.split(' ');
+            const lastName = lastNameParts.join(' ');
+            boughtById = findPerson('', firstName, lastName, '');
+          }
+
+          // Create kibbud record
+          await supabase.from('kibbudim').insert({
+            shul_id: shulId,
+            legacy_member: memberName,
+            legacy_kibbud: kibbudName,
+            parsha_chodesh: kibbud['Parsha/ Chodesh'],
+            year: parseInt(kibbud['Year']) || null,
+            event_date: parseDate(kibbud['Date']),
+            mi_sheberach: kibbud['Mi Sheberach'],
+            legacy_bought_by: boughtByName,
+            price: parseAmount(kibbud['Price']),
+            reason: kibbud['Reason'],
+            kibbud_tag: kibbud['Kibbud tag'],
+            member_id: memberId,
+            bought_by_id: boughtById,
+            kibbud_type_id: kibbudTypeId,
+            campaign_id: campaignMap.get('Aliyahs') || campaignMap.get('Kibbudim')
+          });
+
+          results.kibbudim++;
         } catch (error: any) {
           console.error('Error importing kibbud:', error);
+          results.errors.push(`Kibbud: ${error.message}`);
         }
       }
     }
@@ -370,25 +548,30 @@ serve(async (req) => {
           const campaignId = campaignMap.get(campaignName);
           const amount = parseAmount(invoice['Total'] || invoice['Amount']);
           const balance = parseAmount(invoice['Balance']);
+          const isPaid = balance === 0 || invoice['Paid']?.toLowerCase() === 'true';
 
           const invoicePayload = {
             shul_id: shulId,
             person_id: personId,
             invoice_number: invoice['Invoice Number'],
+            legacy_invoice_number: invoice['Invoice Number'],
+            legacy_name: invoice['Name'],
+            legacy_first_name: invoice['First Name'],
+            legacy_last_name: invoice['Last Name'],
+            legacy_email: invoice['Email'],
+            legacy_phone: invoice['Phone'],
+            legacy_cell: invoice['Cell'],
+            legacy_campaign: campaignName,
+            legacy_tags: invoice['Tags'],
             invoice_date: parseDate(invoice['Created'] || invoice['Date']) || new Date().toISOString().split('T')[0],
             due_date: parseDate(invoice['Due Date']),
             total_amount: amount,
             subtotal: amount,
             balance_due: balance,
             amount_paid: amount - balance,
-            status: (balance === 0 ? 'paid' : invoice['Status']?.toLowerCase() || 'sent') as any,
-            notes: invoice['Notes'],
-            metadata: {
-              campaign: campaignName,
-              tags: invoice['Tags'],
-              payment_link: invoice['Payment Link'],
-              date_paid: invoice['Date Paid']
-            }
+            paid: isPaid,
+            status: (isPaid ? 'paid' : invoice['Status']?.toLowerCase() || 'sent') as any,
+            notes: invoice['Notes']
           };
 
           const { data: existing } = await supabase
@@ -440,20 +623,35 @@ serve(async (req) => {
           const campaignName = item['Campaign'];
           const campaignId = campaignName ? campaignMap.get(campaignName) : null;
 
+          const personId = findPerson(
+            '',
+            item['First Name'],
+            item['Last Name'],
+            item['Phone'] || item['Mobile']
+          );
+
           await supabase.from('invoice_items').insert({
             invoice_id: invoice.id,
             description: item['Item'] || item['Notes'] || '',
+            legacy_item_name: item['Item'],
+            parsha_chodesh: item['Parsha / Chodesh'] || item['Parsha/ Chodesh'],
+            event_date: parseDate(item['Date']),
+            legacy_name: item['Name'],
+            legacy_first_name: item['First Name'],
+            legacy_last_name: item['Last Name'],
+            legacy_phone: item['Phone'],
+            legacy_mobile: item['Mobile'],
+            legacy_for_invoice: item['For Invoice'] || item['Invoice'],
+            legacy_campaign: item['Campaign'],
+            notes: item['Notes'],
+            legacy_tags: item['Tags'],
             unit_price: parseAmount(item['Price']),
             quantity: parseFloat(item['Quantity']) || 1,
             total_amount: parseAmount(item['Total'] || item['Amount']),
+            line_total: parseAmount(item['Total'] || item['Amount']),
             tax_rate: 0,
             campaign_id: campaignId,
-            metadata: {
-              parsha_chodesh: item['Parsha / Chodesh'] || item['Parsha/ Chodesh'],
-              date: item['Date'],
-              name: item['Name'],
-              tags: item['Tags']
-            }
+            person_id: personId
           });
 
           results.invoice_items++;
@@ -486,12 +684,12 @@ serve(async (req) => {
           const campaignId = campaignName ? campaignMap.get(campaignName) : null;
           
           let invoiceId = null;
-          if (payment['Invoice']) {
+          if (payment['Invoice'] || payment['For Invoice']) {
             const { data: invoice } = await supabase
               .from('invoices')
               .select('id')
               .eq('shul_id', shulId)
-              .eq('invoice_number', payment['Invoice'])
+              .eq('invoice_number', payment['Invoice'] || payment['For Invoice'])
               .single();
             invoiceId = invoice?.id;
           }
@@ -499,27 +697,29 @@ serve(async (req) => {
           const paymentPayload = {
             shul_id: shulId,
             person_id: personId,
+            legacy_payment_id: payment['Id'],
+            type: payment['Type'],
+            legacy_name: payment['Name'],
+            legacy_phone: payment['Phone'],
+            legacy_mobile: payment['Mobile'],
+            legacy_email: payment['Email'],
+            legacy_for_invoice: payment['For Invoice'] || payment['Invoice'],
+            legacy_subscription: payment['Subscription'],
+            legacy_campaigns: payment['Campaigns'] || payment['Campaign'],
+            legacy_tags: payment['Tags'],
+            sent_to_quickbooks: payment['Sent to Quickbooks']?.toLowerCase() === 'true',
+            convenience_fee: parseAmount(payment['Convenience Fee']),
+            person_notes: payment['Person notes'],
+            legacy_processor_account: payment['Processor account'],
+            payment_identifier: payment['Payment Identifier'],
             amount: parseAmount(payment['Total'] || payment['Amount']),
             payment_date: parseDate(payment['Date']) || new Date().toISOString().split('T')[0],
             payment_method: payment['Payment Method'] || payment['Type'] || 'other',
             processor_transaction_id: payment['Payment Identifier'] || payment['Transaction ID'],
+            reference_number: payment['Payment Identifier'] || payment['Transaction ID'],
             campaign_id: campaignId,
             status: 'completed' as any,
-            notes: payment['Note'] || payment['Notes'],
-            metadata: {
-              id: payment['Id'],
-              type: payment['Type'],
-              for_invoice: payment['For Invoice'],
-              subscription: payment['Subscription'],
-              tags: payment['Tags'],
-              sent_to_quickbooks: payment['Sent to Quickbooks'],
-              convenience_fee: payment['Convenience Fee'],
-              person_notes: payment['Person notes'],
-              processor_account: payment['Processor account'],
-              balance_before: payment['Balance Before'],
-              balance_after: payment['Balance After'],
-              raw_response: payment['Raw Response']
-            }
+            notes: payment['Note'] || payment['Notes']
           };
 
           const { data: newPayment, error } = await supabase
@@ -543,61 +743,6 @@ serve(async (req) => {
           }
         } catch (error: any) {
           results.errors.push(`Payment: ${error.message}`);
-        }
-      }
-    }
-
-    // Import Subscriptions
-    if (csvData.subscriptions) {
-      console.log('Importing subscriptions...');
-      const subscriptionsData = parseCSV(csvData.subscriptions);
-      
-      for (const sub of subscriptionsData) {
-        try {
-          const personId = findPerson(
-            sub['Email'],
-            sub['First Name'],
-            sub['Last Name'],
-            sub['Phone'] || sub['Mobile']
-          );
-
-          if (!personId) {
-            results.errors.push(`Subscription: Person not found`);
-            continue;
-          }
-
-          const campaignName = sub['Campaign'];
-          const campaignId = campaignName ? campaignMap.get(campaignName) : null;
-
-          if (!campaignId) {
-            results.errors.push(`Subscription: Campaign not found`);
-            continue;
-          }
-
-          await supabase.from('subscriptions').insert({
-            shul_id: shulId,
-            person_id: personId,
-            campaign_id: campaignId,
-            subscription_name: sub['Name'] || sub['Type'] || 'Subscription',
-            amount: parseAmount(sub['Total'] || sub['Convenience Fee']),
-            frequency: sub['Frequency']?.toLowerCase() || 'monthly',
-            status: sub['Status']?.toLowerCase() || 'active',
-            start_date: parseDate(sub['Start date']) || new Date().toISOString().split('T')[0],
-            end_date: parseDate(sub['End date']),
-            next_billing_date: parseDate(sub['Next Run']),
-            metadata: {
-              id: sub['Id'] || sub['person Id'],
-              tags: sub['Tags'],
-              convenience_fee: sub['Convenience Fee'],
-              installments_paid: sub['Installments Paid'],
-              number_of_installments: sub['Number of Installments'],
-              processor_account: sub['Processor account']
-            }
-          });
-
-          results.subscriptions++;
-        } catch (error: any) {
-          results.errors.push(`Subscription: ${error.message}`);
         }
       }
     }
