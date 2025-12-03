@@ -720,6 +720,56 @@ export type Database = {
           },
         ]
       }
+      minyan_schedules: {
+        Row: {
+          created_at: string | null
+          day_type: string
+          id: string
+          is_active: boolean | null
+          is_zman: boolean | null
+          notes: string | null
+          service_type: string
+          shul_id: string
+          sort_order: number | null
+          time: string
+          updated_at: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          day_type: string
+          id?: string
+          is_active?: boolean | null
+          is_zman?: boolean | null
+          notes?: string | null
+          service_type: string
+          shul_id: string
+          sort_order?: number | null
+          time: string
+          updated_at?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          day_type?: string
+          id?: string
+          is_active?: boolean | null
+          is_zman?: boolean | null
+          notes?: string | null
+          service_type?: string
+          shul_id?: string
+          sort_order?: number | null
+          time?: string
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "minyan_schedules_shul_id_fkey"
+            columns: ["shul_id"]
+            isOneToOne: false
+            referencedRelation: "shuls"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       payment_applications: {
         Row: {
           amount: number

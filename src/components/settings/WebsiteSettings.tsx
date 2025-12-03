@@ -160,8 +160,51 @@ export function WebsiteSettings() {
     );
   }
 
+  const publicSiteUrl = shulData?.slug 
+    ? `${window.location.origin}/s/${shulData.slug}` 
+    : null;
+
   return (
     <div className="space-y-6">
+      {/* Public Site Preview */}
+      {publicSiteUrl && (
+        <Card className="shadow-elegant border-l-4 border-l-accent">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Globe className="h-5 w-5 text-accent" />
+              Your Public Website
+            </CardTitle>
+            <CardDescription>
+              Share this link with your community to access your shul's public page
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-center gap-3">
+              <Input
+                value={publicSiteUrl}
+                readOnly
+                className="font-mono text-sm bg-muted"
+              />
+              <Button
+                variant="outline"
+                onClick={() => {
+                  navigator.clipboard.writeText(publicSiteUrl);
+                  toast.success('Link copied to clipboard');
+                }}
+              >
+                Copy
+              </Button>
+              <Button asChild>
+                <a href={publicSiteUrl} target="_blank" rel="noopener noreferrer">
+                  <ExternalLink className="h-4 w-4 mr-2" />
+                  Preview
+                </a>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       <Card className="shadow-elegant">
         <CardHeader>
           <div className="flex items-center gap-2">
