@@ -72,9 +72,10 @@ export default function ShulPublicLayout() {
   const navItems = [
     { to: `/s/${slug}`, label: "Home", icon: Home },
     { to: `/s/${slug}/schedule`, label: "Schedule", icon: Calendar },
+    { to: `/s/${slug}#location`, label: "Location", icon: MapPin },
+    { to: `/s/${slug}/login`, label: "Log in/Sign up", icon: LogIn },
     { to: `/s/${slug}/donate`, label: "Donate", icon: Heart },
     { to: `/s/${slug}/forms`, label: "Forms", icon: FileText },
-    { to: `/s/${slug}/login`, label: "Log In", icon: LogIn },
   ];
 
   const isActive = (path: string) => location.pathname === path;
@@ -127,25 +128,43 @@ export default function ShulPublicLayout() {
           </div>
         </div>
 
-        {/* Mobile Navigation */}
+        {/* Mobile Navigation Overlay */}
         {menuOpen && (
-          <nav className="md:hidden border-t border-primary-foreground/20 pb-4">
-            {navItems.map((item) => (
-              <Link
-                key={item.to}
-                to={item.to}
-                onClick={() => setMenuOpen(false)}
-                className={`flex items-center gap-3 px-4 py-3 transition-colors ${
-                  isActive(item.to)
-                    ? "bg-primary-foreground/20 font-medium"
-                    : "hover:bg-primary-foreground/10"
-                }`}
-              >
-                <item.icon className="h-5 w-5" />
-                {item.label}
-              </Link>
-            ))}
-          </nav>
+          <div className="fixed inset-0 z-50 md:hidden">
+            {/* Backdrop */}
+            <div 
+              className="absolute inset-0 bg-black/50" 
+              onClick={() => setMenuOpen(false)}
+            />
+            {/* Menu Panel */}
+            <nav className="absolute top-0 left-0 right-0 bg-background shadow-lg">
+              <div className="flex items-center justify-between p-4 border-b">
+                <span className="font-semibold text-foreground">{shul?.name}</span>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setMenuOpen(false)}
+                >
+                  <X className="h-6 w-6" />
+                </Button>
+              </div>
+              {navItems.map((item) => (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  onClick={() => setMenuOpen(false)}
+                  className={`flex items-center gap-3 px-4 py-4 text-foreground transition-colors border-b border-border ${
+                    isActive(item.to)
+                      ? "bg-muted font-medium"
+                      : "hover:bg-muted"
+                  }`}
+                >
+                  <item.icon className="h-5 w-5 text-muted-foreground" />
+                  {item.label}
+                </Link>
+              ))}
+            </nav>
+          </div>
         )}
       </header>
 
