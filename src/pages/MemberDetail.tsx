@@ -12,6 +12,7 @@ import { MemberPaymentsTab } from "@/components/members/detail/MemberPaymentsTab
 import { MemberFamilyTab } from "@/components/members/detail/MemberFamilyTab";
 import { MemberSubscriptionsTab } from "@/components/members/detail/MemberSubscriptionsTab";
 import { MemberPaymentMethodsTab } from "@/components/members/detail/MemberPaymentMethodsTab";
+import { BulkPaymentDialog } from "@/components/payments/BulkPaymentDialog";
 
 const MemberDetail = () => {
   const navigate = useNavigate();
@@ -19,6 +20,7 @@ const MemberDetail = () => {
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
   const [member, setMember] = useState<any>(null);
+  const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
 
   useEffect(() => {
     checkAuth();
@@ -138,6 +140,13 @@ const MemberDetail = () => {
                     {member.balance > 0 && ' Due'}
                     {member.balance < 0 && ' Credit'}
                   </div>
+                  <Button 
+                    className="mt-2 bg-gradient-primary" 
+                    onClick={() => setPaymentDialogOpen(true)}
+                  >
+                    <DollarSign className="h-4 w-4 mr-2" />
+                    Record Payment
+                  </Button>
                 </div>
               </div>
             </CardHeader>
@@ -202,6 +211,13 @@ const MemberDetail = () => {
           </Tabs>
         </div>
       </main>
+
+      <BulkPaymentDialog
+        open={paymentDialogOpen}
+        onOpenChange={setPaymentDialogOpen}
+        onPaymentRecorded={fetchMember}
+        preselectedMemberId={member.id}
+      />
     </div>
   );
 };
