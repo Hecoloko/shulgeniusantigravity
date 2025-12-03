@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 import { Plus, Pencil, Trash2, Clock, Loader2 } from "lucide-react";
 
@@ -22,7 +23,7 @@ interface MinyanSchedule {
   sort_order: number | null;
 }
 
-const DAY_OPTIONS = [
+const REGULAR_DAYS = [
   { value: 'sunday', label: 'Sunday' },
   { value: 'monday', label: 'Monday' },
   { value: 'tuesday', label: 'Tuesday' },
@@ -30,6 +31,9 @@ const DAY_OPTIONS = [
   { value: 'thursday', label: 'Thursday' },
   { value: 'friday', label: 'Friday' },
   { value: 'shabbos', label: 'Shabbos' },
+];
+
+const SPECIAL_DAYS = [
   { value: 'rosh_chodesh', label: 'Rosh Chodesh' },
   { value: 'fast_day', label: 'Fast Day' },
   { value: 'legal_holiday', label: 'Legal Holiday' },
@@ -38,6 +42,8 @@ const DAY_OPTIONS = [
   { value: 'yom_tov', label: 'Yom Tov' },
 ];
 
+const ALL_DAYS = [...REGULAR_DAYS, ...SPECIAL_DAYS];
+
 const SERVICE_OPTIONS = [
   { value: 'shacharis', label: 'Shacharis' },
   { value: 'mincha', label: 'Mincha' },
@@ -45,28 +51,36 @@ const SERVICE_OPTIONS = [
   { value: 'shiur', label: 'Shiur / Event' },
 ];
 
-const DAY_LABELS: Record<string, string> = {
-  sunday: 'Sunday',
-  monday: 'Monday',
-  tuesday: 'Tuesday',
-  wednesday: 'Wednesday',
-  thursday: 'Thursday',
-  friday: 'Friday',
-  shabbos: 'Shabbos',
-  yom_tov: 'Yom Tov',
-  rosh_chodesh: 'Rosh Chodesh',
-  fast_day: 'Fast Day',
-  legal_holiday: 'Legal Holiday',
-  selichos: 'Selichos',
-  chol_hamoed: 'Chol Hamoed',
-};
+const DAY_LABELS: Record<string, string> = Object.fromEntries(ALL_DAYS.map(d => [d.value, d.label]));
+const SERVICE_LABELS: Record<string, string> = Object.fromEntries(SERVICE_OPTIONS.map(s => [s.value, s.label]));
 
-const SERVICE_LABELS: Record<string, string> = {
-  shacharis: 'Shacharis',
-  mincha: 'Mincha',
-  maariv: 'Maariv',
-  shiur: 'Shiur / Event',
-};
+// Common time options
+const TIME_OPTIONS = [
+  '5:00', '5:15', '5:30', '5:45',
+  '6:00', '6:15', '6:30', '6:45',
+  '7:00', '7:15', '7:30', '7:45',
+  '8:00', '8:15', '8:30', '8:45',
+  '9:00', '9:15', '9:30', '9:45',
+  '10:00', '10:15', '10:30', '10:45',
+  '11:00', '11:15', '11:30', '11:45',
+  '12:00', '12:15', '12:30', '12:45',
+  '1:00', '1:15', '1:30', '1:45',
+  '2:00', '2:15', '2:30', '2:45',
+  '3:00', '3:15', '3:30', '3:45',
+  '4:00', '4:15', '4:30', '4:45',
+  '5:00 PM', '5:15 PM', '5:30 PM', '5:45 PM',
+  '6:00 PM', '6:15 PM', '6:30 PM', '6:45 PM',
+  '7:00 PM', '7:15 PM', '7:30 PM', '7:45 PM',
+  '8:00 PM', '8:15 PM', '8:30 PM', '8:45 PM',
+  '9:00 PM', '9:15 PM', '9:30 PM', '9:45 PM',
+  '10:00 PM', '10:15 PM', '10:30 PM', '10:45 PM',
+];
+
+const QUICK_DAY_PRESETS = [
+  { label: 'Weekdays (Sun-Fri)', days: ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday'] },
+  { label: 'Mon-Thu', days: ['monday', 'tuesday', 'wednesday', 'thursday'] },
+  { label: 'All Regular Days', days: ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'shabbos'] },
+];
 
 export function MinyanScheduleSettings() {
   const [schedules, setSchedules] = useState<MinyanSchedule[]>([]);
@@ -77,14 +91,14 @@ export function MinyanScheduleSettings() {
   const [editingSchedule, setEditingSchedule] = useState<MinyanSchedule | null>(null);
   
   // Form state
+  const [selectedDays, setSelectedDays] = useState<string[]>(['sunday']);
   const [formData, setFormData] = useState({
-    day_type: 'sunday',
     service_type: 'shacharis',
-    time: '',
+    time: '7:00',
+    customTime: '',
     is_zman: false,
     is_active: true,
     notes: '',
-    sort_order: 0,
   });
 
   useEffect(() => {
@@ -128,32 +142,53 @@ export function MinyanScheduleSettings() {
   const handleOpenDialog = (schedule?: MinyanSchedule) => {
     if (schedule) {
       setEditingSchedule(schedule);
+      setSelectedDays([schedule.day_type]);
+      const isPresetTime = TIME_OPTIONS.includes(schedule.time);
       setFormData({
-        day_type: schedule.day_type,
         service_type: schedule.service_type,
-        time: schedule.time,
+        time: isPresetTime ? schedule.time : 'custom',
+        customTime: isPresetTime ? '' : schedule.time,
         is_zman: schedule.is_zman,
         is_active: schedule.is_active,
         notes: schedule.notes || '',
-        sort_order: schedule.sort_order || 0,
       });
     } else {
       setEditingSchedule(null);
+      setSelectedDays(['sunday']);
       setFormData({
-        day_type: 'sunday',
         service_type: 'shacharis',
-        time: '',
+        time: '7:00',
+        customTime: '',
         is_zman: false,
         is_active: true,
         notes: '',
-        sort_order: schedules.length,
       });
     }
     setDialogOpen(true);
   };
 
+  const handleDayToggle = (day: string) => {
+    if (editingSchedule) return; // Don't allow multi-select when editing
+    setSelectedDays(prev => 
+      prev.includes(day) 
+        ? prev.filter(d => d !== day)
+        : [...prev, day]
+    );
+  };
+
+  const handlePresetSelect = (days: string[]) => {
+    if (editingSchedule) return;
+    setSelectedDays(days);
+  };
+
   const handleSave = async () => {
-    if (!shulId || !formData.time) {
+    if (!shulId || selectedDays.length === 0) {
+      toast.error('Please select at least one day');
+      return;
+    }
+
+    const finalTime = formData.time === 'custom' ? formData.customTime : formData.time;
+    if (!finalTime) {
       toast.error('Please enter a time');
       return;
     }
@@ -165,13 +200,12 @@ export function MinyanScheduleSettings() {
       const { error } = await supabase
         .from('minyan_schedules')
         .update({
-          day_type: formData.day_type,
+          day_type: selectedDays[0],
           service_type: formData.service_type,
-          time: formData.time,
+          time: finalTime,
           is_zman: formData.is_zman,
           is_active: formData.is_active,
           notes: formData.notes || null,
-          sort_order: formData.sort_order,
         })
         .eq('id', editingSchedule.id);
 
@@ -183,25 +217,27 @@ export function MinyanScheduleSettings() {
         fetchSchedules(shulId);
       }
     } else {
-      // Create new
+      // Create new entries for all selected days
+      const newSchedules = selectedDays.map((day, index) => ({
+        shul_id: shulId,
+        day_type: day,
+        service_type: formData.service_type,
+        time: finalTime,
+        is_zman: formData.is_zman,
+        is_active: formData.is_active,
+        notes: formData.notes || null,
+        sort_order: schedules.length + index,
+      }));
+
       const { error } = await supabase
         .from('minyan_schedules')
-        .insert({
-          shul_id: shulId,
-          day_type: formData.day_type,
-          service_type: formData.service_type,
-          time: formData.time,
-          is_zman: formData.is_zman,
-          is_active: formData.is_active,
-          notes: formData.notes || null,
-          sort_order: formData.sort_order,
-        });
+        .insert(newSchedules);
 
       if (error) {
         toast.error('Failed to create schedule');
         console.error(error);
       } else {
-        toast.success('Schedule created');
+        toast.success(`Created ${selectedDays.length} schedule${selectedDays.length > 1 ? 's' : ''}`);
         fetchSchedules(shulId);
       }
     }
@@ -273,64 +309,136 @@ export function MinyanScheduleSettings() {
                 Add Time
               </Button>
             </DialogTrigger>
-            <DialogContent>
+            <DialogContent className="max-w-lg">
               <DialogHeader>
                 <DialogTitle>{editingSchedule ? 'Edit Schedule' : 'Add New Schedule'}</DialogTitle>
                 <DialogDescription>
-                  {editingSchedule ? 'Update the minyan time details' : 'Add a new minyan time to your schedule'}
+                  {editingSchedule ? 'Update the minyan time details' : 'Add a minyan time - select multiple days to add at once'}
                 </DialogDescription>
               </DialogHeader>
 
-              <div className="grid gap-4 py-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label>Day</Label>
-                    <Select
-                      value={formData.day_type}
-                      onValueChange={(value) => setFormData({ ...formData, day_type: value })}
-                    >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {DAY_OPTIONS.map(opt => (
-                          <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
+              <div className="grid gap-5 py-4">
+                {/* Day Selection */}
+                <div className="space-y-3">
+                  <Label>Day{!editingSchedule && 's'}</Label>
+                  
+                  {!editingSchedule && (
+                    <div className="flex flex-wrap gap-2 mb-2">
+                      {QUICK_DAY_PRESETS.map(preset => (
+                        <Button
+                          key={preset.label}
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handlePresetSelect(preset.days)}
+                          className="text-xs"
+                        >
+                          {preset.label}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
 
-                  <div className="space-y-2">
-                    <Label>Service</Label>
+                  {editingSchedule ? (
                     <Select
-                      value={formData.service_type}
-                      onValueChange={(value) => setFormData({ ...formData, service_type: value })}
+                      value={selectedDays[0]}
+                      onValueChange={(value) => setSelectedDays([value])}
                     >
                       <SelectTrigger>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {SERVICE_OPTIONS.map(opt => (
+                        {ALL_DAYS.map(opt => (
                           <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
-                  </div>
+                  ) : (
+                    <>
+                      <div className="grid grid-cols-4 gap-2">
+                        {REGULAR_DAYS.map(day => (
+                          <div key={day.value} className="flex items-center space-x-2">
+                            <Checkbox
+                              id={day.value}
+                              checked={selectedDays.includes(day.value)}
+                              onCheckedChange={() => handleDayToggle(day.value)}
+                            />
+                            <label htmlFor={day.value} className="text-sm cursor-pointer">
+                              {day.label.slice(0, 3)}
+                            </label>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 pt-2 border-t">
+                        {SPECIAL_DAYS.map(day => (
+                          <div key={day.value} className="flex items-center space-x-2">
+                            <Checkbox
+                              id={day.value}
+                              checked={selectedDays.includes(day.value)}
+                              onCheckedChange={() => handleDayToggle(day.value)}
+                            />
+                            <label htmlFor={day.value} className="text-sm cursor-pointer">
+                              {day.label}
+                            </label>
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
                 </div>
 
+                {/* Service Type */}
+                <div className="space-y-2">
+                  <Label>Service</Label>
+                  <Select
+                    value={formData.service_type}
+                    onValueChange={(value) => setFormData({ ...formData, service_type: value })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {SERVICE_OPTIONS.map(opt => (
+                        <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* Time Selection */}
                 <div className="space-y-2">
                   <Label>Time</Label>
-                  <Input
-                    placeholder="e.g., 7:00, 7:30 AM, Sunset"
-                    value={formData.time}
-                    onChange={(e) => setFormData({ ...formData, time: e.target.value })}
-                  />
+                  <div className="flex gap-2">
+                    <Select
+                      value={formData.time}
+                      onValueChange={(value) => setFormData({ ...formData, time: value })}
+                    >
+                      <SelectTrigger className="flex-1">
+                        <SelectValue placeholder="Select time" />
+                      </SelectTrigger>
+                      <SelectContent className="max-h-60">
+                        <SelectItem value="custom">Custom time...</SelectItem>
+                        {TIME_OPTIONS.map(time => (
+                          <SelectItem key={time} value={time}>{time}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {formData.time === 'custom' && (
+                    <Input
+                      placeholder="e.g., Sunrise, 10 min before Shkia"
+                      value={formData.customTime}
+                      onChange={(e) => setFormData({ ...formData, customTime: e.target.value })}
+                      className="mt-2"
+                    />
+                  )}
                 </div>
 
-                <div className="flex items-center justify-between">
+                {/* Toggles */}
+                <div className="flex items-center justify-between py-2 border-t border-b">
                   <div className="space-y-0.5">
                     <Label>Zman-Based Time</Label>
-                    <p className="text-xs text-muted-foreground">Highlight this time in orange (changes based on zmanim)</p>
+                    <p className="text-xs text-muted-foreground">Highlight in orange (changes based on zmanim)</p>
                   </div>
                   <Switch
                     checked={formData.is_zman}
@@ -341,7 +449,7 @@ export function MinyanScheduleSettings() {
                 <div className="flex items-center justify-between">
                   <div className="space-y-0.5">
                     <Label>Active</Label>
-                    <p className="text-xs text-muted-foreground">Show this time on the public schedule</p>
+                    <p className="text-xs text-muted-foreground">Show on public schedule</p>
                   </div>
                   <Switch
                     checked={formData.is_active}
@@ -349,6 +457,7 @@ export function MinyanScheduleSettings() {
                   />
                 </div>
 
+                {/* Notes */}
                 <div className="space-y-2">
                   <Label>Notes (optional)</Label>
                   <Input
@@ -357,22 +466,13 @@ export function MinyanScheduleSettings() {
                     onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
                   />
                 </div>
-
-                <div className="space-y-2">
-                  <Label>Sort Order</Label>
-                  <Input
-                    type="number"
-                    value={formData.sort_order}
-                    onChange={(e) => setFormData({ ...formData, sort_order: parseInt(e.target.value) || 0 })}
-                  />
-                </div>
               </div>
 
               <DialogFooter>
                 <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
                 <Button onClick={handleSave} disabled={saving}>
                   {saving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
-                  {editingSchedule ? 'Update' : 'Add'}
+                  {editingSchedule ? 'Update' : `Add${selectedDays.length > 1 ? ` (${selectedDays.length} days)` : ''}`}
                 </Button>
               </DialogFooter>
             </DialogContent>
