@@ -3,12 +3,14 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { DollarSign, Mail, MessageSquare, Phone, ExternalLink, Download, Eye, Check, X } from "lucide-react";
+import { DollarSign, Mail, MessageSquare, Phone, ExternalLink, Download, Check, X, Eye } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { InvoiceDetailDialog } from "./InvoiceDetailDialog";
 import { RecordPaymentDialog } from "./RecordPaymentDialog";
 import { QuickActionsDropdown, QuickAction } from "@/components/ui/quick-actions-dropdown";
+import { ColumnVisibilityDropdown, ColumnConfig } from "@/components/ui/column-visibility-dropdown";
+import { exportToCSV, formatDateForExport, formatCurrencyForExport } from "@/lib/export-utils";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -28,6 +30,52 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
   const [selectedInvoice, setSelectedInvoice] = useState<any | null>(null);
   const [paymentInvoice, setPaymentInvoice] = useState<any | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [columnConfig, setColumnConfig] = useState<ColumnConfig[]>([
+    { key: 'invoice_number', label: 'Invoice #', visible: true },
+    { key: 'name', label: 'Name', visible: true },
+    { key: 'email', label: 'Email', visible: true },
+    { key: 'phone', label: 'Phone', visible: true },
+    { key: 'total', label: 'Total', visible: true },
+    { key: 'balance', label: 'Balance', visible: true },
+    { key: 'paid', label: 'Paid', visible: true },
+    { key: 'date', label: 'Date', visible: true },
+    { key: 'actions', label: 'Actions', visible: true },
+  ]);
+
+  const toggleColumn = (key: string) => {
+    setColumnConfig(prev => 
+      prev.map(col => col.key === key ? { ...col, visible: !col.visible } : col)
+    );
+  };
+
+  const handleExportCSV = () => {
+    const dataToExport = invoices.map(inv => ({
+      invoice_number: inv.invoice_number,
+      first_name: inv.people?.first_name || '',
+      last_name: inv.people?.last_name || '',
+      email: inv.people?.email || '',
+      phone: inv.people?.mobile || inv.people?.phone || '',
+      total_amount: formatCurrencyForExport(inv.total_amount),
+      balance_due: formatCurrencyForExport(inv.balance_due),
+      status: inv.status,
+      invoice_date: formatDateForExport(inv.invoice_date),
+    }));
+
+    exportToCSV(dataToExport, `invoices-${new Date().toISOString().split('T')[0]}`, [
+      { key: 'invoice_number', label: 'Invoice #' },
+      { key: 'first_name', label: 'First Name' },
+      { key: 'last_name', label: 'Last Name' },
+      { key: 'email', label: 'Email' },
+      { key: 'phone', label: 'Phone' },
+      { key: 'total_amount', label: 'Total Amount' },
+      { key: 'balance_due', label: 'Balance Due' },
+      { key: 'status', label: 'Status' },
+      { key: 'invoice_date', label: 'Invoice Date' },
+    ]);
+    toast.success('Invoices exported to CSV');
+  };
+
+  const isColumnVisible = (key: string) => columnConfig.find(c => c.key === key)?.visible;
 
   const toggleSelect = (id: string) => {
     const newSelected = new Set(selectedIds);
@@ -234,6 +282,15 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
         </Card>
       )}
 
+      {/* Toolbar with Column Toggle and Export */}
+      <div className="flex justify-end gap-2 mb-4">
+        <ColumnVisibilityDropdown columns={columnConfig} onToggle={toggleColumn} />
+        <Button variant="outline" size="sm" className="gap-2" onClick={handleExportCSV}>
+          <Download className="h-4 w-4" />
+          EXPORT
+        </Button>
+      </div>
+
       <Card className="shadow-elegant overflow-hidden">
         <div className="overflow-x-auto">
           <Table>
@@ -245,15 +302,15 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
                     onCheckedChange={toggleSelectAll}
                   />
                 </TableHead>
-                <TableHead>Invoice #</TableHead>
-                <TableHead>Name</TableHead>
-                <TableHead>Email</TableHead>
-                <TableHead>Phone</TableHead>
-                <TableHead>Total</TableHead>
-                <TableHead>Balance</TableHead>
-                <TableHead>Paid</TableHead>
-                <TableHead>Date</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+                {isColumnVisible('invoice_number') && <TableHead>Invoice #</TableHead>}
+                {isColumnVisible('name') && <TableHead>Name</TableHead>}
+                {isColumnVisible('email') && <TableHead>Email</TableHead>}
+                {isColumnVisible('phone') && <TableHead>Phone</TableHead>}
+                {isColumnVisible('total') && <TableHead>Total</TableHead>}
+                {isColumnVisible('balance') && <TableHead>Balance</TableHead>}
+                {isColumnVisible('paid') && <TableHead>Paid</TableHead>}
+                {isColumnVisible('date') && <TableHead>Date</TableHead>}
+                {isColumnVisible('actions') && <TableHead className="text-right">Actions</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -268,62 +325,80 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
                       onCheckedChange={() => toggleSelect(invoice.id)}
                     />
                   </TableCell>
-                  <TableCell className="font-medium">
-                    <button
-                      onClick={() => setSelectedInvoice(invoice)}
-                      className="text-primary hover:underline cursor-pointer text-left"
-                    >
-                      {invoice.invoice_number}
-                    </button>
-                  </TableCell>
-                  <TableCell>
-                    <button
-                      onClick={() => navigate(`/members/${invoice.person_id}`)}
-                      className="font-medium text-primary hover:underline cursor-pointer text-left"
-                    >
-                      {invoice.people?.first_name} {invoice.people?.last_name}
-                    </button>
-                  </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
-                    {invoice.people?.email || '-'}
-                  </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
-                    {invoice.people?.mobile || invoice.people?.phone || '-'}
-                  </TableCell>
-                  <TableCell>
-                    ${(invoice.total_amount || 0).toFixed(2)}
-                  </TableCell>
-                  <TableCell className={invoice.balance_due > 0 ? 'text-destructive font-semibold' : 'text-green-600'}>
-                    ${(invoice.balance_due || 0).toFixed(2)}
-                  </TableCell>
-                  <TableCell>
-                    {invoice.status === 'paid' ? (
-                      <span className="text-green-600 flex items-center gap-1">
-                        <Check className="h-4 w-4" /> Paid
-                      </span>
-                    ) : (
-                      <Badge variant={getStatusColor(invoice.status)}>
-                        {invoice.status?.toUpperCase()}
-                      </Badge>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-sm">
-                    {new Date(invoice.invoice_date).toLocaleDateString()}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <div className="flex justify-end gap-1">
-                      {invoice.status !== 'paid' && (
-                        <Button 
-                          variant="ghost" 
-                          size="sm"
-                          onClick={() => setPaymentInvoice(invoice)}
-                        >
-                          <DollarSign className="h-4 w-4 text-green-600" />
-                        </Button>
+                  {isColumnVisible('invoice_number') && (
+                    <TableCell className="font-medium">
+                      <button
+                        onClick={() => setSelectedInvoice(invoice)}
+                        className="text-primary hover:underline cursor-pointer text-left"
+                      >
+                        {invoice.invoice_number}
+                      </button>
+                    </TableCell>
+                  )}
+                  {isColumnVisible('name') && (
+                    <TableCell>
+                      <button
+                        onClick={() => navigate(`/members/${invoice.person_id}`)}
+                        className="font-medium text-primary hover:underline cursor-pointer text-left"
+                      >
+                        {invoice.people?.first_name} {invoice.people?.last_name}
+                      </button>
+                    </TableCell>
+                  )}
+                  {isColumnVisible('email') && (
+                    <TableCell className="text-sm text-muted-foreground">
+                      {invoice.people?.email || '-'}
+                    </TableCell>
+                  )}
+                  {isColumnVisible('phone') && (
+                    <TableCell className="text-sm text-muted-foreground">
+                      {invoice.people?.mobile || invoice.people?.phone || '-'}
+                    </TableCell>
+                  )}
+                  {isColumnVisible('total') && (
+                    <TableCell>
+                      ${(invoice.total_amount || 0).toFixed(2)}
+                    </TableCell>
+                  )}
+                  {isColumnVisible('balance') && (
+                    <TableCell className={invoice.balance_due > 0 ? 'text-destructive font-semibold' : 'text-green-600'}>
+                      ${(invoice.balance_due || 0).toFixed(2)}
+                    </TableCell>
+                  )}
+                  {isColumnVisible('paid') && (
+                    <TableCell>
+                      {invoice.status === 'paid' ? (
+                        <span className="text-green-600 flex items-center gap-1">
+                          <Check className="h-4 w-4" /> Paid
+                        </span>
+                      ) : (
+                        <Badge variant={getStatusColor(invoice.status)}>
+                          {invoice.status?.toUpperCase()}
+                        </Badge>
                       )}
-                      <QuickActionsDropdown actions={getQuickActions(invoice)} />
-                    </div>
-                  </TableCell>
+                    </TableCell>
+                  )}
+                  {isColumnVisible('date') && (
+                    <TableCell className="text-sm">
+                      {new Date(invoice.invoice_date).toLocaleDateString()}
+                    </TableCell>
+                  )}
+                  {isColumnVisible('actions') && (
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-1">
+                        {invoice.status !== 'paid' && (
+                          <Button 
+                            variant="ghost" 
+                            size="sm"
+                            onClick={() => setPaymentInvoice(invoice)}
+                          >
+                            <DollarSign className="h-4 w-4 text-green-600" />
+                          </Button>
+                        )}
+                        <QuickActionsDropdown actions={getQuickActions(invoice)} />
+                      </div>
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
             </TableBody>
