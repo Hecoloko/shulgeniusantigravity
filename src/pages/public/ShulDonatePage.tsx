@@ -7,9 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Loader2, Heart, CreditCard, Building2, Lock, CheckCircle } from "lucide-react";
+import { Loader2, Heart, CreditCard, Lock, CheckCircle } from "lucide-react";
 import { toast } from "sonner";
 
 interface ShulContext {
@@ -36,6 +35,28 @@ interface TokenData {
   xTokenType: string;
 }
 
+const FREQUENCIES = [
+  { value: "monthly", label: "MONTHLY" },
+  { value: "monthly_hebrew", label: "MONTHLY (HEBREW)" },
+  { value: "weekly", label: "WEEKLY" },
+  { value: "daily", label: "DAILY" },
+  { value: "quarterly", label: "QUARTERLY" },
+];
+
+const DURATION_OPTIONS = [
+  { value: "indefinitely", label: "INDEFINITELY" },
+  { value: "12", label: "12 MONTHS" },
+  { value: "6", label: "6 MONTHS" },
+  { value: "custom", label: "CUSTOM" },
+];
+
+const INSTALLMENT_OPTIONS = [
+  { value: "3", label: "3 MONTHS" },
+  { value: "6", label: "6 MONTHS" },
+  { value: "12", label: "12 MONTHS" },
+  { value: "custom", label: "CUSTOM" },
+];
+
 export default function ShulDonatePage() {
   const { shul } = useOutletContext<ShulContext>();
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
@@ -47,9 +68,17 @@ export default function ShulDonatePage() {
   const [selectedCampaign, setSelectedCampaign] = useState("");
   const [amount, setAmount] = useState("");
   const [paymentType, setPaymentType] = useState("one_time");
-  const [paymentMethod, setPaymentMethod] = useState("card");
-  const [installments, setInstallments] = useState("3");
+  
+  // Recurring options
   const [frequency, setFrequency] = useState("monthly");
+  const [duration, setDuration] = useState("indefinitely");
+  const [customDuration, setCustomDuration] = useState("12");
+  const [customDurationFrequency, setCustomDurationFrequency] = useState("monthly");
+  
+  // Installment options
+  const [installmentDuration, setInstallmentDuration] = useState("3");
+  const [customInstallments, setCustomInstallments] = useState("6");
+  const [installmentFrequency, setInstallmentFrequency] = useState("monthly");
 
   // Donor info
   const [firstName, setFirstName] = useState("");
@@ -96,7 +125,6 @@ export default function ShulDonatePage() {
     }
     if (processorsRes.data && processorsRes.data.length > 0) {
       setProcessors(processorsRes.data);
-      // Fetch Cardknox key for the first processor
       fetchProcessorKey(processorsRes.data[0].id);
     }
     setLoading(false);
@@ -156,6 +184,14 @@ export default function ShulDonatePage() {
     }
   };
 
+  const getPaymentPerInstallment = () => {
+    if (!amount) return "0.00";
+    const numInstallments = installmentDuration === "custom" 
+      ? parseInt(customInstallments) || 1 
+      : parseInt(installmentDuration);
+    return (parseFloat(amount) / numInstallments).toFixed(2);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
@@ -177,7 +213,6 @@ export default function ShulDonatePage() {
     setSubmitting(true);
 
     try {
-      // Get tokens from iFields
       if (cardFieldRef.current) {
         cardFieldRef.current.getToken();
       }
@@ -185,7 +220,6 @@ export default function ShulDonatePage() {
         cvvFieldRef.current.getToken();
       }
 
-      // Wait for tokens
       await new Promise((resolve) => setTimeout(resolve, 1000));
 
       if (!cardToken) {
@@ -238,6 +272,12 @@ export default function ShulDonatePage() {
           balance_due: donationAmount,
           status: 'sent',
           notes: `Online Donation - ${campaignName}`,
+          metadata: {
+            payment_type: paymentType,
+            frequency: paymentType === 'recurring' ? frequency : null,
+            duration: paymentType === 'recurring' ? (duration === 'custom' ? customDuration : duration) : null,
+            installments: paymentType === 'installments' ? (installmentDuration === 'custom' ? customInstallments : installmentDuration) : null,
+          }
         })
         .select()
         .single();
@@ -337,22 +377,17 @@ export default function ShulDonatePage() {
     <div className="py-12">
       <div className="container mx-auto px-4 max-w-2xl">
         <div className="text-center mb-8">
-          <Heart className="h-12 w-12 mx-auto mb-4 text-accent" />
-          <h1 className="text-3xl md:text-4xl font-bold mb-2">Make a Donation</h1>
-          <p className="text-muted-foreground">Support {shul.name} with your generous contribution</p>
+          <h1 className="text-3xl md:text-4xl font-bold text-primary mb-2">DONATE</h1>
         </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Donation Details</CardTitle>
-          </CardHeader>
-          <CardContent>
+        <Card className="border-0 shadow-lg">
+          <CardContent className="p-6 space-y-6">
             <form onSubmit={handleSubmit} className="space-y-6">
               {/* Campaign Selection */}
               <div className="space-y-2">
-                <Label htmlFor="campaign">Select Campaign</Label>
                 <Select value={selectedCampaign} onValueChange={setSelectedCampaign}>
-                  <SelectTrigger>
+                  <SelectTrigger className="h-12 border-primary/30">
+                    <span className="text-muted-foreground mr-2">Donation for:</span>
                     <SelectValue placeholder="Choose a campaign" />
                   </SelectTrigger>
                   <SelectContent className="bg-background">
@@ -363,122 +398,210 @@ export default function ShulDonatePage() {
                     ))}
                   </SelectContent>
                 </Select>
-                {selectedCampaignData?.description && (
-                  <p className="text-sm text-muted-foreground">{selectedCampaignData.description}</p>
-                )}
               </div>
 
               {/* Amount */}
-              <div className="space-y-2">
-                <Label htmlFor="amount">Amount *</Label>
-                <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
+              <div className="bg-muted/50 rounded-lg p-4">
+                <Label className="text-sm text-muted-foreground">Amount</Label>
+                <div className="flex items-center justify-between">
+                  <span className="text-2xl font-bold text-primary">$</span>
                   <Input
-                    id="amount"
                     type="number"
                     min="1"
                     step="0.01"
                     placeholder="0.00"
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
-                    className="pl-8 text-2xl h-14"
+                    className="text-right text-2xl font-bold border-0 bg-transparent text-primary focus-visible:ring-0 w-32"
                     required
                   />
                 </div>
               </div>
 
-              {/* Payment Type */}
-              <div className="space-y-2">
-                <Label>Payment Type</Label>
-                <Tabs value={paymentType} onValueChange={setPaymentType}>
-                  <TabsList className="grid w-full grid-cols-3">
-                    <TabsTrigger value="one_time">One Time</TabsTrigger>
-                    <TabsTrigger value="recurring">Recurring</TabsTrigger>
-                    <TabsTrigger value="installments">Installments</TabsTrigger>
-                  </TabsList>
-                  
-                  <TabsContent value="recurring" className="mt-4">
-                    <Select value={frequency} onValueChange={setFrequency}>
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent className="bg-background">
-                        <SelectItem value="weekly">Weekly</SelectItem>
-                        <SelectItem value="monthly">Monthly</SelectItem>
-                        <SelectItem value="yearly">Yearly</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </TabsContent>
-                  
-                  <TabsContent value="installments" className="mt-4">
-                    <Select value={installments} onValueChange={setInstallments}>
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent className="bg-background">
-                        <SelectItem value="3">3 Payments</SelectItem>
-                        <SelectItem value="6">6 Payments</SelectItem>
-                        <SelectItem value="12">12 Payments</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    {amount && (
-                      <p className="text-sm text-muted-foreground mt-2">
-                        ${(parseFloat(amount) / parseInt(installments)).toFixed(2)} per payment
-                      </p>
-                    )}
-                  </TabsContent>
-                </Tabs>
+              {/* Payment Type Toggle */}
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  { value: "one_time", label: "ONE TIME" },
+                  { value: "recurring", label: "RECURRING" },
+                  { value: "installments", label: "INSTALLMENTS" },
+                ].map((type) => (
+                  <Button
+                    key={type.value}
+                    type="button"
+                    variant={paymentType === type.value ? "default" : "outline"}
+                    className={`h-12 text-sm font-semibold ${paymentType === type.value ? "bg-primary" : ""}`}
+                    onClick={() => setPaymentType(type.value)}
+                  >
+                    {type.label}
+                  </Button>
+                ))}
               </div>
+
+              {/* Recurring Options */}
+              {paymentType === "recurring" && (
+                <div className="space-y-4 animate-in fade-in duration-200">
+                  <Label className="text-sm font-semibold text-center block">FREQUENCY</Label>
+                  <div className="grid grid-cols-5 gap-2">
+                    {FREQUENCIES.map((freq) => (
+                      <Button
+                        key={freq.value}
+                        type="button"
+                        variant={frequency === freq.value ? "default" : "outline"}
+                        className={`h-10 text-xs font-medium ${frequency === freq.value ? "bg-primary" : ""}`}
+                        onClick={() => setFrequency(freq.value)}
+                      >
+                        {freq.label}
+                      </Button>
+                    ))}
+                  </div>
+                  
+                  <Label className="text-sm font-semibold text-center block">FOR</Label>
+                  <div className="grid grid-cols-4 gap-2">
+                    {DURATION_OPTIONS.map((opt) => (
+                      <Button
+                        key={opt.value}
+                        type="button"
+                        variant={duration === opt.value ? "default" : "outline"}
+                        className={`h-10 text-xs font-medium ${duration === opt.value ? "bg-primary" : ""}`}
+                        onClick={() => setDuration(opt.value)}
+                      >
+                        {opt.label}
+                      </Button>
+                    ))}
+                  </div>
+                  
+                  {duration === "custom" && (
+                    <div className="grid grid-cols-2 gap-4 pt-2">
+                      <div className="space-y-1">
+                        <Label className="text-xs text-muted-foreground">Duration</Label>
+                        <Select value={customDuration} onValueChange={setCustomDuration}>
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent className="bg-background">
+                            {Array.from({ length: 36 }, (_, i) => i + 1).map((n) => (
+                              <SelectItem key={n} value={n.toString()}>{n}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs text-muted-foreground">Frequency</Label>
+                        <Select value={customDurationFrequency} onValueChange={setCustomDurationFrequency}>
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent className="bg-background">
+                            <SelectItem value="monthly">Monthly</SelectItem>
+                            <SelectItem value="monthly_hebrew">Monthly (Hebrew)</SelectItem>
+                            <SelectItem value="weekly">Weekly</SelectItem>
+                            <SelectItem value="daily">Daily</SelectItem>
+                            <SelectItem value="quarterly">Quarterly</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Installment Options */}
+              {paymentType === "installments" && (
+                <div className="space-y-4 animate-in fade-in duration-200">
+                  <div className="grid grid-cols-4 gap-2">
+                    {INSTALLMENT_OPTIONS.map((opt) => (
+                      <Button
+                        key={opt.value}
+                        type="button"
+                        variant={installmentDuration === opt.value ? "default" : "outline"}
+                        className={`h-10 text-xs font-medium ${installmentDuration === opt.value ? "bg-primary" : ""}`}
+                        onClick={() => setInstallmentDuration(opt.value)}
+                      >
+                        {opt.label}
+                      </Button>
+                    ))}
+                  </div>
+                  
+                  {installmentDuration === "custom" && (
+                    <div className="grid grid-cols-2 gap-4 pt-2">
+                      <div className="space-y-1">
+                        <Label className="text-xs text-muted-foreground">Duration</Label>
+                        <Select value={customInstallments} onValueChange={setCustomInstallments}>
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent className="bg-background">
+                            {Array.from({ length: 36 }, (_, i) => i + 1).map((n) => (
+                              <SelectItem key={n} value={n.toString()}>{n}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs text-muted-foreground">Frequency</Label>
+                        <Select value={installmentFrequency} onValueChange={setInstallmentFrequency}>
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent className="bg-background">
+                            <SelectItem value="monthly">Monthly</SelectItem>
+                            <SelectItem value="monthly_hebrew">Monthly (Hebrew)</SelectItem>
+                            <SelectItem value="weekly">Weekly</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                  )}
+                  
+                  {amount && (
+                    <p className="text-sm text-muted-foreground text-center">
+                      ${getPaymentPerInstallment()} per payment
+                    </p>
+                  )}
+                </div>
+              )}
 
               {/* Donor Information */}
-              <div className="space-y-4 pt-4 border-t">
-                <h3 className="font-semibold">Your Information</h3>
+              <div className="space-y-4 pt-4">
+                <h3 className="font-semibold text-center text-sm tracking-wider">YOUR DETAILS</h3>
                 <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="firstName">First Name *</Label>
-                    <Input
-                      id="firstName"
-                      value={firstName}
-                      onChange={(e) => setFirstName(e.target.value)}
-                      required
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="lastName">Last Name *</Label>
-                    <Input
-                      id="lastName"
-                      value={lastName}
-                      onChange={(e) => setLastName(e.target.value)}
-                      required
-                    />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="email">Email *</Label>
                   <Input
-                    id="email"
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="First Name *"
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    className="h-12"
+                    required
+                  />
+                  <Input
+                    placeholder="Last Name *"
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                    className="h-12"
                     required
                   />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="phone">Phone (Optional)</Label>
-                  <Input
-                    id="phone"
-                    type="tel"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                  />
-                </div>
+                <Input
+                  type="email"
+                  placeholder="Email *"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="h-12"
+                  required
+                />
+                <Input
+                  type="tel"
+                  placeholder="Phone (Optional)"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  className="h-12"
+                />
               </div>
 
               {/* Credit Card Section */}
               <div className="space-y-4 pt-4 border-t">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center justify-center gap-2">
                   <CreditCard className="h-5 w-5 text-primary" />
-                  <h3 className="font-semibold">Payment Details</h3>
+                  <h3 className="font-semibold text-sm tracking-wider">PAYMENT DETAILS</h3>
                 </div>
 
                 <Alert>
@@ -490,42 +613,40 @@ export default function ShulDonatePage() {
 
                 {xKey ? (
                   <>
-                    <div className="space-y-2">
-                      <Label>Cardholder Name *</Label>
-                      <Input
-                        value={cardholderName}
-                        onChange={(e) => setCardholderName(e.target.value)}
-                        placeholder="Name on card"
-                        required
-                      />
-                    </div>
+                    <Input
+                      placeholder="Cardholder Name *"
+                      value={cardholderName}
+                      onChange={(e) => setCardholderName(e.target.value)}
+                      className="h-12"
+                      required
+                    />
 
                     <div className="space-y-2">
-                      <Label>Card Number *</Label>
-                      <IField
+                      <Label>Card Number</Label>
+                    <IField
                         ref={cardFieldRef}
                         type="card"
                         account={account}
                         options={iFieldOptions}
-                        onLoad={() => setCardFieldReady(true)}
                         onToken={handleCardToken}
                         onUpdate={handleCardUpdate}
-                        onError={(error) => console.error("Card error:", error)}
+                        onLoad={() => setCardFieldReady(true)}
                       />
+                      {cardIssuer && (
+                        <p className="text-xs text-muted-foreground">{cardIssuer}</p>
+                      )}
                     </div>
 
                     <div className="grid grid-cols-2 gap-4">
                       <div className="space-y-2">
-                        <Label>CVV *</Label>
+                        <Label>CVV</Label>
                         <IField
                           ref={cvvFieldRef}
                           type="cvv"
                           account={account}
                           options={iFieldOptions}
-                          issuer={cardIssuer}
-                          onLoad={() => setCvvFieldReady(true)}
                           onToken={handleCvvToken}
-                          onError={(error) => console.error("CVV error:", error)}
+                          onLoad={() => setCvvFieldReady(true)}
                         />
                       </div>
                       <div className="space-y-2">
@@ -534,7 +655,7 @@ export default function ShulDonatePage() {
                           value={zip}
                           onChange={(e) => setZip(e.target.value)}
                           placeholder="12345"
-                          maxLength={10}
+                          className="h-[44px]"
                           required
                         />
                       </div>
@@ -543,7 +664,7 @@ export default function ShulDonatePage() {
                 ) : (
                   <Alert>
                     <AlertDescription>
-                      Payment processing is being configured. Please try again later or contact the shul.
+                      Online payments are being configured. Please check back later.
                     </AlertDescription>
                   </Alert>
                 )}
@@ -552,26 +673,18 @@ export default function ShulDonatePage() {
               {/* Submit Button */}
               <Button
                 type="submit"
-                size="lg"
-                className="w-full bg-accent hover:bg-accent/90 text-accent-foreground"
-                disabled={submitting || campaigns.length === 0 || !xKey || !cardFieldReady || !cvvFieldReady}
+                className="w-full h-14 text-lg font-semibold bg-primary"
+                disabled={submitting || !xKey}
               >
                 {submitting ? (
                   <>
-                    <Loader2 className="h-5 w-5 mr-2 animate-spin" />
+                    <Loader2 className="mr-2 h-5 w-5 animate-spin" />
                     Processing...
                   </>
                 ) : (
-                  <>
-                    <Heart className="h-5 w-5 mr-2" />
-                    Donate {amount && `$${parseFloat(amount).toFixed(2)}`}
-                  </>
+                  `Donate ${amount ? `$${parseFloat(amount).toFixed(2)}` : ""}`
                 )}
               </Button>
-
-              <p className="text-xs text-muted-foreground text-center">
-                🔒 PCI-compliant payment processing via Cardknox
-              </p>
             </form>
           </CardContent>
         </Card>

@@ -15,13 +15,47 @@ interface AddSubscriptionDialogProps {
   onSubscriptionAdded: () => void;
 }
 
+const FREQUENCIES = [
+  { value: "monthly", label: "Monthly" },
+  { value: "monthly_hebrew", label: "Monthly (Hebrew)" },
+  { value: "weekly", label: "Weekly" },
+  { value: "daily", label: "Daily" },
+  { value: "quarterly", label: "Quarterly" },
+  { value: "annual", label: "Annual" },
+];
+
+const DURATION_OPTIONS = [
+  { value: "indefinitely", label: "Indefinitely" },
+  { value: "12", label: "12 Months" },
+  { value: "6", label: "6 Months" },
+  { value: "custom", label: "Custom" },
+];
+
+const INSTALLMENT_OPTIONS = [
+  { value: "3", label: "3 Payments" },
+  { value: "6", label: "6 Payments" },
+  { value: "12", label: "12 Payments" },
+  { value: "custom", label: "Custom" },
+];
+
 export function AddSubscriptionDialog({ open, onOpenChange, memberId, onSubscriptionAdded }: AddSubscriptionDialogProps) {
   const [loading, setLoading] = useState(false);
   const [campaigns, setCampaigns] = useState<any[]>([]);
   const [selectedCampaign, setSelectedCampaign] = useState("");
   const [subscriptionName, setSubscriptionName] = useState("");
   const [amount, setAmount] = useState("");
+  const [subscriptionType, setSubscriptionType] = useState("recurring");
+  
+  // Recurring options
   const [frequency, setFrequency] = useState("monthly");
+  const [duration, setDuration] = useState("indefinitely");
+  const [customDuration, setCustomDuration] = useState("12");
+  
+  // Installment options
+  const [installmentCount, setInstallmentCount] = useState("3");
+  const [customInstallments, setCustomInstallments] = useState("6");
+  const [installmentFrequency, setInstallmentFrequency] = useState("monthly");
+  
   const [startDate, setStartDate] = useState("");
 
   useEffect(() => {
@@ -51,7 +85,14 @@ export function AddSubscriptionDialog({ open, onOpenChange, memberId, onSubscrip
   const calculateNextBilling = (start: string, freq: string) => {
     const date = new Date(start);
     switch (freq) {
+      case 'daily':
+        date.setDate(date.getDate() + 1);
+        break;
+      case 'weekly':
+        date.setDate(date.getDate() + 7);
+        break;
       case 'monthly':
+      case 'monthly_hebrew':
         date.setMonth(date.getMonth() + 1);
         break;
       case 'quarterly':
@@ -62,6 +103,21 @@ export function AddSubscriptionDialog({ open, onOpenChange, memberId, onSubscrip
         break;
     }
     return date.toISOString().split('T')[0];
+  };
+
+  const calculateEndDate = (start: string, freq: string, durationMonths: number | null) => {
+    if (durationMonths === null) return null; // Indefinitely
+    const date = new Date(start);
+    date.setMonth(date.getMonth() + durationMonths);
+    return date.toISOString().split('T')[0];
+  };
+
+  const getPaymentPerInstallment = () => {
+    if (!amount) return "0.00";
+    const numInstallments = installmentCount === "custom" 
+      ? parseInt(customInstallments) || 1 
+      : parseInt(installmentCount);
+    return (parseFloat(amount) / numInstallments).toFixed(2);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -86,6 +142,14 @@ export function AddSubscriptionDialog({ open, onOpenChange, memberId, onSubscrip
 
       if (!userData?.shul_id) throw new Error("No shul associated with user");
 
+      const actualFrequency = subscriptionType === 'installments' ? installmentFrequency : frequency;
+      const durationMonths = subscriptionType === 'recurring' 
+        ? (duration === 'indefinitely' ? null : (duration === 'custom' ? parseInt(customDuration) : parseInt(duration)))
+        : null;
+      const numInstallments = subscriptionType === 'installments'
+        ? (installmentCount === 'custom' ? parseInt(customInstallments) : parseInt(installmentCount))
+        : null;
+
       const { error } = await supabase
         .from('subscriptions')
         .insert({
@@ -94,20 +158,34 @@ export function AddSubscriptionDialog({ open, onOpenChange, memberId, onSubscrip
           campaign_id: selectedCampaign,
           subscription_name: subscriptionName,
           amount: parseFloat(amount),
-          frequency,
+          frequency: actualFrequency,
           start_date: startDate,
-          next_billing_date: calculateNextBilling(startDate, frequency),
-          status: 'active'
+          next_billing_date: calculateNextBilling(startDate, actualFrequency),
+          end_date: durationMonths ? calculateEndDate(startDate, actualFrequency, durationMonths) : null,
+          number_of_installments: numInstallments,
+          installments_paid: 0,
+          total_amount: numInstallments ? parseFloat(amount) : null,
+          type: subscriptionType,
+          status: 'active',
+          metadata: {
+            subscription_type: subscriptionType,
+            duration: duration,
+            custom_duration: customDuration,
+          }
         });
 
       if (error) throw error;
 
       toast.success("Subscription added successfully");
       
+      // Reset form
       setSelectedCampaign("");
       setSubscriptionName("");
       setAmount("");
+      setSubscriptionType("recurring");
       setFrequency("monthly");
+      setDuration("indefinitely");
+      setInstallmentCount("3");
       
       onOpenChange(false);
       onSubscriptionAdded();
@@ -121,11 +199,11 @@ export function AddSubscriptionDialog({ open, onOpenChange, memberId, onSubscrip
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Add Recurring Subscription</DialogTitle>
+          <DialogTitle>Add Subscription</DialogTitle>
           <DialogDescription>
-            Set up recurring membership dues or campaign pledge
+            Set up recurring membership dues, pledges, or installment payments
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -156,9 +234,10 @@ export function AddSubscriptionDialog({ open, onOpenChange, memberId, onSubscrip
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="amount">Amount *</Label>
+          <div className="space-y-2">
+            <Label htmlFor="amount">Total Amount *</Label>
+            <div className="relative">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
               <Input
                 id="amount"
                 type="number"
@@ -167,23 +246,157 @@ export function AddSubscriptionDialog({ open, onOpenChange, memberId, onSubscrip
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="0.00"
+                className="pl-8"
                 disabled={loading}
               />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="frequency">Frequency *</Label>
-              <Select value={frequency} onValueChange={setFrequency}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="monthly">Monthly</SelectItem>
-                  <SelectItem value="quarterly">Quarterly</SelectItem>
-                  <SelectItem value="annual">Annual</SelectItem>
-                </SelectContent>
-              </Select>
+          </div>
+
+          {/* Payment Type Selection */}
+          <div className="space-y-2">
+            <Label>Payment Type</Label>
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                type="button"
+                variant={subscriptionType === "recurring" ? "default" : "outline"}
+                onClick={() => setSubscriptionType("recurring")}
+                className="h-10"
+              >
+                Recurring
+              </Button>
+              <Button
+                type="button"
+                variant={subscriptionType === "installments" ? "default" : "outline"}
+                onClick={() => setSubscriptionType("installments")}
+                className="h-10"
+              >
+                Installments
+              </Button>
             </div>
           </div>
+
+          {/* Recurring Options */}
+          {subscriptionType === "recurring" && (
+            <div className="space-y-4 animate-in fade-in duration-200">
+              <div className="space-y-2">
+                <Label>Frequency</Label>
+                <div className="grid grid-cols-3 gap-2">
+                  {FREQUENCIES.slice(0, 3).map((freq) => (
+                    <Button
+                      key={freq.value}
+                      type="button"
+                      variant={frequency === freq.value ? "default" : "outline"}
+                      onClick={() => setFrequency(freq.value)}
+                      className="h-9 text-xs"
+                    >
+                      {freq.label}
+                    </Button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {FREQUENCIES.slice(3).map((freq) => (
+                    <Button
+                      key={freq.value}
+                      type="button"
+                      variant={frequency === freq.value ? "default" : "outline"}
+                      onClick={() => setFrequency(freq.value)}
+                      className="h-9 text-xs"
+                    >
+                      {freq.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Duration</Label>
+                <div className="grid grid-cols-4 gap-2">
+                  {DURATION_OPTIONS.map((opt) => (
+                    <Button
+                      key={opt.value}
+                      type="button"
+                      variant={duration === opt.value ? "default" : "outline"}
+                      onClick={() => setDuration(opt.value)}
+                      className="h-9 text-xs"
+                    >
+                      {opt.label}
+                    </Button>
+                  ))}
+                </div>
+                {duration === "custom" && (
+                  <div className="pt-2">
+                    <Select value={customDuration} onValueChange={setCustomDuration}>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {Array.from({ length: 36 }, (_, i) => i + 1).map((n) => (
+                          <SelectItem key={n} value={n.toString()}>{n} months</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Installment Options */}
+          {subscriptionType === "installments" && (
+            <div className="space-y-4 animate-in fade-in duration-200">
+              <div className="space-y-2">
+                <Label>Number of Payments</Label>
+                <div className="grid grid-cols-4 gap-2">
+                  {INSTALLMENT_OPTIONS.map((opt) => (
+                    <Button
+                      key={opt.value}
+                      type="button"
+                      variant={installmentCount === opt.value ? "default" : "outline"}
+                      onClick={() => setInstallmentCount(opt.value)}
+                      className="h-9 text-xs"
+                    >
+                      {opt.label}
+                    </Button>
+                  ))}
+                </div>
+                {installmentCount === "custom" && (
+                  <div className="grid grid-cols-2 gap-4 pt-2">
+                    <div className="space-y-1">
+                      <Label className="text-xs text-muted-foreground">Number</Label>
+                      <Select value={customInstallments} onValueChange={setCustomInstallments}>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {Array.from({ length: 36 }, (_, i) => i + 1).map((n) => (
+                            <SelectItem key={n} value={n.toString()}>{n}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs text-muted-foreground">Frequency</Label>
+                      <Select value={installmentFrequency} onValueChange={setInstallmentFrequency}>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="monthly">Monthly</SelectItem>
+                          <SelectItem value="monthly_hebrew">Monthly (Hebrew)</SelectItem>
+                          <SelectItem value="weekly">Weekly</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                )}
+              </div>
+              {amount && (
+                <p className="text-sm text-muted-foreground bg-muted/50 rounded p-2 text-center">
+                  <span className="font-semibold">${getPaymentPerInstallment()}</span> per payment
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="space-y-2">
             <Label htmlFor="start_date">Start Date *</Label>
