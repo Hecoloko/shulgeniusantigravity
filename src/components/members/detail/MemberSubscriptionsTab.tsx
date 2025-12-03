@@ -4,16 +4,19 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, Plus, Pause, Play, X } from "lucide-react";
+import { Loader2, Plus, Pause, Play, X, Edit, ExternalLink, Download, Mail, MessageSquare, Phone } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { AddSubscriptionDialog } from "./AddSubscriptionDialog";
+import { QuickActionsDropdown, QuickAction } from "@/components/ui/quick-actions-dropdown";
 
 interface MemberSubscriptionsTabProps {
   memberId: string;
+  memberEmail?: string;
+  memberPhone?: string;
 }
 
-export function MemberSubscriptionsTab({ memberId }: MemberSubscriptionsTabProps) {
+export function MemberSubscriptionsTab({ memberId, memberEmail, memberPhone }: MemberSubscriptionsTabProps) {
   const [loading, setLoading] = useState(true);
   const [subscriptions, setSubscriptions] = useState<any[]>([]);
   const [showAddDialog, setShowAddDialog] = useState(false);
@@ -67,6 +70,81 @@ export function MemberSubscriptionsTab({ memberId }: MemberSubscriptionsTabProps
       case 'expired': return 'bg-gray-500';
       default: return 'bg-gray-500';
     }
+  };
+
+  const getQuickActions = (subscription: any): QuickAction[] => {
+    const actions: QuickAction[] = [
+      {
+        label: "Download details",
+        icon: <Download className="h-4 w-4" />,
+        onClick: () => {
+          console.log('Download subscription', subscription.id);
+        },
+      },
+      {
+        label: "Email subscription details",
+        icon: <Mail className="h-4 w-4" />,
+        onClick: () => {
+          if (memberEmail) {
+            const subject = `Subscription: ${subscription.subscription_name}`;
+            const body = `Subscription details:\n- Amount: $${Number(subscription.amount).toFixed(2)}\n- Frequency: ${subscription.frequency}\n- Status: ${subscription.status}`;
+            window.open(`mailto:${memberEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, '_blank');
+          }
+        },
+        disabled: !memberEmail,
+      },
+      {
+        label: "Share to WhatsApp",
+        icon: <MessageSquare className="h-4 w-4" />,
+        onClick: () => {
+          if (memberPhone) {
+            const cleanPhone = memberPhone.replace(/\D/g, '');
+            const message = `Subscription: ${subscription.subscription_name} - $${Number(subscription.amount).toFixed(2)}/${subscription.frequency}`;
+            window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`, '_blank');
+          }
+        },
+        disabled: !memberPhone,
+      },
+      {
+        label: "Text subscription details",
+        icon: <Phone className="h-4 w-4" />,
+        onClick: () => {
+          if (memberPhone) {
+            const cleanPhone = memberPhone.replace(/\D/g, '');
+            const message = `Subscription: ${subscription.subscription_name} - $${Number(subscription.amount).toFixed(2)}/${subscription.frequency}`;
+            window.open(`sms:${cleanPhone}?body=${encodeURIComponent(message)}`, '_blank');
+          }
+        },
+        disabled: !memberPhone,
+      },
+    ];
+
+    if (subscription.status === 'active') {
+      actions.push({
+        label: "Pause subscription",
+        icon: <Pause className="h-4 w-4" />,
+        onClick: () => updateSubscriptionStatus(subscription.id, 'paused'),
+      });
+    }
+
+    if (subscription.status === 'paused') {
+      actions.push({
+        label: "Resume subscription",
+        icon: <Play className="h-4 w-4" />,
+        onClick: () => updateSubscriptionStatus(subscription.id, 'active'),
+      });
+    }
+
+    if (subscription.status !== 'cancelled') {
+      actions.push({
+        label: "Cancel subscription",
+        icon: <X className="h-4 w-4" />,
+        onClick: () => updateSubscriptionStatus(subscription.id, 'cancelled'),
+        destructive: true,
+      });
+    }
+
+    return actions;
   };
 
   if (loading) {
@@ -141,7 +219,7 @@ export function MemberSubscriptionsTab({ memberId }: MemberSubscriptionsTabProps
                       </Badge>
                     </TableCell>
                     <TableCell>
-                      <div className="flex gap-2">
+                      <div className="flex gap-1">
                         {subscription.status === 'active' && (
                           <Button
                             variant="ghost"
@@ -169,6 +247,7 @@ export function MemberSubscriptionsTab({ memberId }: MemberSubscriptionsTabProps
                             <X className="h-4 w-4 text-destructive" />
                           </Button>
                         )}
+                        <QuickActionsDropdown actions={getQuickActions(subscription)} />
                       </div>
                     </TableCell>
                   </TableRow>

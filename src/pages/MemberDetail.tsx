@@ -190,15 +190,27 @@ const MemberDetail = () => {
             </TabsContent>
             
             <TabsContent value="invoices">
-              <MemberInvoicesTab memberId={member.id} />
+              <MemberInvoicesTab 
+                memberId={member.id} 
+                memberEmail={member.email}
+                memberPhone={member.mobile || member.phone}
+              />
             </TabsContent>
             
             <TabsContent value="payments">
-              <MemberPaymentsTab memberId={member.id} />
+              <MemberPaymentsTab 
+                memberId={member.id}
+                memberEmail={member.email}
+                memberPhone={member.mobile || member.phone}
+              />
             </TabsContent>
             
             <TabsContent value="subscriptions">
-              <MemberSubscriptionsTab memberId={member.id} />
+              <MemberSubscriptionsTab 
+                memberId={member.id}
+                memberEmail={member.email}
+                memberPhone={member.mobile || member.phone}
+              />
             </TabsContent>
             
             <TabsContent value="payment-methods">
