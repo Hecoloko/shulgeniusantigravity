@@ -4,10 +4,11 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Building2, LogOut, Search, Plus, Loader2, FileText, Users, CreditCard, BarChart3, DollarSign, Settings } from "lucide-react";
+import { Building2, LogOut, Search, Plus, Loader2, FileText, Users, CreditCard, BarChart3, DollarSign, Settings, Banknote } from "lucide-react";
 import { toast } from "sonner";
 import { CreateInvoiceDialog } from "@/components/invoices/CreateInvoiceDialog";
 import { InvoicesTable } from "@/components/invoices/InvoicesTable";
+import { BulkPaymentDialog } from "@/components/payments/BulkPaymentDialog";
 
 const Invoices = () => {
   const navigate = useNavigate();
@@ -16,6 +17,7 @@ const Invoices = () => {
   const [invoices, setInvoices] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [showBulkPaymentDialog, setShowBulkPaymentDialog] = useState(false);
 
   useEffect(() => {
     checkAuth();
@@ -154,13 +156,22 @@ const Invoices = () => {
               <h2 className="text-3xl font-bold mb-2">Invoices</h2>
               <p className="text-muted-foreground">Manage invoices and track payments</p>
             </div>
-            <Button 
-              className="bg-gradient-primary shadow-elegant hover:shadow-glow transition-all"
-              onClick={() => setShowCreateDialog(true)}
-            >
-              <Plus className="h-4 w-4 mr-2" />
-              Create Invoice
-            </Button>
+            <div className="flex gap-2">
+              <Button 
+                variant="outline"
+                onClick={() => setShowBulkPaymentDialog(true)}
+              >
+                <Banknote className="h-4 w-4 mr-2" />
+                Record Payment
+              </Button>
+              <Button 
+                className="bg-gradient-primary shadow-elegant hover:shadow-glow transition-all"
+                onClick={() => setShowCreateDialog(true)}
+              >
+                <Plus className="h-4 w-4 mr-2" />
+                Create Invoice
+              </Button>
+            </div>
           </div>
 
           {/* Stats */}
@@ -247,6 +258,12 @@ const Invoices = () => {
         open={showCreateDialog}
         onOpenChange={setShowCreateDialog}
         onInvoiceCreated={fetchInvoices}
+      />
+
+      <BulkPaymentDialog
+        open={showBulkPaymentDialog}
+        onOpenChange={setShowBulkPaymentDialog}
+        onPaymentRecorded={fetchInvoices}
       />
     </div>
   );
