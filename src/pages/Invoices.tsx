@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Building2, LogOut, Search, Plus, Loader2, FileText, Users, CreditCard, BarChart3, DollarSign, Settings, Banknote } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Building2, LogOut, Search, Plus, Loader2, FileText, Users, CreditCard, BarChart3, DollarSign, Settings, Banknote, X } from "lucide-react";
 import { toast } from "sonner";
 import { CreateInvoiceDialog } from "@/components/invoices/CreateInvoiceDialog";
 import { InvoicesTable } from "@/components/invoices/InvoicesTable";
@@ -15,6 +16,8 @@ const Invoices = () => {
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
   const [invoices, setInvoices] = useState<any[]>([]);
+  const [subscriptions, setSubscriptions] = useState<any[]>([]);
+  const [payments, setPayments] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [showBulkPaymentDialog, setShowBulkPaymentDialog] = useState(false);
@@ -40,7 +43,7 @@ const Invoices = () => {
     }
 
     setUser(session.user);
-    await fetchInvoices();
+    await Promise.all([fetchInvoices(), fetchSubscriptions(), fetchPayments()]);
     setLoading(false);
   };
 
@@ -53,7 +56,9 @@ const Invoices = () => {
           people:person_id (
             first_name,
             last_name,
-            email
+            email,
+            phone,
+            mobile
           )
         `)
         .order('invoice_date', { ascending: false });
@@ -63,6 +68,42 @@ const Invoices = () => {
     } catch (error: any) {
       console.error('Error fetching invoices:', error);
       toast.error('Failed to load invoices');
+    }
+  };
+
+  const fetchSubscriptions = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('subscriptions')
+        .select(`
+          *,
+          people:person_id (first_name, last_name, email),
+          campaign:campaigns (name)
+        `)
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+      setSubscriptions(data || []);
+    } catch (error: any) {
+      console.error('Error fetching subscriptions:', error);
+    }
+  };
+
+  const fetchPayments = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('payments')
+        .select(`
+          *,
+          people:person_id (first_name, last_name, email)
+        `)
+        .order('payment_date', { ascending: false })
+        .limit(100);
+
+      if (error) throw error;
+      setPayments(data || []);
+    } catch (error: any) {
+      console.error('Error fetching payments:', error);
     }
   };
 
@@ -94,9 +135,9 @@ const Invoices = () => {
   const shulName = user?.user_metadata?.shul_name || "Your Shul";
 
   // Calculate stats
-  const totalOutstanding = invoices.reduce((sum, inv) => sum + (inv.balance_due || 0), 0);
-  const paidInvoices = invoices.filter(inv => inv.status === 'paid').length;
-  const overdueInvoices = invoices.filter(inv => inv.status === 'overdue').length;
+  const totalPledged = invoices.reduce((sum, inv) => sum + (inv.total_amount || 0), 0);
+  const totalPayments = payments.reduce((sum, p) => sum + (p.amount || 0), 0);
+  const totalBalance = invoices.reduce((sum, inv) => sum + (inv.balance_due || 0), 0);
 
   return (
     <div className="min-h-screen bg-gradient-hero">
@@ -113,10 +154,26 @@ const Invoices = () => {
                 <p className="text-sm text-muted-foreground">Invoicing & Payments</p>
               </div>
             </div>
-            <Button variant="outline" onClick={handleSignOut}>
-              <LogOut className="h-4 w-4 mr-2" />
-              Sign Out
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button 
+                variant="outline"
+                onClick={() => setShowBulkPaymentDialog(true)}
+              >
+                <Banknote className="h-4 w-4 mr-2" />
+                Record Payment
+              </Button>
+              <Button 
+                className="bg-gradient-primary shadow-elegant hover:shadow-glow transition-all"
+                onClick={() => setShowCreateDialog(true)}
+              >
+                <Plus className="h-4 w-4 mr-2" />
+                + Invoice
+              </Button>
+              <Button variant="outline" onClick={handleSignOut}>
+                <LogOut className="h-4 w-4 mr-2" />
+                Sign Out
+              </Button>
+            </div>
           </div>
           
           {/* Navigation Menu */}
@@ -149,108 +206,183 @@ const Invoices = () => {
       </header>
 
       {/* Main Content */}
-      <main className="container mx-auto px-4 py-8">
-        <div className="mb-8 animate-fade-in">
-          <div className="flex items-center justify-between mb-6">
-            <div>
-              <h2 className="text-3xl font-bold mb-2">Invoices</h2>
-              <p className="text-muted-foreground">Manage invoices and track payments</p>
-            </div>
-            <div className="flex gap-2">
-              <Button 
-                variant="outline"
-                onClick={() => setShowBulkPaymentDialog(true)}
-              >
-                <Banknote className="h-4 w-4 mr-2" />
-                Record Payment
-              </Button>
-              <Button 
-                className="bg-gradient-primary shadow-elegant hover:shadow-glow transition-all"
-                onClick={() => setShowCreateDialog(true)}
-              >
-                <Plus className="h-4 w-4 mr-2" />
-                Create Invoice
-              </Button>
-            </div>
-          </div>
+      <main className="container mx-auto px-4 py-6">
+        <div className="animate-fade-in">
+          {/* Page Title */}
+          <h2 className="text-3xl font-bold mb-6 text-primary">Invoices & Donations</h2>
 
-          {/* Stats */}
-          <div className="grid md:grid-cols-4 gap-4 mb-6">
-            <Card className="shadow-elegant">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-sm font-medium text-muted-foreground">Total Invoices</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{invoices.length}</div>
-              </CardContent>
-            </Card>
-            <Card className="shadow-elegant">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-sm font-medium text-muted-foreground">Outstanding</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-red-600">
-                  ${totalOutstanding.toFixed(2)}
-                </div>
-              </CardContent>
-            </Card>
-            <Card className="shadow-elegant">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-sm font-medium text-muted-foreground">Paid</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-green-600">{paidInvoices}</div>
-              </CardContent>
-            </Card>
-            <Card className="shadow-elegant">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-sm font-medium text-muted-foreground">Overdue</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-orange-600">{overdueInvoices}</div>
-              </CardContent>
-            </Card>
-          </div>
+          {/* Tabs */}
+          <Tabs defaultValue="invoices" className="w-full">
+            <TabsList className="mb-6 bg-transparent border-b rounded-none w-full justify-start h-auto p-0">
+              <TabsTrigger 
+                value="invoices" 
+                className="data-[state=active]:border-b-2 data-[state=active]:border-primary data-[state=active]:bg-transparent rounded-none px-6 py-3"
+              >
+                INVOICES
+              </TabsTrigger>
+              <TabsTrigger 
+                value="donations" 
+                className="data-[state=active]:border-b-2 data-[state=active]:border-primary data-[state=active]:bg-transparent rounded-none px-6 py-3"
+              >
+                DONATIONS
+              </TabsTrigger>
+              <TabsTrigger 
+                value="subscriptions" 
+                className="data-[state=active]:border-b-2 data-[state=active]:border-primary data-[state=active]:bg-transparent rounded-none px-6 py-3"
+              >
+                SUBSCRIPTIONS
+              </TabsTrigger>
+              <TabsTrigger 
+                value="line-items" 
+                className="data-[state=active]:border-b-2 data-[state=active]:border-primary data-[state=active]:bg-transparent rounded-none px-6 py-3"
+              >
+                LINE ITEMS
+              </TabsTrigger>
+            </TabsList>
 
-          {/* Search */}
-          <Card className="shadow-elegant mb-6">
-            <CardContent className="pt-6">
-              <div className="flex items-center gap-2">
-                <Search className="h-5 w-5 text-muted-foreground" />
-                <Input
-                  placeholder="Search by invoice number, member name, or email..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="flex-1"
-                />
+            <TabsContent value="invoices" className="mt-0">
+              {/* Stats Cards */}
+              <div className="grid md:grid-cols-3 gap-4 mb-6">
+                <Card className="shadow-elegant border-l-4 border-l-primary">
+                  <CardContent className="pt-6">
+                    <div className="text-3xl font-bold">${totalPledged.toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
+                    <div className="text-sm text-muted-foreground">Total Pledged</div>
+                  </CardContent>
+                </Card>
+                <Card className="shadow-elegant border-l-4 border-l-green-500">
+                  <CardContent className="pt-6">
+                    <div className="text-3xl font-bold">${totalPayments.toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
+                    <div className="text-sm text-muted-foreground">Total Invoice Payments</div>
+                  </CardContent>
+                </Card>
+                <Card className="shadow-elegant border-l-4 border-l-orange-500">
+                  <CardContent className="pt-6">
+                    <div className="text-3xl font-bold text-destructive">${totalBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
+                    <div className="text-sm text-muted-foreground">Balance</div>
+                  </CardContent>
+                </Card>
               </div>
-            </CardContent>
-          </Card>
 
-          {/* Invoices Table */}
-          {filteredInvoices.length > 0 ? (
-            <InvoicesTable invoices={filteredInvoices} onInvoiceUpdated={fetchInvoices} />
-          ) : (
-            <Card className="shadow-elegant">
-              <CardContent className="flex flex-col items-center justify-center py-12">
-                <FileText className="h-12 w-12 text-muted-foreground mb-4" />
-                <h3 className="text-lg font-semibold mb-2">
-                  {searchQuery ? "No invoices found" : "No invoices yet"}
-                </h3>
-                <p className="text-muted-foreground text-center mb-4">
-                  {searchQuery 
-                    ? "Try adjusting your search criteria" 
-                    : "Get started by creating your first invoice"}
-                </p>
-                {!searchQuery && (
-                  <Button onClick={() => setShowCreateDialog(true)}>
-                    <Plus className="h-4 w-4 mr-2" />
-                    Create Your First Invoice
-                  </Button>
-                )}
-              </CardContent>
-            </Card>
-          )}
+              {/* Search */}
+              <div className="flex items-center gap-4 mb-4">
+                <div className="relative flex-1 max-w-md">
+                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    placeholder="Search invoices..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="pl-10"
+                  />
+                  {searchQuery && (
+                    <Button 
+                      variant="ghost" 
+                      size="sm" 
+                      className="absolute right-1 top-1/2 transform -translate-y-1/2 h-6 w-6 p-0"
+                      onClick={() => setSearchQuery('')}
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              {/* Invoices Table */}
+              {filteredInvoices.length > 0 ? (
+                <InvoicesTable invoices={filteredInvoices} onInvoiceUpdated={fetchInvoices} />
+              ) : (
+                <Card className="shadow-elegant">
+                  <CardContent className="flex flex-col items-center justify-center py-12">
+                    <FileText className="h-12 w-12 text-muted-foreground mb-4" />
+                    <h3 className="text-lg font-semibold mb-2">
+                      {searchQuery ? "No invoices found" : "No invoices yet"}
+                    </h3>
+                    <p className="text-muted-foreground text-center mb-4">
+                      {searchQuery 
+                        ? "Try adjusting your search criteria" 
+                        : "Get started by creating your first invoice"}
+                    </p>
+                    {!searchQuery && (
+                      <Button onClick={() => setShowCreateDialog(true)}>
+                        <Plus className="h-4 w-4 mr-2" />
+                        Create Your First Invoice
+                      </Button>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
+            </TabsContent>
+
+            <TabsContent value="donations" className="mt-0">
+              <Card className="shadow-elegant">
+                <CardContent className="flex flex-col items-center justify-center py-12">
+                  <DollarSign className="h-12 w-12 text-muted-foreground mb-4" />
+                  <h3 className="text-lg font-semibold mb-2">Donations</h3>
+                  <p className="text-muted-foreground text-center">
+                    View and manage one-time donations here
+                  </p>
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            <TabsContent value="subscriptions" className="mt-0">
+              <Card className="shadow-elegant">
+                <CardContent className="py-6">
+                  {subscriptions.length > 0 ? (
+                    <div className="overflow-x-auto">
+                      <table className="w-full">
+                        <thead>
+                          <tr className="border-b">
+                            <th className="text-left py-3 px-4">Member</th>
+                            <th className="text-left py-3 px-4">Campaign</th>
+                            <th className="text-left py-3 px-4">Amount</th>
+                            <th className="text-left py-3 px-4">Frequency</th>
+                            <th className="text-left py-3 px-4">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {subscriptions.slice(0, 20).map((sub) => (
+                            <tr key={sub.id} className="border-b hover:bg-muted/50">
+                              <td className="py-3 px-4">
+                                {sub.people?.first_name} {sub.people?.last_name}
+                              </td>
+                              <td className="py-3 px-4">{sub.campaign?.name || sub.subscription_name}</td>
+                              <td className="py-3 px-4">${Number(sub.amount).toFixed(2)}</td>
+                              <td className="py-3 px-4 capitalize">{sub.frequency}</td>
+                              <td className="py-3 px-4">
+                                <span className={`px-2 py-1 rounded text-xs ${
+                                  sub.status === 'active' ? 'bg-green-100 text-green-800' :
+                                  sub.status === 'paused' ? 'bg-yellow-100 text-yellow-800' :
+                                  'bg-gray-100 text-gray-800'
+                                }`}>
+                                  {sub.status}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <div className="text-center py-8 text-muted-foreground">
+                      No subscriptions found
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            <TabsContent value="line-items" className="mt-0">
+              <Card className="shadow-elegant">
+                <CardContent className="flex flex-col items-center justify-center py-12">
+                  <FileText className="h-12 w-12 text-muted-foreground mb-4" />
+                  <h3 className="text-lg font-semibold mb-2">Line Items</h3>
+                  <p className="text-muted-foreground text-center">
+                    View individual invoice line items here
+                  </p>
+                </CardContent>
+              </Card>
+            </TabsContent>
+          </Tabs>
         </div>
       </main>
 
