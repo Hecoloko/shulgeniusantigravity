@@ -18,6 +18,7 @@ import FormBuilder from "./pages/FormBuilder";
 import Seating from "./pages/Seating";
 import SeatingBuilder from "./pages/SeatingBuilder";
 import ActivityLog from "./pages/ActivityLog";
+import EnterAliyahs from "./pages/EnterAliyahs";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -43,6 +44,7 @@ const App = () => (
           <Route path="/seating" element={<Seating />} />
           <Route path="/seating/:id" element={<SeatingBuilder />} />
           <Route path="/activity-log" element={<ActivityLog />} />
+          <Route path="/enter-aliyahs" element={<EnterAliyahs />} />
           <Route path="/payment-success" element={<PaymentSuccess />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />

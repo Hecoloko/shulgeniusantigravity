@@ -5,11 +5,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Building2, LogOut, Search, Plus, Loader2, FileText, Users, CreditCard, BarChart3, DollarSign, Settings, Banknote, X } from "lucide-react";
+import { Building2, LogOut, Search, Plus, Loader2, FileText, Users, CreditCard, BarChart3, DollarSign, Settings, Banknote, X, BookOpen, Activity } from "lucide-react";
 import { toast } from "sonner";
 import { CreateInvoiceDialog } from "@/components/invoices/CreateInvoiceDialog";
 import { InvoicesTable } from "@/components/invoices/InvoicesTable";
 import { BulkPaymentDialog } from "@/components/payments/BulkPaymentDialog";
+import { SummaryCard } from "@/components/ui/summary-card";
 
 const Invoices = () => {
   const navigate = useNavigate();
@@ -157,6 +158,13 @@ const Invoices = () => {
             <div className="flex items-center gap-2">
               <Button 
                 variant="outline"
+                onClick={() => navigate("/enter-aliyahs")}
+              >
+                <BookOpen className="h-4 w-4 mr-2" />
+                Enter Aliyahs
+              </Button>
+              <Button 
+                variant="outline"
                 onClick={() => setShowBulkPaymentDialog(true)}
               >
                 <Banknote className="h-4 w-4 mr-2" />
@@ -192,6 +200,10 @@ const Invoices = () => {
             <Button variant="ghost" onClick={() => navigate("/campaigns")}>
               <DollarSign className="h-4 w-4 mr-2" />
               Campaigns
+            </Button>
+            <Button variant="ghost" onClick={() => navigate("/activity-log")}>
+              <Activity className="h-4 w-4 mr-2" />
+              Activity Log
             </Button>
             <Button variant="ghost" onClick={() => navigate("/reports")}>
               <BarChart3 className="h-4 w-4 mr-2" />
@@ -243,24 +255,21 @@ const Invoices = () => {
             <TabsContent value="invoices" className="mt-0">
               {/* Stats Cards */}
               <div className="grid md:grid-cols-3 gap-4 mb-6">
-                <Card className="shadow-elegant border-l-4 border-l-primary">
-                  <CardContent className="pt-6">
-                    <div className="text-3xl font-bold">${totalPledged.toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
-                    <div className="text-sm text-muted-foreground">Total Pledged</div>
-                  </CardContent>
-                </Card>
-                <Card className="shadow-elegant border-l-4 border-l-green-500">
-                  <CardContent className="pt-6">
-                    <div className="text-3xl font-bold">${totalPayments.toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
-                    <div className="text-sm text-muted-foreground">Total Invoice Payments</div>
-                  </CardContent>
-                </Card>
-                <Card className="shadow-elegant border-l-4 border-l-orange-500">
-                  <CardContent className="pt-6">
-                    <div className="text-3xl font-bold text-destructive">${totalBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
-                    <div className="text-sm text-muted-foreground">Balance</div>
-                  </CardContent>
-                </Card>
+                <SummaryCard 
+                  value={`$${totalPledged.toLocaleString('en-US', { minimumFractionDigits: 2 })}`}
+                  label="Total Pledged"
+                  variant="primary"
+                />
+                <SummaryCard 
+                  value={`$${totalPayments.toLocaleString('en-US', { minimumFractionDigits: 2 })}`}
+                  label="Total Invoice Payments"
+                  variant="success"
+                />
+                <SummaryCard 
+                  value={`$${totalBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}`}
+                  label="Balance"
+                  variant="warning"
+                />
               </div>
 
               {/* Search */}
