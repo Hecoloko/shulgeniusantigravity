@@ -21,6 +21,15 @@ import ActivityLog from "./pages/ActivityLog";
 import EnterAliyahs from "./pages/EnterAliyahs";
 import NotFound from "./pages/NotFound";
 
+// Public shul pages
+import ShulPublicLayout from "./pages/public/ShulPublicLayout";
+import ShulPublicHome from "./pages/public/ShulPublicHome";
+import ShulSchedulePage from "./pages/public/ShulSchedulePage";
+import ShulDonatePage from "./pages/public/ShulDonatePage";
+import ShulFormsPage from "./pages/public/ShulFormsPage";
+import ShulFormView from "./pages/public/ShulFormView";
+import ShulAuthPage from "./pages/public/ShulAuthPage";
+
 const queryClient = new QueryClient();
 
 const App = () => (
@@ -46,6 +55,17 @@ const App = () => (
           <Route path="/activity-log" element={<ActivityLog />} />
           <Route path="/enter-aliyahs" element={<EnterAliyahs />} />
           <Route path="/payment-success" element={<PaymentSuccess />} />
+          
+          {/* Public Shul Pages - accessible via /s/shul-slug */}
+          <Route path="/s/:slug" element={<ShulPublicLayout />}>
+            <Route index element={<ShulPublicHome />} />
+            <Route path="schedule" element={<ShulSchedulePage />} />
+            <Route path="donate" element={<ShulDonatePage />} />
+            <Route path="forms" element={<ShulFormsPage />} />
+            <Route path="forms/:formId" element={<ShulFormView />} />
+            <Route path="login" element={<ShulAuthPage />} />
+          </Route>
+          
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
