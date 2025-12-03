@@ -125,7 +125,7 @@ serve(async (req) => {
       return parseFloat(amount.replace(/[^0-9.-]/g, '')) || 0;
     };
 
-    // Import People
+    // ===== STEP 1: Import People =====
     if (csvData.people) {
       console.log('Importing people...');
       const peopleData = parseCSV(csvData.people);
@@ -203,13 +203,56 @@ serve(async (req) => {
           results.errors.push(`Person: ${error.message}`);
         }
       }
+      console.log(`Imported ${results.people} people`);
     }
 
-    // Get or create campaigns
+    // ===== STEP 2: Extract and create campaigns from all CSV files =====
+    console.log('Extracting campaigns from all CSV data...');
+    const campaignNames = new Set<string>();
+    
+    // Default campaigns
+    ['Membership', 'Building Fund', 'Uncategorized', 'Aliyahs', 'Kibbudim', 'General Donations'].forEach(c => campaignNames.add(c));
+    
+    // Extract from invoices
+    if (csvData.invoices) {
+      const invoicesData = parseCSV(csvData.invoices);
+      invoicesData.forEach(inv => {
+        if (inv['Campaign']) campaignNames.add(inv['Campaign'].trim());
+      });
+    }
+    
+    // Extract from payments
+    if (csvData.payments) {
+      const paymentsData = parseCSV(csvData.payments);
+      paymentsData.forEach(pay => {
+        if (pay['Campaign']) campaignNames.add(pay['Campaign'].trim());
+        if (pay['Campaigns']) campaignNames.add(pay['Campaigns'].trim());
+      });
+    }
+    
+    // Extract from invoice_items
+    if (csvData.invoice_items) {
+      const itemsData = parseCSV(csvData.invoice_items);
+      itemsData.forEach(item => {
+        if (item['Campaign']) campaignNames.add(item['Campaign'].trim());
+      });
+    }
+    
+    // Extract from line_items
+    if (csvData.line_items) {
+      const lineItemsData = parseCSV(csvData.line_items);
+      lineItemsData.forEach(item => {
+        if (item['Default Campaign']) campaignNames.add(item['Default Campaign'].trim());
+      });
+    }
+    
+    console.log(`Found ${campaignNames.size} unique campaigns`);
+    
+    // Create campaigns
     const campaignMap = new Map<string, string>();
-    const commonCampaigns = ['Membership', 'Building Fund', 'Uncategorized', 'Aliyahs', 'Kibbudim', 'General Donations'];
-
-    for (const campaignName of commonCampaigns) {
+    for (const campaignName of campaignNames) {
+      if (!campaignName) continue;
+      
       let { data: campaign } = await supabase
         .from('campaigns')
         .select('id')
@@ -218,7 +261,7 @@ serve(async (req) => {
         .single();
 
       if (!campaign) {
-        const { data: newCampaign } = await supabase
+        const { data: newCampaign, error } = await supabase
           .from('campaigns')
           .insert({ 
             shul_id: shulId, 
@@ -228,40 +271,50 @@ serve(async (req) => {
           })
           .select('id')
           .single();
+        
         if (newCampaign) {
           campaign = newCampaign;
           results.campaigns++;
+        } else if (error) {
+          console.error(`Failed to create campaign ${campaignName}:`, error);
         }
       }
 
       if (campaign) campaignMap.set(campaignName, campaign.id);
     }
+    console.log(`Created/found ${campaignMap.size} campaigns`);
 
-    // Get all people for matching
+    // ===== STEP 3: Get all people for matching =====
     const { data: allPeople } = await supabase
       .from('people')
-      .select('id, email, mobile, cell, phone, first_name, last_name, legacy_id')
+      .select('id, email, mobile, cell, phone, first_name, last_name, legacy_id, legacy_name')
       .eq('shul_id', shulId);
 
-    const findPerson = (email: string, firstName: string, lastName: string, phone: string, legacyId?: string): string | null => {
+    console.log(`Loaded ${allPeople?.length || 0} people for matching`);
+
+    const findPerson = (name: string, email: string, firstName: string, lastName: string, phone: string, legacyId?: string): string | null => {
       if (!allPeople) return null;
       
+      // Match by legacy_id
       if (legacyId) {
         const match = allPeople.find(p => p.legacy_id === legacyId);
         if (match) return match.id;
       }
       
+      // Match by email
       if (email) {
         const match = allPeople.find(p => p.email?.toLowerCase() === email.toLowerCase());
         if (match) return match.id;
       }
       
+      // Match by phone
       if (phone) {
         const cleanPhone = formatPhone(phone);
         const match = allPeople.find(p => formatPhone(p.mobile || p.cell || p.phone || '') === cleanPhone);
         if (match) return match.id;
       }
       
+      // Match by first + last name
       if (firstName && lastName) {
         const match = allPeople.find(p => 
           p.first_name?.toLowerCase() === firstName.toLowerCase() &&
@@ -270,10 +323,30 @@ serve(async (req) => {
         if (match) return match.id;
       }
       
+      // Match by full name (legacy_name or Name column)
+      if (name) {
+        const match = allPeople.find(p => p.legacy_name?.toLowerCase() === name.toLowerCase());
+        if (match) return match.id;
+        
+        // Try splitting name
+        const parts = name.split(' ');
+        if (parts.length >= 2) {
+          const fn = parts[0];
+          const ln = parts.slice(1).join(' ');
+          const match2 = allPeople.find(p => 
+            p.first_name?.toLowerCase() === fn.toLowerCase() &&
+            p.last_name?.toLowerCase() === ln.toLowerCase()
+          );
+          if (match2) return match2.id;
+        }
+      }
+      
       return null;
     };
 
-    // Import Line Items (Products)
+    // ===== STEP 4: Import Line Items (Products) =====
+    const itemMap = new Map<string, string>(); // name -> id
+    
     if (csvData.line_items) {
       console.log('Importing line items/products...');
       const lineItemsData = parseCSV(csvData.line_items);
@@ -290,7 +363,7 @@ serve(async (req) => {
             legacy_name: item['Name'],
             description: item['Hebrew Description'] || null,
             hebrew_description: item['Hebrew Description'],
-            is_active: item['Active']?.toLowerCase() === 'true',
+            is_active: item['Active']?.toLowerCase() !== 'false',
             item_type: isKibbud ? 'kibbud' : 'general',
             is_kibbud: isKibbud,
             campaign_id: campaignId,
@@ -304,27 +377,48 @@ serve(async (req) => {
             .eq('name', item['Name'])
             .single();
 
+          let itemId = existing?.id;
           let error = null;
+          
           if (existing) {
             const result = await supabase.from('items').update(itemPayload).eq('id', existing.id);
             error = result.error;
           } else {
-            const result = await supabase.from('items').insert(itemPayload);
+            const result = await supabase.from('items').insert(itemPayload).select('id').single();
             error = result.error;
+            if (result.data) itemId = result.data.id;
           }
 
           if (error) {
             results.errors.push(`Item ${item['Name']}: ${error.message}`);
           } else {
             results.items++;
+            if (itemId && item['Name']) {
+              itemMap.set(item['Name'].toLowerCase(), itemId);
+            }
           }
         } catch (error: any) {
           results.errors.push(`Item: ${error.message}`);
         }
       }
+      console.log(`Imported ${results.items} items`);
     }
 
-    // Import Subscription Templates (from Shul Subscriptions CSV - these are product templates, not person subscriptions)
+    // Load existing items into itemMap
+    const { data: existingItems } = await supabase
+      .from('items')
+      .select('id, name, legacy_name')
+      .eq('shul_id', shulId);
+    
+    if (existingItems) {
+      existingItems.forEach(item => {
+        if (item.name) itemMap.set(item.name.toLowerCase(), item.id);
+        if (item.legacy_name) itemMap.set(item.legacy_name.toLowerCase(), item.id);
+      });
+    }
+    console.log(`Item map has ${itemMap.size} entries`);
+
+    // ===== STEP 5: Import Subscription Templates =====
     if (csvData.subscriptions) {
       console.log('Importing subscription templates...');
       const subscriptionsData = parseCSV(csvData.subscriptions);
@@ -342,7 +436,7 @@ serve(async (req) => {
               legacy_name: sub['Subscription'],
               price: parseAmount(sub['Price']),
               recurring_period: sub['Recurring period'],
-              active: sub['Active']?.toLowerCase() === 'true',
+              active: sub['Active']?.toLowerCase() !== 'false',
               auto_renew: sub['Auto Renew']?.toLowerCase() === 'true',
               is_default: sub['Default']?.toLowerCase() === 'true',
               group: sub['Group'],
@@ -376,11 +470,13 @@ serve(async (req) => {
             results.errors.push(`Subscription template: ${error.message}`);
           }
         }
+        console.log(`Imported ${results.subscription_templates} subscription templates`);
       } else {
         // These are person subscriptions
         for (const sub of subscriptionsData) {
           try {
             const personId = findPerson(
+              sub['Name'],
               sub['Email'],
               sub['First Name'],
               sub['Last Name'],
@@ -389,15 +485,20 @@ serve(async (req) => {
             );
 
             if (!personId) {
-              results.errors.push(`Subscription: Person not found`);
+              results.errors.push(`Subscription: Person "${sub['Name'] || sub['First Name']}" not found`);
               continue;
             }
 
             const campaignName = sub['Campaign'];
-            const campaignId = campaignName ? campaignMap.get(campaignName) : null;
+            let campaignId = campaignName ? campaignMap.get(campaignName) : null;
+            
+            // Use default campaign if not found
+            if (!campaignId) {
+              campaignId = campaignMap.get('Membership') || campaignMap.get('Uncategorized');
+            }
 
             if (!campaignId) {
-              results.errors.push(`Subscription: Campaign not found`);
+              results.errors.push(`Subscription: No campaign found for ${sub['Name']}`);
               continue;
             }
 
@@ -436,10 +537,11 @@ serve(async (req) => {
             results.errors.push(`Subscription: ${error.message}`);
           }
         }
+        console.log(`Imported ${results.subscriptions} subscriptions`);
       }
     }
 
-    // Import Kibbudim & Create Kibbud Types
+    // ===== STEP 6: Import Kibbudim & Create Kibbud Types =====
     if (csvData.kibbudim) {
       console.log('Importing kibbudim...');
       const kibbudimData = parseCSV(csvData.kibbudim);
@@ -483,20 +585,10 @@ serve(async (req) => {
           }
 
           // Find member
-          let memberId = null;
-          if (memberName) {
-            const [firstName, ...lastNameParts] = memberName.split(' ');
-            const lastName = lastNameParts.join(' ');
-            memberId = findPerson('', firstName, lastName, '');
-          }
+          const memberId = memberName ? findPerson(memberName, '', '', '', '') : null;
 
           // Find bought_by person
-          let boughtById = null;
-          if (boughtByName) {
-            const [firstName, ...lastNameParts] = boughtByName.split(' ');
-            const lastName = lastNameParts.join(' ');
-            boughtById = findPerson('', firstName, lastName, '');
-          }
+          const boughtById = boughtByName ? findPerson(boughtByName, '', '', '', '') : null;
 
           // Create kibbud record
           await supabase.from('kibbudim').insert({
@@ -523,9 +615,12 @@ serve(async (req) => {
           results.errors.push(`Kibbud: ${error.message}`);
         }
       }
+      console.log(`Imported ${results.kibbudim} kibbudim, ${results.kibbud_types} kibbud types`);
     }
 
-    // Import Invoices
+    // ===== STEP 7: Import Invoices =====
+    const invoiceMap = new Map<string, string>(); // invoice_number -> id
+    
     if (csvData.invoices) {
       console.log('Importing invoices...');
       const invoicesData = parseCSV(csvData.invoices);
@@ -533,19 +628,19 @@ serve(async (req) => {
       for (const invoice of invoicesData) {
         try {
           const personId = findPerson(
+            invoice['Name'] || invoice['Person'],
             invoice['Email'],
-            invoice['First Name'] || invoice['Name']?.split(' ')[0],
-            invoice['Last Name'] || invoice['Name']?.split(' ').slice(1).join(' '),
+            invoice['First Name'],
+            invoice['Last Name'],
             invoice['Phone'] || invoice['Cell']
           );
 
           if (!personId) {
-            results.errors.push(`Invoice ${invoice['Invoice Number']}: Person not found`);
+            results.errors.push(`Invoice ${invoice['Invoice Number']}: Person "${invoice['Name'] || invoice['Person']}" not found`);
             continue;
           }
 
           const campaignName = invoice['Campaign'] || 'Uncategorized';
-          const campaignId = campaignMap.get(campaignName);
           const amount = parseAmount(invoice['Total'] || invoice['Amount']);
           const balance = parseAmount(invoice['Balance']);
           const isPaid = balance === 0 || invoice['Paid']?.toLowerCase() === 'true';
@@ -555,7 +650,7 @@ serve(async (req) => {
             person_id: personId,
             invoice_number: invoice['Invoice Number'],
             legacy_invoice_number: invoice['Invoice Number'],
-            legacy_name: invoice['Name'],
+            legacy_name: invoice['Name'] || invoice['Person'],
             legacy_first_name: invoice['First Name'],
             legacy_last_name: invoice['Last Name'],
             legacy_email: invoice['Email'],
@@ -581,48 +676,55 @@ serve(async (req) => {
             .eq('invoice_number', invoice['Invoice Number'])
             .single();
 
+          let invoiceId = existing?.id;
           let error = null;
+          
           if (existing) {
             const result = await supabase.from('invoices').update(invoicePayload).eq('id', existing.id);
             error = result.error;
           } else {
-            const result = await supabase.from('invoices').insert(invoicePayload);
+            const result = await supabase.from('invoices').insert(invoicePayload).select('id').single();
             error = result.error;
+            if (result.data) invoiceId = result.data.id;
           }
 
           if (error) {
             results.errors.push(`Invoice ${invoice['Invoice Number']}: ${error.message}`);
           } else {
             results.invoices++;
+            if (invoiceId) {
+              invoiceMap.set(invoice['Invoice Number'], invoiceId);
+            }
           }
         } catch (error: any) {
           results.errors.push(`Invoice: ${error.message}`);
         }
       }
+      console.log(`Imported ${results.invoices} invoices`);
     }
 
-    // Import Invoice Line Items
+    // Load existing invoices into map
+    const { data: existingInvoices } = await supabase
+      .from('invoices')
+      .select('id, invoice_number, legacy_invoice_number')
+      .eq('shul_id', shulId);
+    
+    if (existingInvoices) {
+      existingInvoices.forEach(inv => {
+        if (inv.invoice_number) invoiceMap.set(inv.invoice_number, inv.id);
+        if (inv.legacy_invoice_number) invoiceMap.set(inv.legacy_invoice_number, inv.id);
+      });
+    }
+    console.log(`Invoice map has ${invoiceMap.size} entries`);
+
+    // ===== STEP 8: Import Invoice Line Items =====
     if (csvData.invoice_items) {
       console.log('Importing invoice line items...');
       const itemsData = parseCSV(csvData.invoice_items);
       console.log(`Processing ${itemsData.length} invoice line items...`);
       
-      // Fetch all invoices at once for better performance
-      const { data: allInvoices } = await supabase
-        .from('invoices')
-        .select('id, invoice_number')
-        .eq('shul_id', shulId);
-      
-      const invoiceMap = new Map<string, string>();
-      if (allInvoices) {
-        for (const inv of allInvoices) {
-          invoiceMap.set(inv.invoice_number, inv.id);
-        }
-      }
-      console.log(`Found ${invoiceMap.size} existing invoices`);
-      
       // Process in batches to avoid timeouts
-      const BATCH_SIZE = 3000;
+      const BATCH_SIZE = 500;
       for (let i = 0; i < itemsData.length; i += BATCH_SIZE) {
         const batch = itemsData.slice(i, i + BATCH_SIZE);
         console.log(`Processing batch ${Math.floor(i / BATCH_SIZE) + 1} of ${Math.ceil(itemsData.length / BATCH_SIZE)} (${batch.length} items)`);
@@ -635,23 +737,21 @@ serve(async (req) => {
             const invoiceId = invoiceMap.get(invoiceNumber);
 
             if (!invoiceId) {
-              results.errors.push(`Line item: Invoice ${invoiceNumber} not found`);
+              results.errors.push(`Line item: Invoice "${invoiceNumber}" not found`);
               continue;
             }
 
             const campaignName = item['Campaign'];
             const campaignId = campaignName ? campaignMap.get(campaignName) : null;
-
-            const personId = findPerson(
-              '',
-              item['First Name'],
-              item['Last Name'],
-              item['Phone'] || item['Mobile']
-            );
+            
+            // Try to match item to items table
+            const itemName = item['Item'];
+            const itemId = itemName ? itemMap.get(itemName.toLowerCase()) : null;
 
             itemsToInsert.push({
               invoice_id: invoiceId,
-              description: item['Item'] || item['Notes'] || '',
+              item_id: itemId,
+              description: item['Item'] || item['Notes'] || 'Line Item',
               legacy_item_name: item['Item'],
               parsha_chodesh: item['Parsha / Chodesh'] || item['Parsha/ Chodesh'],
               event_date: parseDate(item['Date']),
@@ -669,8 +769,7 @@ serve(async (req) => {
               total_amount: parseAmount(item['Total'] || item['Amount']),
               line_total: parseAmount(item['Total'] || item['Amount']),
               tax_rate: 0,
-              campaign_id: campaignId,
-              person_id: personId
+              campaign_id: campaignId
             });
           } catch (error: any) {
             results.errors.push(`Invoice line item prep: ${error.message}`);
@@ -699,7 +798,7 @@ serve(async (req) => {
       console.log(`Completed invoice items import: ${results.invoice_items} items inserted`);
     }
 
-    // Import Payments
+    // ===== STEP 9: Import Payments =====
     if (csvData.payments) {
       console.log('Importing payments...');
       const paymentsData = parseCSV(csvData.payments);
@@ -707,41 +806,35 @@ serve(async (req) => {
       for (const payment of paymentsData) {
         try {
           const personId = findPerson(
+            payment['Name'] || payment['Person'],
             payment['Email'],
-            payment['Name']?.split(' ')[0],
-            payment['Name']?.split(' ').slice(1).join(' '),
+            payment['First Name'],
+            payment['Last Name'],
             payment['Phone'] || payment['Mobile']
           );
 
           if (!personId) {
-            results.errors.push(`Payment: Person not found`);
+            results.errors.push(`Payment: Person "${payment['Name'] || payment['Person']}" not found`);
             continue;
           }
 
           const campaignName = payment['Campaign'] || payment['Campaigns'];
           const campaignId = campaignName ? campaignMap.get(campaignName) : null;
           
-          let invoiceId = null;
-          if (payment['Invoice'] || payment['For Invoice']) {
-            const { data: invoice } = await supabase
-              .from('invoices')
-              .select('id')
-              .eq('shul_id', shulId)
-              .eq('invoice_number', payment['Invoice'] || payment['For Invoice'])
-              .single();
-            invoiceId = invoice?.id;
-          }
+          // Find linked invoice
+          const invoiceNumber = payment['Invoice'] || payment['For Invoice'];
+          const invoiceId = invoiceNumber ? invoiceMap.get(invoiceNumber) : null;
 
           const paymentPayload = {
             shul_id: shulId,
             person_id: personId,
             legacy_payment_id: payment['Id'],
             type: payment['Type'],
-            legacy_name: payment['Name'],
+            legacy_name: payment['Name'] || payment['Person'],
             legacy_phone: payment['Phone'],
             legacy_mobile: payment['Mobile'],
             legacy_email: payment['Email'],
-            legacy_for_invoice: payment['For Invoice'] || payment['Invoice'],
+            legacy_for_invoice: invoiceNumber,
             legacy_subscription: payment['Subscription'],
             legacy_campaigns: payment['Campaigns'] || payment['Campaign'],
             legacy_tags: payment['Tags'],
@@ -771,6 +864,7 @@ serve(async (req) => {
           } else {
             results.payments++;
             
+            // Create payment application to link payment to invoice
             if (invoiceId && newPayment) {
               await supabase.from('payment_applications').insert({
                 payment_id: newPayment.id,
@@ -783,6 +877,7 @@ serve(async (req) => {
           results.errors.push(`Payment: ${error.message}`);
         }
       }
+      console.log(`Imported ${results.payments} payments`);
     }
 
     console.log('Import complete:', results);
