@@ -4,15 +4,18 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Loader2, RotateCcw } from "lucide-react";
+import { Loader2, RotateCcw, Eye, Download, Mail, MessageSquare, Phone, ExternalLink, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
+import { QuickActionsDropdown, QuickAction } from "@/components/ui/quick-actions-dropdown";
 
 interface MemberPaymentsTabProps {
   memberId: string;
+  memberEmail?: string;
+  memberPhone?: string;
 }
 
-export const MemberPaymentsTab = ({ memberId }: MemberPaymentsTabProps) => {
+export const MemberPaymentsTab = ({ memberId, memberEmail, memberPhone }: MemberPaymentsTabProps) => {
   const [loading, setLoading] = useState(true);
   const [payments, setPayments] = useState<any[]>([]);
 
@@ -82,6 +85,70 @@ export const MemberPaymentsTab = ({ memberId }: MemberPaymentsTabProps) => {
     }
   };
 
+  const getQuickActions = (payment: any): QuickAction[] => {
+    const actions: QuickAction[] = [
+      {
+        label: "Download receipt",
+        icon: <Download className="h-4 w-4" />,
+        onClick: () => {
+          console.log('Download receipt', payment.id);
+        },
+      },
+      {
+        label: "Print receipt",
+        icon: <Printer className="h-4 w-4" />,
+        onClick: () => {
+          console.log('Print receipt', payment.id);
+        },
+      },
+      {
+        label: "Email receipt",
+        icon: <Mail className="h-4 w-4" />,
+        onClick: () => {
+          if (memberEmail) {
+            window.open(`mailto:${memberEmail}?subject=Payment Receipt - $${payment.amount.toFixed(2)}`, '_blank');
+          }
+        },
+        disabled: !memberEmail,
+      },
+      {
+        label: "Share to WhatsApp",
+        icon: <MessageSquare className="h-4 w-4" />,
+        onClick: () => {
+          if (memberPhone) {
+            const cleanPhone = memberPhone.replace(/\D/g, '');
+            const message = `Payment receipt: $${payment.amount.toFixed(2)} on ${format(new Date(payment.payment_date), 'MMM dd, yyyy')}`;
+            window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`, '_blank');
+          }
+        },
+        disabled: !memberPhone,
+      },
+      {
+        label: "Text receipt",
+        icon: <Phone className="h-4 w-4" />,
+        onClick: () => {
+          if (memberPhone) {
+            const cleanPhone = memberPhone.replace(/\D/g, '');
+            const message = `Payment receipt: $${payment.amount.toFixed(2)} on ${format(new Date(payment.payment_date), 'MMM dd, yyyy')}`;
+            window.open(`sms:${cleanPhone}?body=${encodeURIComponent(message)}`, '_blank');
+          }
+        },
+        disabled: !memberPhone,
+      },
+    ];
+
+    if (payment.status === 'completed' && payment.payment_method === 'credit_card' && payment.processor_transaction_id) {
+      actions.push({
+        label: "Refund payment",
+        icon: <RotateCcw className="h-4 w-4" />,
+        onClick: () => handleRefund(payment),
+        destructive: true,
+      });
+    }
+
+    return actions;
+  };
+
   if (loading) {
     return (
       <Card className="shadow-elegant">
@@ -134,18 +201,20 @@ export const MemberPaymentsTab = ({ memberId }: MemberPaymentsTabProps) => {
                   </TableCell>
                   <TableCell className="max-w-xs truncate">{payment.notes || '-'}</TableCell>
                   <TableCell>
-                    {payment.status === 'completed' && 
-                     payment.payment_method === 'credit_card' && 
-                     payment.processor_transaction_id && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleRefund(payment)}
-                      >
-                        <RotateCcw className="h-4 w-4 mr-1" />
-                        Refund
-                      </Button>
-                    )}
+                    <div className="flex gap-1">
+                      {payment.status === 'completed' && 
+                       payment.payment_method === 'credit_card' && 
+                       payment.processor_transaction_id && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleRefund(payment)}
+                        >
+                          <RotateCcw className="h-4 w-4" />
+                        </Button>
+                      )}
+                      <QuickActionsDropdown actions={getQuickActions(payment)} />
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}

@@ -2,10 +2,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Eye, DollarSign } from "lucide-react";
+import { Eye, DollarSign, Mail, MessageSquare, Phone, ExternalLink, Download, Printer } from "lucide-react";
 import { useState } from "react";
 import { InvoiceDetailDialog } from "./InvoiceDetailDialog";
 import { RecordPaymentDialog } from "./RecordPaymentDialog";
+import { QuickActionsDropdown, QuickAction } from "@/components/ui/quick-actions-dropdown";
 
 interface InvoicesTableProps {
   invoices: any[];
@@ -27,6 +28,77 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
       default:
         return 'outline';
     }
+  };
+
+  const getQuickActions = (invoice: any): QuickAction[] => {
+    const actions: QuickAction[] = [
+      {
+        label: "View details",
+        icon: <Eye className="h-4 w-4" />,
+        onClick: () => setSelectedInvoice(invoice),
+      },
+      {
+        label: "Download",
+        icon: <Download className="h-4 w-4" />,
+        onClick: () => {
+          // TODO: Implement PDF download
+          console.log('Download invoice', invoice.id);
+        },
+      },
+      {
+        label: "Email to member",
+        icon: <Mail className="h-4 w-4" />,
+        onClick: () => {
+          const email = invoice.people?.email;
+          if (email) {
+            window.open(`mailto:${email}?subject=Invoice ${invoice.invoice_number}`, '_blank');
+          }
+        },
+        disabled: !invoice.people?.email,
+      },
+      {
+        label: "Share to WhatsApp",
+        icon: <MessageSquare className="h-4 w-4" />,
+        onClick: () => {
+          const phone = invoice.people?.mobile || invoice.people?.phone;
+          if (phone) {
+            const cleanPhone = phone.replace(/\D/g, '');
+            const message = `Invoice ${invoice.invoice_number} - Balance: $${(invoice.balance_due || 0).toFixed(2)}`;
+            window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`, '_blank');
+          }
+        },
+        disabled: !invoice.people?.mobile && !invoice.people?.phone,
+      },
+      {
+        label: "Text balance to member",
+        icon: <Phone className="h-4 w-4" />,
+        onClick: () => {
+          const phone = invoice.people?.mobile || invoice.people?.phone;
+          if (phone) {
+            const cleanPhone = phone.replace(/\D/g, '');
+            const message = `Invoice ${invoice.invoice_number} - Balance: $${(invoice.balance_due || 0).toFixed(2)}`;
+            window.open(`sms:${cleanPhone}?body=${encodeURIComponent(message)}`, '_blank');
+          }
+        },
+        disabled: !invoice.people?.mobile && !invoice.people?.phone,
+      },
+    ];
+
+    if (invoice.status !== 'paid') {
+      actions.push({
+        label: "Add a payment",
+        icon: <DollarSign className="h-4 w-4" />,
+        onClick: () => setPaymentInvoice(invoice),
+      });
+    }
+
+    actions.push({
+      label: "Open in new tab",
+      icon: <ExternalLink className="h-4 w-4" />,
+      onClick: () => window.open(`/invoices/${invoice.id}`, '_blank'),
+    });
+
+    return actions;
   };
 
   return (
@@ -84,7 +156,7 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
                     </Badge>
                   </TableCell>
                   <TableCell className="text-right">
-                    <div className="flex justify-end gap-2">
+                    <div className="flex justify-end gap-1">
                       <Button 
                         variant="ghost" 
                         size="sm"
@@ -101,6 +173,7 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
                           <DollarSign className="h-4 w-4 text-green-600" />
                         </Button>
                       )}
+                      <QuickActionsDropdown actions={getQuickActions(invoice)} />
                     </div>
                   </TableCell>
                 </TableRow>

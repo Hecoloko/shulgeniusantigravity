@@ -2,7 +2,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Mail, Phone, MapPin, Edit, Trash2, Eye } from "lucide-react";
+import { Mail, Phone, MapPin, Edit, Trash2, Eye, MessageSquare, ExternalLink, DollarSign, FileText } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useState } from "react";
@@ -17,6 +17,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { EditMemberDialog } from "./EditMemberDialog";
+import { QuickActionsDropdown, QuickAction } from "@/components/ui/quick-actions-dropdown";
+import { BulkPaymentDialog } from "@/components/payments/BulkPaymentDialog";
 
 interface MembersTableProps {
   members: any[];
@@ -27,6 +29,7 @@ export function MembersTable({ members, onMemberUpdated }: MembersTableProps) {
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [editMember, setEditMember] = useState<any | null>(null);
+  const [paymentMember, setPaymentMember] = useState<any | null>(null);
 
   const handleDelete = async () => {
     if (!deleteId) return;
@@ -49,6 +52,87 @@ export function MembersTable({ members, onMemberUpdated }: MembersTableProps) {
       setDeleting(false);
       setDeleteId(null);
     }
+  };
+
+  const getQuickActions = (member: any): QuickAction[] => {
+    const actions: QuickAction[] = [
+      {
+        label: "View profile",
+        icon: <Eye className="h-4 w-4" />,
+        onClick: () => window.location.href = `/members/${member.id}`,
+      },
+      {
+        label: "Edit member",
+        icon: <Edit className="h-4 w-4" />,
+        onClick: () => setEditMember(member),
+      },
+      {
+        label: "Email member",
+        icon: <Mail className="h-4 w-4" />,
+        onClick: () => {
+          if (member.email) {
+            window.open(`mailto:${member.email}`, '_blank');
+          }
+        },
+        disabled: !member.email,
+      },
+      {
+        label: "Share to WhatsApp",
+        icon: <MessageSquare className="h-4 w-4" />,
+        onClick: () => {
+          const phone = member.mobile || member.phone;
+          if (phone) {
+            const cleanPhone = phone.replace(/\D/g, '');
+            window.open(`https://wa.me/${cleanPhone}`, '_blank');
+          }
+        },
+        disabled: !member.mobile && !member.phone,
+      },
+      {
+        label: "Text member",
+        icon: <Phone className="h-4 w-4" />,
+        onClick: () => {
+          const phone = member.mobile || member.phone;
+          if (phone) {
+            const cleanPhone = phone.replace(/\D/g, '');
+            window.open(`sms:${cleanPhone}`, '_blank');
+          }
+        },
+        disabled: !member.mobile && !member.phone,
+      },
+      {
+        label: "Text balance to member",
+        icon: <FileText className="h-4 w-4" />,
+        onClick: () => {
+          const phone = member.mobile || member.phone;
+          if (phone) {
+            const cleanPhone = phone.replace(/\D/g, '');
+            const balance = member.balance || 0;
+            const message = `Your current balance is $${Math.abs(balance).toFixed(2)}${balance < 0 ? ' (Credit)' : balance > 0 ? ' (Due)' : ''}`;
+            window.open(`sms:${cleanPhone}?body=${encodeURIComponent(message)}`, '_blank');
+          }
+        },
+        disabled: !member.mobile && !member.phone,
+      },
+      {
+        label: "Record payment",
+        icon: <DollarSign className="h-4 w-4" />,
+        onClick: () => setPaymentMember(member),
+      },
+      {
+        label: "Open in new tab",
+        icon: <ExternalLink className="h-4 w-4" />,
+        onClick: () => window.open(`/members/${member.id}`, '_blank'),
+      },
+      {
+        label: "Delete member",
+        icon: <Trash2 className="h-4 w-4" />,
+        onClick: () => setDeleteId(member.id),
+        destructive: true,
+      },
+    ];
+
+    return actions;
   };
 
   return (
@@ -111,7 +195,7 @@ export function MembersTable({ members, onMemberUpdated }: MembersTableProps) {
                     </Badge>
                   </TableCell>
                   <TableCell className="text-right">
-                    <div className="flex justify-end gap-2">
+                    <div className="flex justify-end gap-1">
                       <Button 
                         variant="ghost" 
                         size="sm" 
@@ -122,13 +206,7 @@ export function MembersTable({ members, onMemberUpdated }: MembersTableProps) {
                       <Button variant="ghost" size="sm" onClick={() => setEditMember(member)}>
                         <Edit className="h-4 w-4" />
                       </Button>
-                      <Button 
-                        variant="ghost" 
-                        size="sm"
-                        onClick={() => setDeleteId(member.id)}
-                      >
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
+                      <QuickActionsDropdown actions={getQuickActions(member)} />
                     </div>
                   </TableCell>
                 </TableRow>
@@ -165,6 +243,15 @@ export function MembersTable({ members, onMemberUpdated }: MembersTableProps) {
           onOpenChange={(open) => !open && setEditMember(null)}
           onMemberUpdated={onMemberUpdated}
           member={editMember}
+        />
+      )}
+
+      {paymentMember && (
+        <BulkPaymentDialog
+          open={!!paymentMember}
+          onOpenChange={(open) => !open && setPaymentMember(null)}
+          onPaymentRecorded={onMemberUpdated}
+          preselectedMemberId={paymentMember.id}
         />
       )}
     </>

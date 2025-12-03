@@ -4,22 +4,27 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Eye, Loader2, Plus } from "lucide-react";
+import { Eye, Loader2, Plus, Mail, MessageSquare, Phone, DollarSign, ExternalLink, Download } from "lucide-react";
 import { toast } from "sonner";
 import { InvoiceDetailDialog } from "@/components/invoices/InvoiceDetailDialog";
 import { CreateInvoiceDialog } from "@/components/invoices/CreateInvoiceDialog";
+import { RecordPaymentDialog } from "@/components/invoices/RecordPaymentDialog";
+import { QuickActionsDropdown, QuickAction } from "@/components/ui/quick-actions-dropdown";
 import { format } from "date-fns";
 
 interface MemberInvoicesTabProps {
   memberId: string;
+  memberEmail?: string;
+  memberPhone?: string;
 }
 
-export const MemberInvoicesTab = ({ memberId }: MemberInvoicesTabProps) => {
+export const MemberInvoicesTab = ({ memberId, memberEmail, memberPhone }: MemberInvoicesTabProps) => {
   const [loading, setLoading] = useState(true);
   const [invoices, setInvoices] = useState<any[]>([]);
   const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
   const [showDetail, setShowDetail] = useState(false);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [paymentInvoice, setPaymentInvoice] = useState<any>(null);
 
   useEffect(() => {
     fetchInvoices();
@@ -52,6 +57,76 @@ export const MemberInvoicesTab = ({ memberId }: MemberInvoicesTabProps) => {
       case 'draft': return 'bg-gray-500';
       default: return 'bg-gray-500';
     }
+  };
+
+  const getQuickActions = (invoice: any): QuickAction[] => {
+    const actions: QuickAction[] = [
+      {
+        label: "View details",
+        icon: <Eye className="h-4 w-4" />,
+        onClick: () => {
+          setSelectedInvoice(invoice);
+          setShowDetail(true);
+        },
+      },
+      {
+        label: "Download",
+        icon: <Download className="h-4 w-4" />,
+        onClick: () => {
+          console.log('Download invoice', invoice.id);
+        },
+      },
+      {
+        label: "Email to member",
+        icon: <Mail className="h-4 w-4" />,
+        onClick: () => {
+          if (memberEmail) {
+            window.open(`mailto:${memberEmail}?subject=Invoice ${invoice.invoice_number}`, '_blank');
+          }
+        },
+        disabled: !memberEmail,
+      },
+      {
+        label: "Share to WhatsApp",
+        icon: <MessageSquare className="h-4 w-4" />,
+        onClick: () => {
+          if (memberPhone) {
+            const cleanPhone = memberPhone.replace(/\D/g, '');
+            const message = `Invoice ${invoice.invoice_number} - Balance: $${(invoice.balance_due || 0).toFixed(2)}`;
+            window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`, '_blank');
+          }
+        },
+        disabled: !memberPhone,
+      },
+      {
+        label: "Text balance to member",
+        icon: <Phone className="h-4 w-4" />,
+        onClick: () => {
+          if (memberPhone) {
+            const cleanPhone = memberPhone.replace(/\D/g, '');
+            const message = `Invoice ${invoice.invoice_number} - Balance: $${(invoice.balance_due || 0).toFixed(2)}`;
+            window.open(`sms:${cleanPhone}?body=${encodeURIComponent(message)}`, '_blank');
+          }
+        },
+        disabled: !memberPhone,
+      },
+    ];
+
+    if (invoice.status !== 'paid') {
+      actions.push({
+        label: "Add a payment",
+        icon: <DollarSign className="h-4 w-4" />,
+        onClick: () => setPaymentInvoice(invoice),
+      });
+    }
+
+    actions.push({
+      label: "Open in new tab",
+      icon: <ExternalLink className="h-4 w-4" />,
+      onClick: () => window.open(`/invoices/${invoice.id}`, '_blank'),
+    });
+
+    return actions;
   };
 
   if (loading) {
@@ -111,16 +186,19 @@ export const MemberInvoicesTab = ({ memberId }: MemberInvoicesTabProps) => {
                       </Badge>
                     </TableCell>
                     <TableCell>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          setSelectedInvoice(invoice);
-                          setShowDetail(true);
-                        }}
-                      >
-                        <Eye className="h-4 w-4" />
-                      </Button>
+                      <div className="flex gap-1">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setSelectedInvoice(invoice);
+                            setShowDetail(true);
+                          }}
+                        >
+                          <Eye className="h-4 w-4" />
+                        </Button>
+                        <QuickActionsDropdown actions={getQuickActions(invoice)} />
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -147,6 +225,15 @@ export const MemberInvoicesTab = ({ memberId }: MemberInvoicesTabProps) => {
           onOpenChange={setShowDetail}
           invoice={selectedInvoice}
           onInvoiceUpdated={fetchInvoices}
+        />
+      )}
+
+      {paymentInvoice && (
+        <RecordPaymentDialog
+          open={!!paymentInvoice}
+          onOpenChange={(open) => !open && setPaymentInvoice(null)}
+          invoice={paymentInvoice}
+          onPaymentRecorded={fetchInvoices}
         />
       )}
     </>
