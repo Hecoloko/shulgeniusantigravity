@@ -14,6 +14,7 @@ import { CommunicationsSettings } from "@/components/settings/CommunicationsSett
 import { WebsiteSettings } from "@/components/settings/WebsiteSettings";
 import { RecurringBillingManagement } from "@/components/settings/RecurringBillingManagement";
 import { CSVDataImporter } from "@/components/settings/CSVDataImporter";
+import { MinyanScheduleSettings } from "@/components/settings/MinyanScheduleSettings";
 
 const Settings = () => {
   const navigate = useNavigate();
@@ -132,7 +133,10 @@ const Settings = () => {
           </TabsContent>
           
           <TabsContent value="website">
-            <WebsiteSettings />
+            <div className="space-y-6">
+              <WebsiteSettings />
+              <MinyanScheduleSettings />
+            </div>
           </TabsContent>
           
           <TabsContent value="financial">
