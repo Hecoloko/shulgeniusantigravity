@@ -1,13 +1,15 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useOutletContext } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import IField from "@cardknox/react-ifields";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Loader2, Heart, CreditCard, Building2 } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Loader2, Heart, CreditCard, Building2, Lock, CheckCircle } from "lucide-react";
 import { toast } from "sonner";
 
 interface ShulContext {
@@ -29,12 +31,18 @@ interface ProcessorAccount {
   processor_id: string;
 }
 
+interface TokenData {
+  xToken: string;
+  xTokenType: string;
+}
+
 export default function ShulDonatePage() {
   const { shul } = useOutletContext<ShulContext>();
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [processors, setProcessors] = useState<ProcessorAccount[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [paymentSuccess, setPaymentSuccess] = useState(false);
 
   const [selectedCampaign, setSelectedCampaign] = useState("");
   const [amount, setAmount] = useState("");
@@ -43,10 +51,24 @@ export default function ShulDonatePage() {
   const [installments, setInstallments] = useState("3");
   const [frequency, setFrequency] = useState("monthly");
 
+  // Donor info
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+
+  // Cardknox iFields
+  const [xKey, setXKey] = useState("");
+  const [cardToken, setCardToken] = useState("");
+  const [cvvToken, setCvvToken] = useState("");
+  const [cardIssuer, setCardIssuer] = useState("");
+  const [cardFieldReady, setCardFieldReady] = useState(false);
+  const [cvvFieldReady, setCvvFieldReady] = useState(false);
+  const [cardholderName, setCardholderName] = useState("");
+  const [zip, setZip] = useState("");
+
+  const cardFieldRef = useRef<any>(null);
+  const cvvFieldRef = useRef<any>(null);
 
   useEffect(() => {
     fetchData();
@@ -72,10 +94,66 @@ export default function ShulDonatePage() {
         setSelectedCampaign(campaignsRes.data[0].id);
       }
     }
-    if (processorsRes.data) {
+    if (processorsRes.data && processorsRes.data.length > 0) {
       setProcessors(processorsRes.data);
+      // Fetch Cardknox key for the first processor
+      fetchProcessorKey(processorsRes.data[0].id);
     }
     setLoading(false);
+  };
+
+  const fetchProcessorKey = async (processorId: string) => {
+    try {
+      const { data, error } = await supabase
+        .rpc('decrypt_processor_credentials', {
+          p_processor_account_id: processorId
+        });
+
+      if (error) throw error;
+      
+      const credentials = data as any;
+      if (credentials?.xIFieldsKey) {
+        setXKey(credentials.xIFieldsKey);
+      }
+    } catch (error: any) {
+      console.error('Error fetching processor key:', error);
+    }
+  };
+
+  const account = {
+    xKey: xKey,
+    xSoftwareName: "ShulGenius",
+    xSoftwareVersion: "1.0",
+  };
+
+  const iFieldOptions = {
+    enableLogging: false,
+    autoFormat: true,
+    autoFormatSeparator: " ",
+    iFieldstyle: {
+      width: "100%",
+      height: "44px",
+      border: "1px solid hsl(var(--input))",
+      borderRadius: "6px",
+      padding: "10px 12px",
+      fontSize: "16px",
+      backgroundColor: "hsl(var(--background))",
+      color: "hsl(var(--foreground))",
+    },
+  };
+
+  const handleCardToken = (data: TokenData) => {
+    setCardToken(data.xToken);
+  };
+
+  const handleCvvToken = (data: TokenData) => {
+    setCvvToken(data.xToken);
+  };
+
+  const handleCardUpdate = (data: any) => {
+    if (data.issuer) {
+      setCardIssuer(data.issuer);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -86,7 +164,12 @@ export default function ShulDonatePage() {
       return;
     }
 
-    if (processors.length === 0) {
+    if (!cardholderName || !zip) {
+      toast.error("Please fill in cardholder name and ZIP code");
+      return;
+    }
+
+    if (processors.length === 0 || !xKey) {
       toast.error("Online donations are not currently available");
       return;
     }
@@ -94,12 +177,29 @@ export default function ShulDonatePage() {
     setSubmitting(true);
 
     try {
+      // Get tokens from iFields
+      if (cardFieldRef.current) {
+        cardFieldRef.current.getToken();
+      }
+      if (cvvFieldRef.current) {
+        cvvFieldRef.current.getToken();
+      }
+
+      // Wait for tokens
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+
+      if (!cardToken) {
+        toast.error("Unable to process card. Please try again.");
+        setSubmitting(false);
+        return;
+      }
+
       // Create or find person
       const { data: existingPerson } = await supabase
         .from('people')
         .select('id')
         .eq('shul_id', shul.id)
-        .eq('email', email)
+        .eq('email', email.toLowerCase())
         .single();
 
       let personId: string;
@@ -113,7 +213,7 @@ export default function ShulDonatePage() {
             shul_id: shul.id,
             first_name: firstName,
             last_name: lastName,
-            email: email,
+            email: email.toLowerCase(),
             phone: phone || null,
           })
           .select('id')
@@ -126,6 +226,7 @@ export default function ShulDonatePage() {
       // Create invoice
       const invoiceNumber = `DON-${Date.now().toString(36).toUpperCase()}`;
       const donationAmount = parseFloat(amount);
+      const campaignName = campaigns.find(c => c.id === selectedCampaign)?.name;
 
       const { data: invoice, error: invoiceError } = await supabase
         .from('invoices')
@@ -136,7 +237,7 @@ export default function ShulDonatePage() {
           total_amount: donationAmount,
           balance_due: donationAmount,
           status: 'sent',
-          notes: `Online Donation - ${campaigns.find(c => c.id === selectedCampaign)?.name}`,
+          notes: `Online Donation - ${campaignName}`,
         })
         .select()
         .single();
@@ -146,31 +247,38 @@ export default function ShulDonatePage() {
       // Create invoice item
       await supabase.from('invoice_items').insert({
         invoice_id: invoice.id,
-        description: `Donation to ${campaigns.find(c => c.id === selectedCampaign)?.name}`,
+        description: `Donation to ${campaignName}`,
         quantity: 1,
         unit_price: donationAmount,
         total_amount: donationAmount,
         campaign_id: selectedCampaign,
       });
 
-      // For now, redirect to a payment page or show success
-      // In production, this would integrate with Cardknox payment form
-      toast.success("Thank you! Redirecting to payment...");
-      
-      // Store invoice ID for payment processing
-      sessionStorage.setItem('pending_donation_invoice', invoice.id);
-      sessionStorage.setItem('pending_donation_amount', amount);
-      
-      // You would redirect to a payment page here
-      // For now, just show success
-      toast.success("Donation created successfully! Payment processing coming soon.");
-      
-      // Reset form
-      setAmount("");
-      setFirstName("");
-      setLastName("");
-      setEmail("");
-      setPhone("");
+      // Process payment via edge function
+      const { data: paymentResult, error: paymentError } = await supabase.functions.invoke(
+        "process-cardknox-payment",
+        {
+          body: {
+            invoice_id: invoice.id,
+            amount: donationAmount,
+            processor_account_id: processors[0].id,
+            payment_token: cardToken,
+            cvv_token: cvvToken,
+            name: cardholderName,
+            zip: zip,
+            campaign_id: selectedCampaign,
+          },
+        }
+      );
+
+      if (paymentError) throw paymentError;
+
+      if (!paymentResult?.success) {
+        throw new Error(paymentResult?.error || "Payment failed");
+      }
+
+      setPaymentSuccess(true);
+      toast.success("Thank you for your donation!");
 
     } catch (error: any) {
       console.error('Donation error:', error);
@@ -184,6 +292,41 @@ export default function ShulDonatePage() {
     return (
       <div className="min-h-[400px] flex items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (paymentSuccess) {
+    return (
+      <div className="py-12">
+        <div className="container mx-auto px-4 max-w-md">
+          <Card>
+            <CardContent className="py-12 text-center">
+              <CheckCircle className="h-16 w-16 mx-auto mb-4 text-green-500" />
+              <h2 className="text-2xl font-bold mb-2">Thank You!</h2>
+              <p className="text-muted-foreground mb-2">
+                Your donation of ${parseFloat(amount).toFixed(2)} has been processed successfully.
+              </p>
+              <p className="text-sm text-muted-foreground mb-6">
+                A receipt has been sent to {email}
+              </p>
+              <Button onClick={() => {
+                setPaymentSuccess(false);
+                setAmount("");
+                setFirstName("");
+                setLastName("");
+                setEmail("");
+                setPhone("");
+                setCardholderName("");
+                setZip("");
+                setCardToken("");
+                setCvvToken("");
+              }}>
+                Make Another Donation
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
       </div>
     );
   }
@@ -212,7 +355,7 @@ export default function ShulDonatePage() {
                   <SelectTrigger>
                     <SelectValue placeholder="Choose a campaign" />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent className="bg-background">
                     {campaigns.map((campaign) => (
                       <SelectItem key={campaign.id} value={campaign.id}>
                         {campaign.name}
@@ -227,7 +370,7 @@ export default function ShulDonatePage() {
 
               {/* Amount */}
               <div className="space-y-2">
-                <Label htmlFor="amount">Amount</Label>
+                <Label htmlFor="amount">Amount *</Label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
                   <Input
@@ -259,7 +402,7 @@ export default function ShulDonatePage() {
                       <SelectTrigger>
                         <SelectValue />
                       </SelectTrigger>
-                      <SelectContent>
+                      <SelectContent className="bg-background">
                         <SelectItem value="weekly">Weekly</SelectItem>
                         <SelectItem value="monthly">Monthly</SelectItem>
                         <SelectItem value="yearly">Yearly</SelectItem>
@@ -272,7 +415,7 @@ export default function ShulDonatePage() {
                       <SelectTrigger>
                         <SelectValue />
                       </SelectTrigger>
-                      <SelectContent>
+                      <SelectContent className="bg-background">
                         <SelectItem value="3">3 Payments</SelectItem>
                         <SelectItem value="6">6 Payments</SelectItem>
                         <SelectItem value="12">12 Payments</SelectItem>
@@ -331,21 +474,79 @@ export default function ShulDonatePage() {
                 </div>
               </div>
 
-              {/* Payment Method */}
-              <div className="space-y-2 pt-4 border-t">
-                <Label>Payment Method</Label>
-                <Tabs value={paymentMethod} onValueChange={setPaymentMethod}>
-                  <TabsList className="grid w-full grid-cols-2">
-                    <TabsTrigger value="card" className="flex items-center gap-2">
-                      <CreditCard className="h-4 w-4" />
-                      Credit Card
-                    </TabsTrigger>
-                    <TabsTrigger value="ach" className="flex items-center gap-2">
-                      <Building2 className="h-4 w-4" />
-                      ACH
-                    </TabsTrigger>
-                  </TabsList>
-                </Tabs>
+              {/* Credit Card Section */}
+              <div className="space-y-4 pt-4 border-t">
+                <div className="flex items-center gap-2">
+                  <CreditCard className="h-5 w-5 text-primary" />
+                  <h3 className="font-semibold">Payment Details</h3>
+                </div>
+
+                <Alert>
+                  <Lock className="h-4 w-4" />
+                  <AlertDescription>
+                    Your payment is secure. Card details are encrypted and never stored.
+                  </AlertDescription>
+                </Alert>
+
+                {xKey ? (
+                  <>
+                    <div className="space-y-2">
+                      <Label>Cardholder Name *</Label>
+                      <Input
+                        value={cardholderName}
+                        onChange={(e) => setCardholderName(e.target.value)}
+                        placeholder="Name on card"
+                        required
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label>Card Number *</Label>
+                      <IField
+                        ref={cardFieldRef}
+                        type="card"
+                        account={account}
+                        options={iFieldOptions}
+                        onLoad={() => setCardFieldReady(true)}
+                        onToken={handleCardToken}
+                        onUpdate={handleCardUpdate}
+                        onError={(error) => console.error("Card error:", error)}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <Label>CVV *</Label>
+                        <IField
+                          ref={cvvFieldRef}
+                          type="cvv"
+                          account={account}
+                          options={iFieldOptions}
+                          issuer={cardIssuer}
+                          onLoad={() => setCvvFieldReady(true)}
+                          onToken={handleCvvToken}
+                          onError={(error) => console.error("CVV error:", error)}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>ZIP Code *</Label>
+                        <Input
+                          value={zip}
+                          onChange={(e) => setZip(e.target.value)}
+                          placeholder="12345"
+                          maxLength={10}
+                          required
+                        />
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <Alert>
+                    <AlertDescription>
+                      Payment processing is being configured. Please try again later or contact the shul.
+                    </AlertDescription>
+                  </Alert>
+                )}
               </div>
 
               {/* Submit Button */}
@@ -353,7 +554,7 @@ export default function ShulDonatePage() {
                 type="submit"
                 size="lg"
                 className="w-full bg-accent hover:bg-accent/90 text-accent-foreground"
-                disabled={submitting || campaigns.length === 0}
+                disabled={submitting || campaigns.length === 0 || !xKey || !cardFieldReady || !cvvFieldReady}
               >
                 {submitting ? (
                   <>
@@ -368,11 +569,9 @@ export default function ShulDonatePage() {
                 )}
               </Button>
 
-              {campaigns.length === 0 && (
-                <p className="text-center text-muted-foreground text-sm">
-                  Online donations are not currently available. Please contact the shul directly.
-                </p>
-              )}
+              <p className="text-xs text-muted-foreground text-center">
+                🔒 PCI-compliant payment processing via Cardknox
+              </p>
             </form>
           </CardContent>
         </Card>
