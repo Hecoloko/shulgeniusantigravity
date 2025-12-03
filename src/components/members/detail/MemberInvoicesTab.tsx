@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Eye, Loader2, Plus, Mail, MessageSquare, Phone, DollarSign, ExternalLink, Download } from "lucide-react";
+import { Loader2, Plus, Mail, MessageSquare, Phone, DollarSign, ExternalLink, Download, Eye } from "lucide-react";
 import { toast } from "sonner";
 import { InvoiceDetailDialog } from "@/components/invoices/InvoiceDetailDialog";
 import { CreateInvoiceDialog } from "@/components/invoices/CreateInvoiceDialog";
@@ -172,7 +172,17 @@ export const MemberInvoicesTab = ({ memberId, memberEmail, memberPhone }: Member
               <TableBody>
                 {invoices.map((invoice) => (
                   <TableRow key={invoice.id}>
-                    <TableCell className="font-medium">{invoice.invoice_number}</TableCell>
+                    <TableCell className="font-medium">
+                      <button
+                        onClick={() => {
+                          setSelectedInvoice(invoice);
+                          setShowDetail(true);
+                        }}
+                        className="text-primary hover:underline cursor-pointer text-left"
+                      >
+                        {invoice.invoice_number}
+                      </button>
+                    </TableCell>
                     <TableCell>{format(new Date(invoice.invoice_date), 'MMM dd, yyyy')}</TableCell>
                     <TableCell>{invoice.due_date ? format(new Date(invoice.due_date), 'MMM dd, yyyy') : '-'}</TableCell>
                     <TableCell>${(invoice.total_amount || 0).toFixed(2)}</TableCell>
@@ -186,19 +196,7 @@ export const MemberInvoicesTab = ({ memberId, memberEmail, memberPhone }: Member
                       </Badge>
                     </TableCell>
                     <TableCell>
-                      <div className="flex gap-1">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => {
-                            setSelectedInvoice(invoice);
-                            setShowDetail(true);
-                          }}
-                        >
-                          <Eye className="h-4 w-4" />
-                        </Button>
-                        <QuickActionsDropdown actions={getQuickActions(invoice)} />
-                      </div>
+                      <QuickActionsDropdown actions={getQuickActions(invoice)} />
                     </TableCell>
                   </TableRow>
                 ))}

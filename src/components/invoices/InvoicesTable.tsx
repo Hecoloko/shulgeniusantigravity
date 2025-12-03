@@ -2,8 +2,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Eye, DollarSign, Mail, MessageSquare, Phone, ExternalLink, Download, Printer } from "lucide-react";
+import { DollarSign, Mail, MessageSquare, Phone, ExternalLink, Download, Eye } from "lucide-react";
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { InvoiceDetailDialog } from "./InvoiceDetailDialog";
 import { RecordPaymentDialog } from "./RecordPaymentDialog";
 import { QuickActionsDropdown, QuickAction } from "@/components/ui/quick-actions-dropdown";
@@ -14,6 +15,7 @@ interface InvoicesTableProps {
 }
 
 export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps) {
+  const navigate = useNavigate();
   const [selectedInvoice, setSelectedInvoice] = useState<any | null>(null);
   const [paymentInvoice, setPaymentInvoice] = useState<any | null>(null);
 
@@ -122,13 +124,21 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
               {invoices.map((invoice) => (
                 <TableRow key={invoice.id} className="hover:bg-muted/50">
                   <TableCell className="font-medium">
-                    {invoice.invoice_number}
+                    <button
+                      onClick={() => setSelectedInvoice(invoice)}
+                      className="text-primary hover:underline cursor-pointer text-left"
+                    >
+                      {invoice.invoice_number}
+                    </button>
                   </TableCell>
                   <TableCell>
                     <div>
-                      <div className="font-medium">
+                      <button
+                        onClick={() => navigate(`/members/${invoice.person_id}`)}
+                        className="font-medium text-primary hover:underline cursor-pointer text-left"
+                      >
                         {invoice.people?.first_name} {invoice.people?.last_name}
-                      </div>
+                      </button>
                       {invoice.people?.email && (
                         <div className="text-sm text-muted-foreground">
                           {invoice.people.email}
@@ -157,13 +167,6 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-1">
-                      <Button 
-                        variant="ghost" 
-                        size="sm"
-                        onClick={() => setSelectedInvoice(invoice)}
-                      >
-                        <Eye className="h-4 w-4" />
-                      </Button>
                       {invoice.status !== 'paid' && (
                         <Button 
                           variant="ghost" 

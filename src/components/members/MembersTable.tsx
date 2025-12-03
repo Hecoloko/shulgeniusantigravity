@@ -2,10 +2,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Mail, Phone, MapPin, Edit, Trash2, Eye, MessageSquare, ExternalLink, DollarSign, FileText } from "lucide-react";
+import { Mail, Phone, MapPin, Edit, Trash2, MessageSquare, ExternalLink, DollarSign, FileText, Eye } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -26,6 +27,7 @@ interface MembersTableProps {
 }
 
 export function MembersTable({ members, onMemberUpdated }: MembersTableProps) {
+  const navigate = useNavigate();
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [editMember, setEditMember] = useState<any | null>(null);
@@ -59,7 +61,7 @@ export function MembersTable({ members, onMemberUpdated }: MembersTableProps) {
       {
         label: "View profile",
         icon: <Eye className="h-4 w-4" />,
-        onClick: () => window.location.href = `/members/${member.id}`,
+        onClick: () => navigate(`/members/${member.id}`),
       },
       {
         label: "Edit member",
@@ -154,9 +156,12 @@ export function MembersTable({ members, onMemberUpdated }: MembersTableProps) {
                 <TableRow key={member.id} className="hover:bg-muted/50">
                   <TableCell>
                     <div>
-                      <div className="font-medium">
+                      <button
+                        onClick={() => navigate(`/members/${member.id}`)}
+                        className="font-medium text-primary hover:underline cursor-pointer text-left"
+                      >
                         {member.first_name} {member.last_name}
-                      </div>
+                      </button>
                       {member.hebrew_name && (
                         <div className="text-sm text-muted-foreground">{member.hebrew_name}</div>
                       )}
@@ -196,13 +201,6 @@ export function MembersTable({ members, onMemberUpdated }: MembersTableProps) {
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-1">
-                      <Button 
-                        variant="ghost" 
-                        size="sm" 
-                        onClick={() => window.location.href = `/members/${member.id}`}
-                      >
-                        <Eye className="h-4 w-4" />
-                      </Button>
                       <Button variant="ghost" size="sm" onClick={() => setEditMember(member)}>
                         <Edit className="h-4 w-4" />
                       </Button>
