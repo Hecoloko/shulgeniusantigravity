@@ -10,6 +10,7 @@ import { ItemsSettings } from "@/components/settings/ItemsSettings";
 import { TagsSettings } from "@/components/settings/TagsSettings";
 import { ShulInfoSettings } from "@/components/settings/ShulInfoSettings";
 import { ProcessorSettings } from "@/components/settings/ProcessorSettings";
+import { DefaultProcessorSetting } from "@/components/settings/DefaultProcessorSetting";
 import { CommunicationsSettings } from "@/components/settings/CommunicationsSettings";
 import { WebsiteSettings } from "@/components/settings/WebsiteSettings";
 import { RecurringBillingManagement } from "@/components/settings/RecurringBillingManagement";
@@ -143,6 +144,7 @@ const Settings = () => {
             <div className="space-y-6">
               <RecurringBillingManagement />
               <ProcessorSettings />
+              <DefaultProcessorSetting />
               <ItemsSettings />
               <TagsSettings />
             </div>
