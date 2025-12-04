@@ -39,8 +39,14 @@ serve(async (req) => {
       throw new Error('Missing processor_account_id or credentials');
     }
 
+    // ✅ CRITICAL: Trim all credential values to remove whitespace
+    const trimmedCredentials: Record<string, string> = {};
+    for (const [key, value] of Object.entries(credentials)) {
+      trimmedCredentials[key] = typeof value === 'string' ? value.trim() : String(value);
+    }
+
     console.log('Adding encrypted credentials for processor:', processor_account_id);
-    console.log('Credentials keys:', Object.keys(credentials));
+    console.log('Credentials keys:', Object.keys(trimmedCredentials));
 
     // Validate that user has permission to update this processor account
     const { data: processorAccount, error: fetchError } = await supabase
@@ -72,11 +78,11 @@ serve(async (req) => {
 
     console.log('Authorization verified, calling encryption function...');
 
-    // Call the encryption function
+    // Call the encryption function with trimmed credentials
     const { data: encryptResult, error: encryptError } = await supabase
       .rpc('encrypt_processor_credentials', {
         p_processor_account_id: processor_account_id,
-        p_credentials: credentials
+        p_credentials: trimmedCredentials
       });
 
     console.log('Encryption RPC result:', { encryptResult, encryptError });

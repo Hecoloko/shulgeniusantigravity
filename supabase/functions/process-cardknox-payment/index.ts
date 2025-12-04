@@ -84,8 +84,18 @@ serve(async (req) => {
 
     console.log("Successfully decrypted credentials");
     console.log("Credentials keys available:", Object.keys(credentials));
-    console.log("xKey prefix:", credentials.xKey?.substring(0, 20) + "...");
+    
+    // ✅ CRITICAL: Trim all credential values to remove any whitespace
+    const xKey = (credentials.xKey || "").trim();
+    const xSoftwareName = (credentials.xSoftwareName || "ShulGenius").trim();
+    const xSoftwareVersion = (credentials.xSoftwareVersion || "1.0").trim();
+    
+    console.log("xKey prefix:", xKey.substring(0, 20) + "...");
     console.log("xIFieldsKey prefix:", credentials.xIFieldsKey?.substring(0, 20) + "...");
+    
+    if (!xKey) {
+      throw new Error("Missing transaction key (xKey) in processor credentials");
+    }
 
     // Prepare Cardknox API request
     const cardknoxUrl = "https://x1.cardknox.com/gatewayjson";
@@ -95,20 +105,20 @@ serve(async (req) => {
     const lastNameFromForm = restName.join(" ");
 
     const cardknoxData: any = {
-      xKey: credentials.xKey,
+      xKey: xKey, // ✅ Use trimmed key
       xVersion: "5.0.0",
-      xSoftwareName: credentials.xSoftwareName || "ShulGenius",
-      xSoftwareVersion: credentials.xSoftwareVersion || "1.0",
+      xSoftwareName: xSoftwareName,
+      xSoftwareVersion: xSoftwareVersion,
       xCommand: "cc:sale",
-      xAmount: Number(amount).toFixed(2), // ✅ ensure numeric
+      xAmount: Number(amount).toFixed(2),
       xToken: actualPaymentToken,
       xInvoice: invoice.invoice_number,
       xEmail: invoice.people?.email || "",
       xBillFirstName: firstNameFromForm || invoice.people?.first_name || "",
       xBillLastName: lastNameFromForm || invoice.people?.last_name || "",
       xBillZip: zip || "",
-      xCustom01: invoice_id, // Store invoice ID for reference
-      xCustom02: invoice.shul_id, // Store shul ID
+      xCustom01: invoice_id,
+      xCustom02: invoice.shul_id,
     };
 
     // Add CVV token if provided (Cardknox uses xCVV for tokenized CVV)
