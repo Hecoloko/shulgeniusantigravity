@@ -50,6 +50,8 @@ serve(async (req) => {
     }
 
     console.log('Processing Cardknox payment for invoice:', invoice_id);
+    console.log('Processor account ID:', processor_account_id);
+    console.log('Payment token (first 50 chars):', payment_token.substring(0, 50));
 
     // Fetch invoice details
     const { data: invoice, error: invoiceError } = await supabase
@@ -85,6 +87,9 @@ serve(async (req) => {
     }
 
     console.log('Successfully decrypted credentials');
+    console.log('Credentials keys available:', Object.keys(credentials));
+    console.log('xKey prefix:', credentials.xKey?.substring(0, 20) + '...');
+    console.log('xIFieldsKey prefix:', credentials.xIFieldsKey?.substring(0, 20) + '...');
 
     // Prepare Cardknox API request
     const cardknoxUrl = 'https://x1.cardknox.com/gatewayjson';
@@ -115,7 +120,13 @@ serve(async (req) => {
       cardknoxData.xCVV = cvv_token;
     }
 
-    console.log('Calling Cardknox API...');
+    console.log('Calling Cardknox API with data:', {
+      xKey: cardknoxData.xKey?.substring(0, 20) + '...',
+      xCommand: cardknoxData.xCommand,
+      xAmount: cardknoxData.xAmount,
+      xToken: cardknoxData.xToken?.substring(0, 50) + '...',
+      xCVV: cardknoxData.xCVV ? cardknoxData.xCVV.substring(0, 20) + '...' : 'not provided'
+    });
 
     // Make API request to Cardknox
     const cardknoxResponse = await fetch(cardknoxUrl, {
@@ -128,11 +139,11 @@ serve(async (req) => {
 
     const cardknoxResult = await cardknoxResponse.json();
     
-    console.log('Cardknox API response:', cardknoxResult.xResult);
+    console.log('Cardknox API full response:', JSON.stringify(cardknoxResult));
 
     // Check if transaction was approved
     if (cardknoxResult.xResult !== 'A') {
-      throw new Error(cardknoxResult.xError || 'Payment declined');
+      throw new Error(cardknoxResult.xError || cardknoxResult.xErrorCode || 'Payment declined');
     }
 
     // Create payment record
