@@ -19,6 +19,7 @@ import Seating from "./pages/Seating";
 import SeatingBuilder from "./pages/SeatingBuilder";
 import ActivityLog from "./pages/ActivityLog";
 import EnterAliyahs from "./pages/EnterAliyahs";
+import TestPayment from "./pages/TestPayment";
 import NotFound from "./pages/NotFound";
 
 // Public shul pages
@@ -55,6 +56,7 @@ const App = () => (
           <Route path="/activity-log" element={<ActivityLog />} />
           <Route path="/enter-aliyahs" element={<EnterAliyahs />} />
           <Route path="/payment-success" element={<PaymentSuccess />} />
+          <Route path="/test-payment" element={<TestPayment />} />
           
           {/* Public Shul Pages - accessible via /s/shul-slug */}
           <Route path="/s/:slug" element={<ShulPublicLayout />}>
