@@ -723,6 +723,31 @@ serve(async (req) => {
       const itemsData = parseCSV(csvData.invoice_items);
       console.log(`Processing ${itemsData.length} invoice line items...`);
       
+      // Log first row columns for debugging
+      if (itemsData.length > 0) {
+        console.log('Line item columns:', Object.keys(itemsData[0]));
+        console.log('First row sample:', JSON.stringify(itemsData[0]));
+      }
+      
+      // Helper to get value with multiple possible column names
+      const getCol = (row: any, ...names: string[]) => {
+        for (const name of names) {
+          // Try exact match
+          if (row[name] !== undefined && row[name] !== '') return row[name];
+          // Try trimmed match
+          const trimmedKey = Object.keys(row).find(k => k.trim() === name.trim());
+          if (trimmedKey && row[trimmedKey] !== undefined && row[trimmedKey] !== '') {
+            return row[trimmedKey];
+          }
+          // Try case-insensitive match
+          const lowerKey = Object.keys(row).find(k => k.toLowerCase().trim() === name.toLowerCase().trim());
+          if (lowerKey && row[lowerKey] !== undefined && row[lowerKey] !== '') {
+            return row[lowerKey];
+          }
+        }
+        return undefined;
+      };
+      
       // Process in batches to avoid timeouts
       const BATCH_SIZE = 500;
       for (let i = 0; i < itemsData.length; i += BATCH_SIZE) {
@@ -733,41 +758,59 @@ serve(async (req) => {
         
         for (const item of batch) {
           try {
-            const invoiceNumber = item['For Invoice'] || item['Invoice'];
-            const invoiceId = invoiceMap.get(invoiceNumber);
+            // Try multiple column name variations for invoice number
+            const invoiceNumber = getCol(item, 'For Invoice', 'ForInvoice', 'Invoice', 'Invoice Number', 'Invoice #', 'InvoiceNumber');
+            
+            if (!invoiceNumber) {
+              console.log('Could not find invoice number in row:', Object.keys(item));
+              results.errors.push(`Line item: No invoice number column found`);
+              continue;
+            }
+            
+            // Try to find invoice by invoice_number or legacy_invoice_number
+            const invoiceNumStr = String(invoiceNumber).trim();
+            let invoiceId = invoiceMap.get(invoiceNumStr);
+            
+            // Also try with/without leading zeros or different formats
+            if (!invoiceId) {
+              invoiceId = invoiceMap.get(parseInt(invoiceNumStr, 10).toString());
+            }
 
             if (!invoiceId) {
-              results.errors.push(`Line item: Invoice "${invoiceNumber}" not found`);
+              results.errors.push(`Line item: Invoice "${invoiceNumStr}" not found in database`);
               continue;
             }
 
-            const campaignName = item['Campaign'];
+            const campaignName = getCol(item, 'Campaign', 'Campaigns');
             const campaignId = campaignName ? campaignMap.get(campaignName) : null;
             
             // Try to match item to items table
-            const itemName = item['Item'];
+            const itemName = getCol(item, 'Item', 'Product', 'Line Item', 'Description');
             const itemId = itemName ? itemMap.get(itemName.toLowerCase()) : null;
+
+            const totalAmount = parseAmount(getCol(item, 'Total', 'Amount', 'Price'));
+            const unitPrice = parseAmount(getCol(item, 'Price', 'Unit Price')) || totalAmount;
 
             itemsToInsert.push({
               invoice_id: invoiceId,
               item_id: itemId,
-              description: item['Item'] || item['Notes'] || 'Line Item',
-              legacy_item_name: item['Item'],
-              parsha_chodesh: item['Parsha / Chodesh'] || item['Parsha/ Chodesh'],
-              event_date: parseDate(item['Date']),
-              legacy_name: item['Name'],
-              legacy_first_name: item['First Name'],
-              legacy_last_name: item['Last Name'],
-              legacy_phone: item['Phone'],
-              legacy_mobile: item['Mobile'],
-              legacy_for_invoice: invoiceNumber,
-              legacy_campaign: item['Campaign'],
-              notes: item['Notes'],
-              legacy_tags: item['Tags'],
-              unit_price: parseAmount(item['Price']),
-              quantity: parseFloat(item['Quantity']) || 1,
-              total_amount: parseAmount(item['Total'] || item['Amount']),
-              line_total: parseAmount(item['Total'] || item['Amount']),
+              description: itemName || getCol(item, 'Notes', 'Description') || 'Line Item',
+              legacy_item_name: itemName,
+              parsha_chodesh: getCol(item, 'Parsha / Chodesh', 'Parsha/ Chodesh', 'Parsha/Chodesh', 'Parsha'),
+              event_date: parseDate(getCol(item, 'Date', 'Event Date')),
+              legacy_name: getCol(item, 'Name', 'Person', 'Member'),
+              legacy_first_name: getCol(item, 'First Name', 'FirstName'),
+              legacy_last_name: getCol(item, 'Last Name', 'LastName'),
+              legacy_phone: getCol(item, 'Phone', 'Phone Number'),
+              legacy_mobile: getCol(item, 'Mobile', 'Cell', 'Cell Phone'),
+              legacy_for_invoice: invoiceNumStr,
+              legacy_campaign: campaignName,
+              notes: getCol(item, 'Notes', 'Note', 'Comments'),
+              legacy_tags: getCol(item, 'Tags', 'Tag'),
+              unit_price: unitPrice,
+              quantity: parseFloat(getCol(item, 'Quantity', 'Qty')) || 1,
+              total_amount: totalAmount || unitPrice,
+              line_total: totalAmount || unitPrice,
               tax_rate: 0,
               campaign_id: campaignId
             });
