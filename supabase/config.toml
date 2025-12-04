@@ -23,3 +23,6 @@ verify_jwt = true
 
 [functions.import-csv-data]
 verify_jwt = true
+
+[functions.sola-config]
+verify_jwt = false

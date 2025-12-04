@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useOutletContext } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import IField from "@cardknox/react-ifields";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -33,6 +33,12 @@ interface ProcessorAccount {
 interface TokenData {
   xToken: string;
   xTokenType: string;
+}
+
+interface SolaConfig {
+  ifieldsKey: string;
+  softwareName: string;
+  softwareVersion: string;
 }
 
 const FREQUENCIES = [
@@ -86,8 +92,8 @@ export default function ShulDonatePage() {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
 
-  // Cardknox iFields
-  const [xKey, setXKey] = useState("");
+  // Cardknox iFields - SECURITY: Only stores iFields key, never Transaction Key
+  const [solaConfig, setSolaConfig] = useState<SolaConfig | null>(null);
   const [cardToken, setCardToken] = useState("");
   const [cvvToken, setCvvToken] = useState("");
   const [cardIssuer, setCardIssuer] = useState("");
@@ -125,34 +131,35 @@ export default function ShulDonatePage() {
     }
     if (processorsRes.data && processorsRes.data.length > 0) {
       setProcessors(processorsRes.data);
-      fetchProcessorKey(processorsRes.data[0].id);
+      fetchSolaConfig(processorsRes.data[0].id);
     }
     setLoading(false);
   };
 
-  const fetchProcessorKey = async (processorId: string) => {
+  const fetchSolaConfig = async (processorId: string) => {
     try {
-      const { data, error } = await supabase
-        .rpc('decrypt_processor_credentials', {
-          p_processor_account_id: processorId
-        });
+      // SECURITY: Use sola-config edge function which only returns iFields key
+      // This ensures the Transaction Key (xKey) never reaches the browser
+      const { data, error } = await supabase.functions.invoke('sola-config', {
+        body: { processor_account_id: processorId }
+      });
 
       if (error) throw error;
       
-      const credentials = data as any;
-      if (credentials?.xIFieldsKey) {
-        setXKey(credentials.xIFieldsKey);
+      if (data?.ifieldsKey) {
+        setSolaConfig(data);
       }
     } catch (error: any) {
-      console.error('Error fetching processor key:', error);
+      console.error('Error fetching Sola config:', error);
     }
   };
 
-  const account = {
-    xKey: xKey,
-    xSoftwareName: "ShulGenius",
-    xSoftwareVersion: "1.0",
-  };
+  // Account configuration for iFields - uses only the iFields key
+  const account = solaConfig ? {
+    xKey: solaConfig.ifieldsKey,
+    xSoftwareName: solaConfig.softwareName,
+    xSoftwareVersion: solaConfig.softwareVersion,
+  } : null;
 
   const iFieldOptions = {
     enableLogging: false,
@@ -205,7 +212,7 @@ export default function ShulDonatePage() {
       return;
     }
 
-    if (processors.length === 0 || !xKey) {
+    if (processors.length === 0 || !solaConfig) {
       toast.error("Online donations are not currently available");
       return;
     }
@@ -294,7 +301,7 @@ export default function ShulDonatePage() {
         campaign_id: selectedCampaign,
       });
 
-      // Process payment via edge function
+      // Process payment via edge function (which has access to Transaction Key)
       const { data: paymentResult, error: paymentError } = await supabase.functions.invoke(
         "process-cardknox-payment",
         {
@@ -611,7 +618,7 @@ export default function ShulDonatePage() {
                   </AlertDescription>
                 </Alert>
 
-                {xKey ? (
+                {solaConfig && account ? (
                   <>
                     <Input
                       placeholder="Cardholder Name *"
@@ -623,7 +630,7 @@ export default function ShulDonatePage() {
 
                     <div className="space-y-2">
                       <Label>Card Number</Label>
-                    <IField
+                      <IField
                         ref={cardFieldRef}
                         type="card"
                         account={account}
@@ -674,7 +681,7 @@ export default function ShulDonatePage() {
               <Button
                 type="submit"
                 className="w-full h-14 text-lg font-semibold bg-primary"
-                disabled={submitting || !xKey}
+                disabled={submitting || !solaConfig}
               >
                 {submitting ? (
                   <>

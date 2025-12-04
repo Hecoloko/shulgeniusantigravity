@@ -809,6 +809,69 @@ export type Database = {
           },
         ]
       }
+      payment_methods: {
+        Row: {
+          brand: string | null
+          cardholder_name: string | null
+          created_at: string
+          exp_month: number | null
+          exp_year: number | null
+          id: string
+          is_default: boolean | null
+          last4: string | null
+          person_id: string
+          processor_account_id: string
+          sola_customer_id: string | null
+          sola_payment_method_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          brand?: string | null
+          cardholder_name?: string | null
+          created_at?: string
+          exp_month?: number | null
+          exp_year?: number | null
+          id?: string
+          is_default?: boolean | null
+          last4?: string | null
+          person_id: string
+          processor_account_id: string
+          sola_customer_id?: string | null
+          sola_payment_method_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          brand?: string | null
+          cardholder_name?: string | null
+          created_at?: string
+          exp_month?: number | null
+          exp_year?: number | null
+          id?: string
+          is_default?: boolean | null
+          last4?: string | null
+          person_id?: string
+          processor_account_id?: string
+          sola_customer_id?: string | null
+          sola_payment_method_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payment_methods_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_methods_processor_account_id_fkey"
+            columns: ["processor_account_id"]
+            isOneToOne: false
+            referencedRelation: "processor_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       payment_processors: {
         Row: {
           created_at: string
@@ -1455,6 +1518,7 @@ export type Database = {
           metadata: Json | null
           next_billing_date: string | null
           number_of_installments: number | null
+          payment_method_id: string | null
           person_id: string
           processor_account_id: string | null
           processor_subscription_id: string | null
@@ -1491,6 +1555,7 @@ export type Database = {
           metadata?: Json | null
           next_billing_date?: string | null
           number_of_installments?: number | null
+          payment_method_id?: string | null
           person_id: string
           processor_account_id?: string | null
           processor_subscription_id?: string | null
@@ -1527,6 +1592,7 @@ export type Database = {
           metadata?: Json | null
           next_billing_date?: string | null
           number_of_installments?: number | null
+          payment_method_id?: string | null
           person_id?: string
           processor_account_id?: string | null
           processor_subscription_id?: string | null
@@ -1545,6 +1611,13 @@ export type Database = {
             columns: ["campaign_id"]
             isOneToOne: false
             referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subscriptions_payment_method_id_fkey"
+            columns: ["payment_method_id"]
+            isOneToOne: false
+            referencedRelation: "payment_methods"
             referencedColumns: ["id"]
           },
           {

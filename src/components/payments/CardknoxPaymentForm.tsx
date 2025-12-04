@@ -24,6 +24,12 @@ interface TokenData {
   xTokenType: string;
 }
 
+interface SolaConfig {
+  ifieldsKey: string;
+  softwareName: string;
+  softwareVersion: string;
+}
+
 export function CardknoxPaymentForm({
   invoiceId,
   amount,
@@ -41,49 +47,48 @@ export function CardknoxPaymentForm({
   const [zip, setZip] = useState("");
   const [cardFieldReady, setCardFieldReady] = useState(false);
   const [cvvFieldReady, setCvvFieldReady] = useState(false);
-  const [xKey, setXKey] = useState<string>("");
-  const [fetchingKey, setFetchingKey] = useState(true);
+  const [solaConfig, setSolaConfig] = useState<SolaConfig | null>(null);
+  const [fetchingConfig, setFetchingConfig] = useState(true);
 
   const cardFieldRef = useRef<any>(null);
   const cvvFieldRef = useRef<any>(null);
 
   useEffect(() => {
-    fetchProcessorKey();
+    fetchSolaConfig();
   }, [processorAccountId]);
 
-  const fetchProcessorKey = async () => {
+  const fetchSolaConfig = async () => {
     try {
-      const { data, error } = await supabase
-        .rpc('decrypt_processor_credentials', {
-          p_processor_account_id: processorAccountId
-        });
+      // SECURITY: Use sola-config edge function which only returns iFields key
+      // This ensures the Transaction Key (xKey) never reaches the browser
+      const { data, error } = await supabase.functions.invoke('sola-config', {
+        body: { processor_account_id: processorAccountId }
+      });
 
       if (error) throw error;
       
-      // Type assertion for the credentials object
-      const credentials = data as any;
-      if (!credentials || !credentials.xIFieldsKey) {
+      if (!data || !data.ifieldsKey) {
         throw new Error('Cardknox iFields key not configured');
       }
 
-      setXKey(credentials.xIFieldsKey); // Use iFields key for frontend tokenization
+      setSolaConfig(data);
     } catch (error: any) {
-      console.error('Error fetching processor key:', error);
+      console.error('Error fetching Sola config:', error);
       toast.error('Failed to initialize payment form');
     } finally {
-      setFetchingKey(false);
+      setFetchingConfig(false);
     }
   };
 
-  // Account configuration
-  const account = {
-    xKey: xKey,
-    xSoftwareName: "ShulGenius",
-    xSoftwareVersion: "1.0",
-  };
+  // Account configuration for iFields
+  const account = solaConfig ? {
+    xKey: solaConfig.ifieldsKey,
+    xSoftwareName: solaConfig.softwareName,
+    xSoftwareVersion: solaConfig.softwareVersion,
+  } : null;
 
   const options = {
-    enableLogging: true,
+    enableLogging: false,
     autoFormat: true,
     autoFormatSeparator: " ",
     iFieldstyle: {
@@ -98,17 +103,14 @@ export function CardknoxPaymentForm({
     },
   };
 
-  // Type constants
   const CARD_TYPE = "card";
   const CVV_TYPE = "cvv";
 
   const handleCardToken = (data: TokenData) => {
-    console.log("Card token received:", data);
     setCardToken(data.xToken);
   };
 
   const handleCvvToken = (data: TokenData) => {
-    console.log("CVV token received:", data);
     setCvvToken(data.xToken);
   };
 
@@ -137,7 +139,7 @@ export function CardknoxPaymentForm({
         cvvFieldRef.current.getToken();
       }
 
-      // Wait a moment for tokens to be received
+      // Wait for tokens to be received
       await new Promise((resolve) => setTimeout(resolve, 1000));
 
       if (!cardToken) {
@@ -146,9 +148,7 @@ export function CardknoxPaymentForm({
         return;
       }
 
-      console.log('Processing Cardknox payment with tokens...');
-
-      // Process payment via edge function
+      // Process payment via edge function (which has access to Transaction Key)
       const { data, error } = await supabase.functions.invoke(
         "process-cardknox-payment",
         {
@@ -175,7 +175,6 @@ export function CardknoxPaymentForm({
         throw new Error(data?.error || "Payment failed");
       }
 
-      console.log('Payment successful:', data);
       toast.success(`Payment of $${amount.toFixed(2)} processed successfully!`);
       onSuccess();
     } catch (error: any) {
@@ -186,7 +185,7 @@ export function CardknoxPaymentForm({
     }
   };
 
-  if (fetchingKey) {
+  if (fetchingConfig) {
     return (
       <Card>
         <CardContent className="flex items-center justify-center py-12">
@@ -196,7 +195,7 @@ export function CardknoxPaymentForm({
     );
   }
 
-  if (!xKey) {
+  if (!solaConfig) {
     return (
       <Card>
         <CardContent className="py-8">
@@ -242,43 +241,41 @@ export function CardknoxPaymentForm({
 
           <div className="space-y-2">
             <Label>Card Number *</Label>
-            <IField
-              ref={cardFieldRef}
-              type={CARD_TYPE}
-              account={account}
-              options={options}
-              onLoad={() => {
-                console.log('Card iField loaded');
-                setCardFieldReady(true);
-              }}
-              onToken={handleCardToken}
-              onUpdate={handleCardUpdate}
-              onError={(error) => {
-                console.error("Card iField error:", error);
-                toast.error("Card field error");
-              }}
-            />
+            {account && (
+              <IField
+                ref={cardFieldRef}
+                type={CARD_TYPE}
+                account={account}
+                options={options}
+                onLoad={() => setCardFieldReady(true)}
+                onToken={handleCardToken}
+                onUpdate={handleCardUpdate}
+                onError={(error) => {
+                  console.error("Card iField error:", error);
+                  toast.error("Card field error");
+                }}
+              />
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label>CVV *</Label>
-              <IField
-                ref={cvvFieldRef}
-                type={CVV_TYPE}
-                account={account}
-                options={options}
-                issuer={cardIssuer}
-                onLoad={() => {
-                  console.log('CVV iField loaded');
-                  setCvvFieldReady(true);
-                }}
-                onToken={handleCvvToken}
-                onError={(error) => {
-                  console.error("CVV iField error:", error);
-                  toast.error("CVV field error");
-                }}
-              />
+              {account && (
+                <IField
+                  ref={cvvFieldRef}
+                  type={CVV_TYPE}
+                  account={account}
+                  options={options}
+                  issuer={cardIssuer}
+                  onLoad={() => setCvvFieldReady(true)}
+                  onToken={handleCvvToken}
+                  onError={(error) => {
+                    console.error("CVV iField error:", error);
+                    toast.error("CVV field error");
+                  }}
+                />
+              )}
             </div>
 
             <div className="space-y-2">
