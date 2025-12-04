@@ -51,7 +51,22 @@ serve(async (req) => {
 
     console.log('Processing Cardknox payment for invoice:', invoice_id);
     console.log('Processor account ID:', processor_account_id);
-    console.log('Payment token (first 50 chars):', payment_token.substring(0, 50));
+    console.log('Raw payment token (first 50 chars):', payment_token.substring(0, 50));
+    
+    // iFields returns format: "cardNumber;token" - we need just the token part
+    const extractToken = (rawToken: string): string => {
+      if (rawToken.includes(';')) {
+        const parts = rawToken.split(';');
+        // The token is the second part (e.g., "sut_02_1_cc_visa_keyed_01_...")
+        return parts[1] || rawToken;
+      }
+      return rawToken;
+    };
+    
+    const actualPaymentToken = extractToken(payment_token);
+    const actualCvvToken = cvv_token ? extractToken(cvv_token) : '';
+    
+    console.log('Extracted payment token (first 30 chars):', actualPaymentToken.substring(0, 30));
 
     // Fetch invoice details
     const { data: invoice, error: invoiceError } = await supabase
@@ -105,7 +120,7 @@ serve(async (req) => {
       xSoftwareVersion: credentials.xSoftwareVersion || '1.0',
       xCommand: 'cc:sale',
       xAmount: amount.toFixed(2),
-      xToken: payment_token,
+      xToken: actualPaymentToken,
       xInvoice: invoice.invoice_number,
       xEmail: invoice.people?.email || '',
       xBillFirstName: firstNameFromForm || invoice.people?.first_name || '',
@@ -116,8 +131,8 @@ serve(async (req) => {
     };
 
     // Add CVV token if provided (Cardknox uses xCVV for tokenized CVV)
-    if (cvv_token) {
-      cardknoxData.xCVV = cvv_token;
+    if (actualCvvToken) {
+      cardknoxData.xCVV = actualCvvToken;
     }
 
     console.log('Calling Cardknox API with data:', {
