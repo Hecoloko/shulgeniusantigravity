@@ -1,4 +1,4 @@
-fix this to very nice import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import IField from "@cardknox/react-ifields";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -50,7 +50,7 @@ export function CardknoxPaymentForm({
 
   const cardFieldRef = useRef<any>(null);
   const cvvFieldRef = useRef<any>(null);
-  
+
   // Store token resolvers for promise-based flow
   const cardTokenResolverRef = useRef<((token: string) => void) | null>(null);
   const cvvTokenResolverRef = useRef<((token: string) => void) | null>(null);
@@ -61,31 +61,33 @@ export function CardknoxPaymentForm({
 
   const fetchSolaConfig = async () => {
     try {
-      const { data, error } = await supabase.functions.invoke('sola-config', {
-        body: { processor_account_id: processorAccountId }
+      const { data, error } = await supabase.functions.invoke("sola-config", {
+        body: { processor_account_id: processorAccountId },
       });
 
       if (error) throw error;
-      
+
       if (!data || !data.ifieldsKey) {
-        throw new Error('Cardknox iFields key not configured');
+        throw new Error("Cardknox iFields key not configured");
       }
 
-      console.log('Sola config loaded successfully');
+      console.log("Sola config loaded successfully");
       setSolaConfig(data);
     } catch (error: any) {
-      console.error('Error fetching Sola config:', error);
-      toast.error('Failed to initialize payment form');
+      console.error("Error fetching Sola config:", error);
+      toast.error("Failed to initialize payment form");
     } finally {
       setFetchingConfig(false);
     }
   };
 
-  const account = solaConfig ? {
-    xKey: solaConfig.ifieldsKey,
-    xSoftwareName: solaConfig.softwareName,
-    xSoftwareVersion: solaConfig.softwareVersion,
-  } : null;
+  const account = solaConfig
+    ? {
+        xKey: solaConfig.ifieldsKey,
+        xSoftwareName: solaConfig.softwareName,
+        xSoftwareVersion: solaConfig.softwareVersion,
+      }
+    : null;
 
   const options = {
     enableLogging: true,
@@ -110,7 +112,7 @@ export function CardknoxPaymentForm({
   const CVV_TYPE = "cvv";
 
   const handleCardToken = useCallback((data: TokenData) => {
-    console.log('Card token received:', data.xToken ? 'yes' : 'no');
+    console.log("Card token received:", data.xToken ? "yes" : "no");
     if (cardTokenResolverRef.current && data.xToken) {
       cardTokenResolverRef.current(data.xToken);
       cardTokenResolverRef.current = null;
@@ -118,7 +120,7 @@ export function CardknoxPaymentForm({
   }, []);
 
   const handleCvvToken = useCallback((data: TokenData) => {
-    console.log('CVV token received:', data.xToken ? 'yes' : 'no');
+    console.log("CVV token received:", data.xToken ? "yes" : "no");
     if (cvvTokenResolverRef.current && data.xToken) {
       cvvTokenResolverRef.current(data.xToken);
       cvvTokenResolverRef.current = null;
@@ -134,25 +136,25 @@ export function CardknoxPaymentForm({
   const getCardToken = (): Promise<string> => {
     return new Promise((resolve, reject) => {
       if (!cardFieldRef.current) {
-        reject(new Error('Card field not ready'));
+        reject(new Error("Card field not ready"));
         return;
       }
-      
+
       cardTokenResolverRef.current = resolve;
-      
+
       // Set timeout for token retrieval
       const timeout = setTimeout(() => {
         cardTokenResolverRef.current = null;
-        reject(new Error('Card tokenization timed out'));
+        reject(new Error("Card tokenization timed out"));
       }, 10000);
-      
+
       // Override resolver to clear timeout
       const originalResolver = cardTokenResolverRef.current;
       cardTokenResolverRef.current = (token: string) => {
         clearTimeout(timeout);
         originalResolver(token);
       };
-      
+
       cardFieldRef.current.getToken();
     });
   };
@@ -160,23 +162,23 @@ export function CardknoxPaymentForm({
   const getCvvToken = (): Promise<string> => {
     return new Promise((resolve, reject) => {
       if (!cvvFieldRef.current) {
-        reject(new Error('CVV field not ready'));
+        reject(new Error("CVV field not ready"));
         return;
       }
-      
+
       cvvTokenResolverRef.current = resolve;
-      
+
       const timeout = setTimeout(() => {
         cvvTokenResolverRef.current = null;
-        reject(new Error('CVV tokenization timed out'));
+        reject(new Error("CVV tokenization timed out"));
       }, 10000);
-      
+
       const originalResolver = cvvTokenResolverRef.current;
       cvvTokenResolverRef.current = (token: string) => {
         clearTimeout(timeout);
         originalResolver(token);
       };
-      
+
       cvvFieldRef.current.getToken();
     });
   };
@@ -196,41 +198,35 @@ export function CardknoxPaymentForm({
 
     try {
       setLoading(true);
-      
-      console.log('Starting tokenization...');
-      
-      // Get tokens using promise-based approach
-      const [cardToken, cvvToken] = await Promise.all([
-        getCardToken(),
-        getCvvToken()
-      ]);
 
-      console.log('Tokens received, processing payment...');
+      console.log("Starting tokenization...");
+
+      // Get tokens using promise-based approach
+      const [cardToken, cvvToken] = await Promise.all([getCardToken(), getCvvToken()]);
+
+      console.log("Tokens received, processing payment...");
 
       if (!cardToken) {
-        throw new Error('Failed to tokenize card');
+        throw new Error("Failed to tokenize card");
       }
 
-      const { data, error } = await supabase.functions.invoke(
-        "process-cardknox-payment",
-        {
-          body: {
-            invoice_id: invoiceId,
-            amount: amount,
-            processor_account_id: processorAccountId,
-            payment_token: cardToken,
-            cvv_token: cvvToken || '',
-            name: name.trim(),
-            zip: zip.trim(),
-            campaign_id: campaignId,
-            save_card: saveCard,
-          },
-        }
-      );
+      const { data, error } = await supabase.functions.invoke("process-cardknox-payment", {
+        body: {
+          invoice_id: invoiceId,
+          amount: amount,
+          processor_account_id: processorAccountId,
+          payment_token: cardToken,
+          cvv_token: cvvToken || "",
+          name: name.trim(),
+          zip: zip.trim(),
+          campaign_id: campaignId,
+          save_card: saveCard,
+        },
+      });
 
       if (error) {
-        console.error('Payment processing error:', error);
-        throw new Error(error.message || 'Payment failed');
+        console.error("Payment processing error:", error);
+        throw new Error(error.message || "Payment failed");
       }
 
       if (!data?.success) {
@@ -259,9 +255,7 @@ export function CardknoxPaymentForm({
   if (!solaConfig) {
     return (
       <Alert variant="destructive">
-        <AlertDescription>
-          Payment processor not properly configured. Please contact support.
-        </AlertDescription>
+        <AlertDescription>Payment processor not properly configured. Please contact support.</AlertDescription>
       </Alert>
     );
   }
@@ -296,7 +290,7 @@ export function CardknoxPaymentForm({
                 account={account}
                 options={options}
                 onLoad={() => {
-                  console.log('Card field loaded');
+                  console.log("Card field loaded");
                   setCardFieldReady(true);
                 }}
                 onToken={handleCardToken}
@@ -307,9 +301,7 @@ export function CardknoxPaymentForm({
               />
             )}
           </div>
-          {cardIssuer && (
-            <p className="text-xs text-muted-foreground">Card type: {cardIssuer}</p>
-          )}
+          {cardIssuer && <p className="text-xs text-muted-foreground">Card type: {cardIssuer}</p>}
         </div>
 
         <div className="grid grid-cols-2 gap-4">
@@ -324,7 +316,7 @@ export function CardknoxPaymentForm({
                   options={options}
                   issuer={cardIssuer}
                   onLoad={() => {
-                    console.log('CVV field loaded');
+                    console.log("CVV field loaded");
                     setCvvFieldReady(true);
                   }}
                   onToken={handleCvvToken}
@@ -351,18 +343,10 @@ export function CardknoxPaymentForm({
         </div>
 
         <div className="flex justify-end gap-2 pt-4">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onCancel}
-            disabled={loading}
-          >
+          <Button type="button" variant="outline" onClick={onCancel} disabled={loading}>
             Cancel
           </Button>
-          <Button
-            type="submit"
-            disabled={loading || !cardFieldReady || !cvvFieldReady}
-          >
+          <Button type="submit" disabled={loading || !cardFieldReady || !cvvFieldReady}>
             {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Pay ${amount.toFixed(2)}
           </Button>
