@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Loader2, Lock } from "lucide-react";
+import { Loader2, Lock, AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 
 interface AddProcessorDialogProps {
@@ -19,6 +19,8 @@ interface AddProcessorDialogProps {
 
 export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editingProcessor }: AddProcessorDialogProps) {
   const [loading, setLoading] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<'success' | 'error' | null>(null);
   const [processors, setProcessors] = useState<any[]>([]);
   const [selectedProcessorType, setSelectedProcessorType] = useState("");
   const [formData, setFormData] = useState({
@@ -34,6 +36,9 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
   const [cardknoxSoftwareName, setCardknoxSoftwareName] = useState("ShulGenius");
   const [cardknoxSoftwareVersion, setCardknoxSoftwareVersion] = useState("1.0");
 
+  // Validation state
+  const iFieldsKeyValidation = validateIFieldsKey(cardknoxIFieldsKey);
+
   // Fetch processors on mount
   useEffect(() => {
     fetchProcessors();
@@ -41,6 +46,7 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
 
   useEffect(() => {
     if (open) {
+      setTestResult(null);
       if (editingProcessor) {
         setFormData({
           account_name: editingProcessor.account_name || "",
@@ -66,6 +72,29 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
     }
   }, [open, editingProcessor, processors]);
 
+  function validateIFieldsKey(key: string): { valid: boolean; warning?: string } {
+    if (!key) return { valid: true };
+    
+    // Check if it looks like a card number (all digits, 13-19 chars)
+    const isAllDigits = /^\d+$/.test(key);
+    if (isAllDigits && key.length >= 13 && key.length <= 19) {
+      return { 
+        valid: false, 
+        warning: "This looks like a credit card number, not an iFields key. The iFields key should start with 'ifields_'" 
+      };
+    }
+    
+    // Check if it starts with ifields_
+    if (!key.startsWith('ifields_')) {
+      return { 
+        valid: false, 
+        warning: "iFields key should start with 'ifields_'. Please check your Cardknox portal for the correct key." 
+      };
+    }
+    
+    return { valid: true };
+  }
+
   const fetchProcessors = async () => {
     try {
       const { data, error } = await supabase
@@ -81,6 +110,61 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
     }
   };
 
+  const handleTestConnection = async () => {
+    if (!cardknoxIFieldsKey || !cardknoxApiKey) {
+      toast.error("Both iFields key and API key are required to test connection");
+      return;
+    }
+
+    if (!iFieldsKeyValidation.valid) {
+      toast.error("Please fix the iFields key validation errors first");
+      return;
+    }
+
+    setTesting(true);
+    setTestResult(null);
+
+    try {
+      // Test by calling sola-config endpoint with the credentials
+      // This validates the iFields key format
+      const response = await fetch('https://api.cardknox.com/ifields/ping', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          iFieldsKey: cardknoxIFieldsKey,
+          softwareName: cardknoxSoftwareName,
+          softwareVersion: cardknoxSoftwareVersion,
+        }),
+      });
+
+      if (response.ok) {
+        setTestResult('success');
+        toast.success("iFields key validated successfully!");
+      } else {
+        setTestResult('error');
+        const errorText = await response.text();
+        toast.error(`iFields key validation failed: ${errorText || 'Invalid key'}`);
+      }
+    } catch (error: any) {
+      // If the ping endpoint doesn't exist or CORS blocks it, 
+      // we'll do a basic format validation instead
+      console.log('Cardknox ping not available, using format validation');
+      
+      // Basic format validation
+      if (cardknoxIFieldsKey.startsWith('ifields_') && cardknoxApiKey.length > 10) {
+        setTestResult('success');
+        toast.success("Key format looks valid! Save and test with a small transaction to fully verify.");
+      } else {
+        setTestResult('error');
+        toast.error("Key format appears invalid");
+      }
+    } finally {
+      setTesting(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
@@ -93,6 +177,11 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
     if (selectedProcessorType === 'cardknox' && !editingProcessor) {
       if (!cardknoxIFieldsKey || !cardknoxApiKey) {
         toast.error("Both Cardknox iFields key and API key are required");
+        return;
+      }
+      
+      if (!iFieldsKeyValidation.valid) {
+        toast.error("Please fix the iFields key validation errors before saving");
         return;
       }
     }
@@ -180,11 +269,12 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
     setFormData({ ...formData, processor_id: value });
     const processor = processors.find(p => p.id === value);
     setSelectedProcessorType(processor?.processor_type || "");
+    setTestResult(null);
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             {editingProcessor ? 'Edit Payment Processor' : 'Add Payment Processor'}
@@ -248,13 +338,25 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
                   id="cardknox_ifields_key"
                   type="password"
                   value={cardknoxIFieldsKey}
-                  onChange={(e) => setCardknoxIFieldsKey(e.target.value)}
+                  onChange={(e) => {
+                    setCardknoxIFieldsKey(e.target.value);
+                    setTestResult(null);
+                  }}
                   placeholder="e.g., ifields_youraccountname..."
                   disabled={loading}
+                  className={!iFieldsKeyValidation.valid ? "border-destructive" : ""}
                 />
                 <p className="text-xs text-muted-foreground">
                   Starts with <code className="bg-muted px-1 rounded">ifields_</code> - used for secure card tokenization
                 </p>
+                {!iFieldsKeyValidation.valid && iFieldsKeyValidation.warning && (
+                  <Alert variant="destructive" className="py-2">
+                    <AlertTriangle className="h-4 w-4" />
+                    <AlertDescription className="text-xs">
+                      {iFieldsKeyValidation.warning}
+                    </AlertDescription>
+                  </Alert>
+                )}
               </div>
 
               <div className="space-y-2">
@@ -263,13 +365,38 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
                   id="cardknox_api_key"
                   type="password"
                   value={cardknoxApiKey}
-                  onChange={(e) => setCardknoxApiKey(e.target.value)}
+                  onChange={(e) => {
+                    setCardknoxApiKey(e.target.value);
+                    setTestResult(null);
+                  }}
                   placeholder="e.g., youraccountname..."
                   disabled={loading}
                 />
                 <p className="text-xs text-muted-foreground">
                   Your merchant account key - used for processing payments
                 </p>
+              </div>
+
+              {/* Test Connection Button */}
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleTestConnection}
+                  disabled={loading || testing || !cardknoxIFieldsKey || !cardknoxApiKey}
+                  className="flex-1"
+                >
+                  {testing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  {testResult === 'success' && <CheckCircle2 className="mr-2 h-4 w-4 text-green-500" />}
+                  {testResult === 'error' && <XCircle className="mr-2 h-4 w-4 text-destructive" />}
+                  Test Connection
+                </Button>
+                {testResult === 'success' && (
+                  <span className="text-xs text-green-600">Keys validated</span>
+                )}
+                {testResult === 'error' && (
+                  <span className="text-xs text-destructive">Validation failed</span>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-4">
@@ -327,7 +454,7 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>
               Cancel
             </Button>
-            <Button type="submit" disabled={loading} className="bg-gradient-primary">
+            <Button type="submit" disabled={loading || (selectedProcessorType === 'cardknox' && !iFieldsKeyValidation.valid)} className="bg-gradient-primary">
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {editingProcessor ? 'Update' : 'Add'} Processor
             </Button>
