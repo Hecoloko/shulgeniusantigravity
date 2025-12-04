@@ -235,6 +235,13 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
 
           {selectedProcessorType === 'cardknox' && (
             <>
+              <Alert className="border-amber-500/50 bg-amber-500/10">
+                <AlertDescription className="text-sm">
+                  <strong>Important:</strong> Both keys must be from the <strong>same</strong> Cardknox/Sola merchant account. 
+                  Using keys from different accounts will cause "Signature Invalid" errors.
+                </AlertDescription>
+              </Alert>
+
               <div className="space-y-2">
                 <Label htmlFor="cardknox_ifields_key">iFields (Token key) *</Label>
                 <Input
@@ -242,11 +249,11 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
                   type="password"
                   value={cardknoxIFieldsKey}
                   onChange={(e) => setCardknoxIFieldsKey(e.target.value)}
-                  placeholder="Enter Cardknox iFields key"
+                  placeholder="e.g., ifields_youraccountname..."
                   disabled={loading}
                 />
                 <p className="text-xs text-muted-foreground">
-                  Used for frontend card tokenization (will be encrypted)
+                  Starts with <code className="bg-muted px-1 rounded">ifields_</code> - used for secure card tokenization
                 </p>
               </div>
 
@@ -257,11 +264,11 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
                   type="password"
                   value={cardknoxApiKey}
                   onChange={(e) => setCardknoxApiKey(e.target.value)}
-                  placeholder="Enter Cardknox API key"
+                  placeholder="e.g., youraccountname..."
                   disabled={loading}
                 />
                 <p className="text-xs text-muted-foreground">
-                  Used for backend transaction processing (will be encrypted)
+                  Your merchant account key - used for processing payments
                 </p>
               </div>
 

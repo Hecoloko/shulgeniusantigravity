@@ -158,7 +158,22 @@ serve(async (req) => {
 
     // Check if transaction was approved
     if (cardknoxResult.xResult !== 'A') {
-      throw new Error(cardknoxResult.xError || cardknoxResult.xErrorCode || 'Payment declined');
+      const cardknoxError = cardknoxResult.xError || cardknoxResult.xErrorCode || 'Payment declined';
+      
+      // Provide more helpful error messages for common issues
+      if (cardknoxError.includes('Signature Invalid') || cardknoxError.includes('SUT')) {
+        throw new Error('Key mismatch: Your iFields key and Transaction key appear to be from different Cardknox accounts. Please verify both keys are from the same merchant account in Settings → Payment Processors.');
+      }
+      
+      if (cardknoxError.includes('Invalid Token') || cardknoxError.includes('Token')) {
+        throw new Error('Invalid card token. The card information may have expired. Please re-enter the card details and try again.');
+      }
+      
+      if (cardknoxError.includes('Invalid Key') || cardknoxError.includes('xKey')) {
+        throw new Error('Invalid API key. Please verify your Cardknox Transaction key is correct in Settings → Payment Processors.');
+      }
+      
+      throw new Error(cardknoxError);
     }
 
     // Create payment record
