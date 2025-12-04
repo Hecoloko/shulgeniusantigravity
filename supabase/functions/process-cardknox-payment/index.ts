@@ -48,11 +48,30 @@ serve(async (req) => {
     console.log("Raw payment token (first 50 chars):", String(payment_token).substring(0, 50));
     console.log("Raw CVV token (first 50 chars):", cvv_token ? String(cvv_token).substring(0, 50) : "none");
 
-    // ✅ Use the tokens exactly as returned by iFields (trim only)
-    const actualPaymentToken = String(payment_token).trim();
-    const actualCvvToken = cvv_token ? String(cvv_token).trim() : "";
+    // ✅ CRITICAL: iFields returns tokens in format "cardNumber;sutToken" 
+    // We need to extract ONLY the SUT token part (after semicolon)
+    let rawPaymentToken = String(payment_token).trim();
+    let actualPaymentToken = rawPaymentToken;
+    
+    // Check if token contains semicolon (cardNumber;token format)
+    if (rawPaymentToken.includes(';')) {
+      const parts = rawPaymentToken.split(';');
+      // The SUT token is the part that starts with "sut_"
+      actualPaymentToken = parts.find(p => p.startsWith('sut_')) || parts[parts.length - 1];
+      console.log("Extracted SUT token from combined format");
+    }
+    
+    // Same for CVV token
+    let rawCvvToken = cvv_token ? String(cvv_token).trim() : "";
+    let actualCvvToken = rawCvvToken;
+    
+    if (rawCvvToken.includes(';')) {
+      const cvvParts = rawCvvToken.split(';');
+      actualCvvToken = cvvParts.find(p => p.startsWith('sut_')) || cvvParts[cvvParts.length - 1];
+      console.log("Extracted CVV token from combined format");
+    }
 
-    console.log("Using payment token (first 30 chars):", actualPaymentToken.substring(0, 30));
+    console.log("Using payment token (first 50 chars):", actualPaymentToken.substring(0, 50));
 
     // Fetch invoice details
     const { data: invoice, error: invoiceError } = await supabase
