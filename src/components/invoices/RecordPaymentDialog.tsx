@@ -5,16 +5,27 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Loader2, CreditCard, Banknote } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Loader2, CreditCard, Banknote, Info } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { CardknoxPaymentForm } from "@/components/payments/CardknoxPaymentForm";
+import { getProcessorForInvoice } from "@/lib/processor-utils";
 
 interface RecordPaymentDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   invoice: any;
   onPaymentRecorded: () => void;
+}
+
+interface RecommendedProcessor {
+  processorAccountId: string | null;
+  processorType: string | null;
+  accountName: string | null;
+  source: 'campaign' | 'default' | 'none';
+  campaignName?: string;
 }
 
 export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentRecorded }: RecordPaymentDialogProps) {
@@ -25,12 +36,31 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().split('T')[0]);
   const [processorAccounts, setProcessorAccounts] = useState<any[]>([]);
   const [selectedTab, setSelectedTab] = useState("manual");
+  const [recommendedProcessor, setRecommendedProcessor] = useState<RecommendedProcessor | null>(null);
+  const [selectedProcessorId, setSelectedProcessorId] = useState<string>("");
 
   useEffect(() => {
-    if (open) {
+    if (open && invoice) {
       fetchProcessorAccounts();
+      fetchRecommendedProcessor();
     }
-  }, [open]);
+  }, [open, invoice]);
+
+  const fetchRecommendedProcessor = async () => {
+    if (!invoice) return;
+    
+    try {
+      const result = await getProcessorForInvoice(invoice.id, invoice.shul_id);
+      setRecommendedProcessor(result);
+      
+      // Auto-select recommended processor
+      if (result.processorAccountId) {
+        setSelectedProcessorId(result.processorAccountId);
+      }
+    } catch (error) {
+      console.error('Error fetching recommended processor:', error);
+    }
+  };
 
   const fetchProcessorAccounts = async () => {
     try {
@@ -63,6 +93,18 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
       console.error('Error fetching processor accounts:', error);
     }
   };
+
+  // Get the currently selected processor details
+  const getSelectedProcessor = () => {
+    if (selectedProcessorId) {
+      return processorAccounts.find(p => p.id === selectedProcessorId);
+    }
+    return null;
+  };
+
+  const selectedProcessor = getSelectedProcessor();
+  const stripeProcessor = processorAccounts.find(p => p.payment_processors?.processor_type === 'stripe');
+  const cardknoxProcessors = processorAccounts.filter(p => p.payment_processors?.processor_type === 'cardknox');
 
   const handleManualPayment = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -203,6 +245,43 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
           </DialogDescription>
         </DialogHeader>
 
+        {/* Processor Selection Info */}
+        {recommendedProcessor && recommendedProcessor.source !== 'none' && (
+          <Alert className="border-primary/30 bg-primary/5">
+            <Info className="h-4 w-4 text-primary" />
+            <AlertDescription className="text-sm">
+              <span className="font-medium">Recommended processor: </span>
+              {recommendedProcessor.accountName}
+              <Badge variant="outline" className="ml-2 text-xs">
+                {recommendedProcessor.source === 'campaign' 
+                  ? `Campaign: ${recommendedProcessor.campaignName}` 
+                  : 'Default'}
+              </Badge>
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {cardknoxProcessors.length > 1 && (
+          <div className="space-y-2">
+            <Label>Payment Processor</Label>
+            <Select value={selectedProcessorId} onValueChange={setSelectedProcessorId}>
+              <SelectTrigger>
+                <SelectValue placeholder="Select processor" />
+              </SelectTrigger>
+              <SelectContent>
+                {cardknoxProcessors.map((processor) => (
+                  <SelectItem key={processor.id} value={processor.id}>
+                    {processor.account_name}
+                    {processor.id === recommendedProcessor?.processorAccountId && (
+                      <Badge variant="secondary" className="ml-2 text-xs">Recommended</Badge>
+                    )}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+
         <Tabs value={selectedTab} onValueChange={setSelectedTab} className="w-full">
           <TabsList className="grid w-full grid-cols-3">
             <TabsTrigger value="manual" className="flex items-center gap-2">
@@ -212,7 +291,7 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
             <TabsTrigger 
               value="stripe" 
               className="flex items-center gap-2"
-              disabled={!processorAccounts.some(p => p.payment_processors?.processor_type === 'stripe')}
+              disabled={!stripeProcessor}
             >
               <CreditCard className="h-4 w-4" />
               Stripe
@@ -220,7 +299,7 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
             <TabsTrigger 
               value="cardknox" 
               className="flex items-center gap-2"
-              disabled={!processorAccounts.some(p => p.payment_processors?.processor_type === 'cardknox')}
+              disabled={cardknoxProcessors.length === 0}
             >
               <CreditCard className="h-4 w-4" />
               Cardknox
@@ -327,11 +406,11 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
           </TabsContent>
 
           <TabsContent value="cardknox">
-            {processorAccounts.find(p => p.payment_processors?.processor_type === 'cardknox') ? (
+            {cardknoxProcessors.length > 0 ? (
               <CardknoxPaymentForm
                 invoiceId={invoice.id}
                 amount={invoice.balance_due}
-                processorAccountId={processorAccounts.find(p => p.payment_processors?.processor_type === 'cardknox')?.id}
+                processorAccountId={selectedProcessorId || cardknoxProcessors[0]?.id}
                 onSuccess={() => {
                   onPaymentRecorded();
                   onOpenChange(false);

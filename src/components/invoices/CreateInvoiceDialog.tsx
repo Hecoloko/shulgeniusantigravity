@@ -172,15 +172,19 @@ export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated, pres
 
       if (invoiceError) throw invoiceError;
 
-      // Create invoice items
-      const itemsToInsert = lineItems.map(item => ({
-        invoice_id: invoice.id,
-        item_id: item.item_id || null,
-        description: item.description,
-        quantity: item.quantity,
-        unit_price: item.unit_price,
-        total_amount: item.quantity * item.unit_price
-      }));
+      // Create invoice items with campaign_id from the selected item
+      const itemsToInsert = lineItems.map(item => {
+        const selectedItem = items.find(i => i.id === item.item_id);
+        return {
+          invoice_id: invoice.id,
+          item_id: item.item_id || null,
+          campaign_id: selectedItem?.campaign_id || null,
+          description: item.description,
+          quantity: item.quantity,
+          unit_price: item.unit_price,
+          total_amount: item.quantity * item.unit_price
+        };
+      });
 
       const { error: itemsError } = await supabase
         .from('invoice_items')
