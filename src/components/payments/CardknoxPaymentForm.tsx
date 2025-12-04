@@ -3,9 +3,8 @@ import IField from "@cardknox/react-ifields";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Loader2, CreditCard, Lock } from "lucide-react";
+import { Loader2, Lock } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
@@ -29,6 +28,9 @@ interface SolaConfig {
   softwareName: string;
   softwareVersion: string;
 }
+
+const CARD_TYPE = "card";
+const CVV_TYPE = "cvv";
 
 export function CardknoxPaymentForm({
   invoiceId,
@@ -97,6 +99,7 @@ export function CardknoxPaymentForm({
     iFieldstyle: {
       width: "100%",
       height: "44px",
+      boxSizing: "border-box" as const,
       border: "none",
       borderRadius: "0",
       padding: "10px 12px",
@@ -105,11 +108,12 @@ export function CardknoxPaymentForm({
       backgroundColor: "transparent",
       color: "inherit",
       outline: "none",
+      // fixes the ugly textarea look
+      overflow: "hidden",
+      resize: "none",
+      whiteSpace: "nowrap",
     },
   };
-
-  const CARD_TYPE = "card";
-  const CVV_TYPE = "cvv";
 
   const handleCardToken = useCallback((data: TokenData) => {
     console.log("Card token received:", data.xToken ? "yes" : "no");
@@ -152,7 +156,7 @@ export function CardknoxPaymentForm({
       const originalResolver = cardTokenResolverRef.current;
       cardTokenResolverRef.current = (token: string) => {
         clearTimeout(timeout);
-        originalResolver(token);
+        if (originalResolver) originalResolver(token);
       };
 
       cardFieldRef.current.getToken();
@@ -176,7 +180,7 @@ export function CardknoxPaymentForm({
       const originalResolver = cvvTokenResolverRef.current;
       cvvTokenResolverRef.current = (token: string) => {
         clearTimeout(timeout);
-        originalResolver(token);
+        if (originalResolver) originalResolver(token);
       };
 
       cvvFieldRef.current.getToken();
