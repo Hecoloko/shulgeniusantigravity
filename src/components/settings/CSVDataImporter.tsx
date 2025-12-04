@@ -4,9 +4,67 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Loader2, Upload, CheckCircle2, XCircle, Download } from "lucide-react";
+import { Loader2, Upload, CheckCircle2, XCircle, Download, FileText } from "lucide-react";
 import { toast } from "sonner";
 import { exportToCSV, formatDateForExport, formatCurrencyForExport } from "@/lib/export-utils";
+
+// Template definitions for each import type
+const TEMPLATES = {
+  people: {
+    filename: 'people_template.csv',
+    headers: ['ID', 'First Name', 'Last Name', 'Email', 'Phone', 'Mobile', 'Cell', 'Address', 'City', 'State', 'Zip', 'Country', 'Title', 'Spouse First Name', 'Spouse Last Name', 'Hebrew Name', 'Kohen/Levi/Yisroel', 'Date of Birth', 'Hebrew Birthday', 'Yahrzeit Date', 'Yahrzeit Hebrew', 'Tags', 'Subscriptions', 'Balance', 'Last Donation', 'Last Donation Date', 'Notes'],
+    sample: ['1001', 'John', 'Smith', 'john@example.com', '(555) 123-4567', '(555) 987-6543', '', '123 Main St', 'Brooklyn', 'NY', '11201', 'USA', 'Mr.', 'Jane', 'Smith', 'Yochanan', 'Yisroel', '1980-01-15', '', '', '', 'Member;Board', 'Annual Membership', '0', '100', '2024-01-01', ''],
+  },
+  invoices: {
+    filename: 'invoices_template.csv',
+    headers: ['Invoice Number', 'Name', 'First Name', 'Last Name', 'Email', 'Phone', 'Cell', 'Campaign', 'Tags', 'Total', 'Balance', 'Paid', 'Date', 'Notes', 'Member ID'],
+    sample: ['1001', 'Smith, John', 'John', 'Smith', 'john@example.com', '(555) 123-4567', '', 'Membership', 'Annual', '500', '500', 'FALSE', '2024-01-01', 'Annual membership dues', ''],
+  },
+  invoice_items: {
+    filename: 'invoice_items_template.csv',
+    headers: ['Item', 'Parsha / Chodesh', 'Date', 'Name', 'Phone', 'Mobile', 'For Invoice', 'Campaign', 'Notes', 'Tags', 'Total'],
+    sample: ['Membership', '', '2024-01-01', 'Smith, John', '(555) 123-4567', '', '1001', 'Membership', 'Annual dues', '', '500'],
+  },
+  payments: {
+    filename: 'payments_template.csv',
+    headers: ['Name', 'Payment Method', 'Amount', 'Date', 'Note', 'Campaign', 'For Invoice', 'Balance Before', 'Balance After', 'Payment Processor', 'Transaction ID', 'Raw Response'],
+    sample: ['Smith, John', 'Credit Card', '100', '2024-01-15', 'Monthly payment', 'Membership', '1001', '500', '400', 'Cardknox', 'TXN123456', ''],
+  },
+  subscriptions: {
+    filename: 'subscriptions_template.csv',
+    headers: ['Subscription Name', 'Price', 'Recurring Period', 'Active', 'Auto Renew', 'Default', 'Group', 'Description', 'Hidden', 'Sort'],
+    sample: ['Annual Membership', '500', 'yearly', 'TRUE', 'TRUE', 'TRUE', 'Membership', 'Annual synagogue membership', 'FALSE', '1'],
+  },
+  kibbudim: {
+    filename: 'kibbudim_template.csv',
+    headers: ['Member', 'Kibbud', 'Parsha/Chodesh', 'Year', 'Date', 'Mi Sheberach', 'Bought By', 'Price', 'Reason', 'Kibbud Tag'],
+    sample: ['Smith, John', 'Aliyah - Shlishi', 'Bereishis', '5785', '2024-10-05', '', 'Smith, John', '100', '', 'Aliyah'],
+  },
+  line_items: {
+    filename: 'line_items_products_template.csv',
+    headers: ['Name', 'Hebrew Description', 'Default Campaign', 'Active', 'Kibbud'],
+    sample: ['Aliyah - Shlishi', 'שלישי', 'Aliyahs', 'TRUE', 'TRUE'],
+  },
+};
+
+const downloadTemplate = (templateKey: keyof typeof TEMPLATES) => {
+  const template = TEMPLATES[templateKey];
+  const csvContent = [
+    template.headers.join(','),
+    template.sample.map(val => val.includes(',') ? `"${val}"` : val).join(','),
+  ].join('\n');
+  
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = template.filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+  toast.success(`Downloaded ${template.filename}`);
+};
 
 export function CSVDataImporter() {
   const [loading, setLoading] = useState(false);
@@ -504,15 +562,25 @@ export function CSVDataImporter() {
           <div className="space-y-2 p-4 border rounded-lg">
             <div className="flex items-center justify-between">
               <Label htmlFor="people" className="text-base font-medium">People / Members</Label>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={exportPeople}
-                disabled={exporting === 'people'}
-              >
-                {exporting === 'people' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-                <span className="ml-1">Export</span>
-              </Button>
+              <div className="flex gap-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => downloadTemplate('people')}
+                  title="Download Template"
+                >
+                  <FileText className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={exportPeople}
+                  disabled={exporting === 'people'}
+                >
+                  {exporting === 'people' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                  <span className="ml-1">Export</span>
+                </Button>
+              </div>
             </div>
             <input
               id="people"
@@ -531,15 +599,25 @@ export function CSVDataImporter() {
           <div className="space-y-2 p-4 border rounded-lg">
             <div className="flex items-center justify-between">
               <Label htmlFor="invoices" className="text-base font-medium">Invoices</Label>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={exportInvoices}
-                disabled={exporting === 'invoices'}
-              >
-                {exporting === 'invoices' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-                <span className="ml-1">Export</span>
-              </Button>
+              <div className="flex gap-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => downloadTemplate('invoices')}
+                  title="Download Template"
+                >
+                  <FileText className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={exportInvoices}
+                  disabled={exporting === 'invoices'}
+                >
+                  {exporting === 'invoices' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                  <span className="ml-1">Export</span>
+                </Button>
+              </div>
             </div>
             <input
               id="invoices"
@@ -558,15 +636,25 @@ export function CSVDataImporter() {
           <div className="space-y-2 p-4 border rounded-lg">
             <div className="flex items-center justify-between">
               <Label htmlFor="invoice_items" className="text-base font-medium">Invoice Line Items</Label>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={exportInvoiceItems}
-                disabled={exporting === 'invoice_items'}
-              >
-                {exporting === 'invoice_items' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-                <span className="ml-1">Export</span>
-              </Button>
+              <div className="flex gap-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => downloadTemplate('invoice_items')}
+                  title="Download Template"
+                >
+                  <FileText className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={exportInvoiceItems}
+                  disabled={exporting === 'invoice_items'}
+                >
+                  {exporting === 'invoice_items' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                  <span className="ml-1">Export</span>
+                </Button>
+              </div>
             </div>
             <input
               id="invoice_items"
@@ -585,15 +673,25 @@ export function CSVDataImporter() {
           <div className="space-y-2 p-4 border rounded-lg">
             <div className="flex items-center justify-between">
               <Label htmlFor="payments" className="text-base font-medium">Payments</Label>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={exportPayments}
-                disabled={exporting === 'payments'}
-              >
-                {exporting === 'payments' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-                <span className="ml-1">Export</span>
-              </Button>
+              <div className="flex gap-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => downloadTemplate('payments')}
+                  title="Download Template"
+                >
+                  <FileText className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={exportPayments}
+                  disabled={exporting === 'payments'}
+                >
+                  {exporting === 'payments' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                  <span className="ml-1">Export</span>
+                </Button>
+              </div>
             </div>
             <input
               id="payments"
@@ -612,15 +710,25 @@ export function CSVDataImporter() {
           <div className="space-y-2 p-4 border rounded-lg">
             <div className="flex items-center justify-between">
               <Label htmlFor="subscriptions" className="text-base font-medium">Subscriptions</Label>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={exportSubscriptions}
-                disabled={exporting === 'subscriptions'}
-              >
-                {exporting === 'subscriptions' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-                <span className="ml-1">Export</span>
-              </Button>
+              <div className="flex gap-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => downloadTemplate('subscriptions')}
+                  title="Download Template"
+                >
+                  <FileText className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={exportSubscriptions}
+                  disabled={exporting === 'subscriptions'}
+                >
+                  {exporting === 'subscriptions' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                  <span className="ml-1">Export</span>
+                </Button>
+              </div>
             </div>
             <input
               id="subscriptions"
@@ -639,15 +747,25 @@ export function CSVDataImporter() {
           <div className="space-y-2 p-4 border rounded-lg">
             <div className="flex items-center justify-between">
               <Label htmlFor="kibbudim" className="text-base font-medium">Kibbudim / Aliyahs</Label>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={exportKibbudim}
-                disabled={exporting === 'kibbudim'}
-              >
-                {exporting === 'kibbudim' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-                <span className="ml-1">Export</span>
-              </Button>
+              <div className="flex gap-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => downloadTemplate('kibbudim')}
+                  title="Download Template"
+                >
+                  <FileText className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={exportKibbudim}
+                  disabled={exporting === 'kibbudim'}
+                >
+                  {exporting === 'kibbudim' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                  <span className="ml-1">Export</span>
+                </Button>
+              </div>
             </div>
             <input
               id="kibbudim"
@@ -666,15 +784,25 @@ export function CSVDataImporter() {
           <div className="space-y-2 p-4 border rounded-lg">
             <div className="flex items-center justify-between">
               <Label htmlFor="line_items" className="text-base font-medium">Line Items (Products)</Label>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={exportLineItems}
-                disabled={exporting === 'line_items'}
-              >
-                {exporting === 'line_items' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-                <span className="ml-1">Export</span>
-              </Button>
+              <div className="flex gap-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => downloadTemplate('line_items')}
+                  title="Download Template"
+                >
+                  <FileText className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={exportLineItems}
+                  disabled={exporting === 'line_items'}
+                >
+                  {exporting === 'line_items' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                  <span className="ml-1">Export</span>
+                </Button>
+              </div>
             </div>
             <input
               id="line_items"
