@@ -38,6 +38,7 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
 
   // Validation state
   const iFieldsKeyValidation = validateIFieldsKey(cardknoxIFieldsKey);
+  const keyMatchValidation = validateKeyMatch(cardknoxIFieldsKey, cardknoxApiKey);
 
   // Fetch processors on mount
   useEffect(() => {
@@ -90,6 +91,49 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
         valid: false, 
         warning: "iFields key should start with 'ifields_'. Please check your Cardknox portal for the correct key." 
       };
+    }
+    
+    return { valid: true };
+  }
+
+  function validateKeyMatch(ifieldsKey: string, apiKey: string): { valid: boolean; warning?: string } {
+    if (!ifieldsKey || !apiKey) return { valid: true };
+    
+    // Extract account name from iFields key (after 'ifields_' and before the hex id)
+    // Pattern: ifields_accountnameHEXID or accountnameHEXID
+    const ifieldsMatch = ifieldsKey.match(/^ifields_([a-zA-Z]+)/);
+    const apiMatch = apiKey.match(/^([a-zA-Z]+)/);
+    
+    if (!ifieldsMatch || !apiMatch) return { valid: true }; // Can't validate format
+    
+    const ifieldsAccountName = ifieldsMatch[1].toLowerCase();
+    const apiAccountName = apiMatch[1].toLowerCase();
+    
+    // Check if account names match
+    if (ifieldsAccountName !== apiAccountName) {
+      return {
+        valid: false,
+        warning: `Account name mismatch! iFields key appears to be for "${ifieldsAccountName}" but API key is for "${apiAccountName}". Both keys must be from the SAME Cardknox account.`
+      };
+    }
+    
+    // Try to extract and compare hex identifiers for more precise matching
+    // iFields format: ifields_accountnameHEXID (hex is usually 24+ chars)
+    // API format: accountnameHEXID
+    const ifieldsHexMatch = ifieldsKey.match(/^ifields_[a-zA-Z]+([a-f0-9]{20,})$/i);
+    const apiHexMatch = apiKey.match(/^[a-zA-Z]+([a-f0-9]{20,})$/i);
+    
+    if (ifieldsHexMatch && apiHexMatch) {
+      const ifieldsHex = ifieldsHexMatch[1].toLowerCase();
+      const apiHex = apiHexMatch[1].toLowerCase();
+      
+      // The hex IDs should match for keys from the same account
+      if (ifieldsHex !== apiHex) {
+        return {
+          valid: false,
+          warning: `Key ID mismatch detected! The iFields key and API key appear to be from different Cardknox sub-accounts or key pairs. Both keys must come from the same merchant account in your Cardknox portal.`
+        };
+      }
     }
     
     return { valid: true };
@@ -182,6 +226,11 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
       
       if (!iFieldsKeyValidation.valid) {
         toast.error("Please fix the iFields key validation errors before saving");
+        return;
+      }
+      
+      if (!keyMatchValidation.valid) {
+        toast.error("The iFields key and API key appear to be from different accounts. Both must be from the same Cardknox merchant account.");
         return;
       }
     }
@@ -371,11 +420,22 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
                   }}
                   placeholder="e.g., youraccountname..."
                   disabled={loading}
+                  className={!keyMatchValidation.valid ? "border-destructive" : ""}
                 />
                 <p className="text-xs text-muted-foreground">
                   Your merchant account key - used for processing payments
                 </p>
               </div>
+
+              {/* Key Match Validation Warning */}
+              {!keyMatchValidation.valid && keyMatchValidation.warning && (
+                <Alert variant="destructive">
+                  <AlertTriangle className="h-4 w-4" />
+                  <AlertDescription className="text-sm">
+                    {keyMatchValidation.warning}
+                  </AlertDescription>
+                </Alert>
+              )}
 
               {/* Test Connection Button */}
               <div className="flex items-center gap-2">
@@ -383,7 +443,7 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
                   type="button"
                   variant="outline"
                   onClick={handleTestConnection}
-                  disabled={loading || testing || !cardknoxIFieldsKey || !cardknoxApiKey}
+                  disabled={loading || testing || !cardknoxIFieldsKey || !cardknoxApiKey || !keyMatchValidation.valid}
                   className="flex-1"
                 >
                   {testing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -454,7 +514,7 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>
               Cancel
             </Button>
-            <Button type="submit" disabled={loading || (selectedProcessorType === 'cardknox' && !iFieldsKeyValidation.valid)} className="bg-gradient-primary">
+            <Button type="submit" disabled={loading || (selectedProcessorType === 'cardknox' && (!iFieldsKeyValidation.valid || !keyMatchValidation.valid))} className="bg-gradient-primary">
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {editingProcessor ? 'Update' : 'Add'} Processor
             </Button>
