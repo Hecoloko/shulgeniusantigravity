@@ -40,6 +40,7 @@ serve(async (req) => {
     }
 
     console.log('Adding encrypted credentials for processor:', processor_account_id);
+    console.log('Credentials keys:', Object.keys(credentials));
 
     // Validate that user has permission to update this processor account
     const { data: processorAccount, error: fetchError } = await supabase
@@ -49,6 +50,7 @@ serve(async (req) => {
       .single();
 
     if (fetchError || !processorAccount) {
+      console.error('Processor account fetch error:', fetchError);
       throw new Error('Processor account not found');
     }
 
@@ -60,12 +62,15 @@ serve(async (req) => {
       .single();
 
     if (userError || !userData) {
+      console.error('User fetch error:', userError);
       throw new Error('User not found');
     }
 
     if (userData.shul_id !== processorAccount.shul_id) {
       throw new Error('Unauthorized: User does not belong to this shul');
     }
+
+    console.log('Authorization verified, calling encryption function...');
 
     // Call the encryption function
     const { data: encryptResult, error: encryptError } = await supabase
@@ -74,13 +79,27 @@ serve(async (req) => {
         p_credentials: credentials
       });
 
+    console.log('Encryption RPC result:', { encryptResult, encryptError });
+
     if (encryptError) {
-      console.error('Encryption error:', encryptError);
+      console.error('Encryption RPC error:', encryptError);
       throw new Error('Failed to encrypt credentials: ' + encryptError.message);
     }
 
-    if (!encryptResult) {
-      throw new Error('Encryption failed');
+    if (encryptResult !== true) {
+      console.error('Encryption returned false - checking pgsodium availability...');
+      
+      // Try to get more info by checking if key was created
+      const { data: keyCheck, error: keyError } = await supabase
+        .from('processor_accounts')
+        .select('key_id, encrypted_credentials, nonce')
+        .eq('id', processor_account_id)
+        .single();
+      
+      console.log('Processor account state after encryption attempt:', keyCheck);
+      if (keyError) console.error('Key check error:', keyError);
+      
+      throw new Error('Encryption failed - pgsodium may not be available or configured correctly');
     }
 
     console.log('Successfully encrypted and stored credentials');
