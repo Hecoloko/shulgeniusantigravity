@@ -100,23 +100,24 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
     if (!ifieldsKey || !apiKey) return { valid: true };
     
     // Extract account name from iFields key (after 'ifields_' prefix)
+    // The account name ends when we hit digits (hex IDs can start with a-f letters)
     // Format: ifields_ACCOUNTNAME + hex identifier
-    // The account name is the alphabetic portion after "ifields_"
     const ifieldsMatch = ifieldsKey.match(/^ifields_([a-zA-Z]+)/);
-    const apiMatch = apiKey.match(/^([a-zA-Z]+)/);
     
-    if (!ifieldsMatch || !apiMatch) return { valid: true }; // Can't validate format
+    if (!ifieldsMatch) return { valid: true }; // Can't validate format
     
     const ifieldsAccountName = ifieldsMatch[1].toLowerCase();
-    const apiAccountName = apiMatch[1].toLowerCase();
     
-    // Only check that account names match
-    // NOTE: The hex IDs after the account name are DIFFERENT between iFields and Transaction keys
-    // This is normal - they're just different key identifiers for the same account
-    if (ifieldsAccountName !== apiAccountName) {
+    // The API key should START with the same account name
+    // We don't use regex here because hex can start with letters (a-f)
+    if (!apiKey.toLowerCase().startsWith(ifieldsAccountName)) {
+      // Extract what we think is the API account name for the error message
+      const apiMatch = apiKey.match(/^([a-zA-Z]+)/);
+      const apiAccountName = apiMatch ? apiMatch[1].toLowerCase() : 'unknown';
+      
       return {
         valid: false,
-        warning: `Account name mismatch! iFields key appears to be for "${ifieldsAccountName}" but API key is for "${apiAccountName}". Both keys must be from the SAME Cardknox account.`
+        warning: `Account name mismatch! iFields key is for "${ifieldsAccountName}" but API key appears to start with "${apiAccountName}". Both keys must be from the SAME Cardknox account.`
       };
     }
     
