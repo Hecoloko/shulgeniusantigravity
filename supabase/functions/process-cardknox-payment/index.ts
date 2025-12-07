@@ -6,15 +6,16 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+const SOLA_API_BASE = "https://api-sandbox.solapayments.com/v2";
+
 /**
  * Process Cardknox/Sola Payment Edge Function
  * 
  * Architecture:
  * 1. Frontend uses iFields key to tokenize card data -> returns SUT (Single-Use Token)
- * 2. Backend uses Transaction key (xKey) to process payment with SUT
- * 3. SUT is sent as xCardNum (NOT xToken) per Sola API docs
- * 4. CVV SUT is sent as xCVV
- * 5. Credentials are decrypted from Supabase Vault
+ * 2. For recurring/save card: Create Sola Customer, then CreatePaymentMethod with token
+ * 3. Process payment via Cardknox Gateway API
+ * 4. Store CustomerId and PaymentMethodId for recurring charges
  */
 serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -60,6 +61,8 @@ serve(async (req) => {
     console.log("Invoice ID:", invoice_id);
     console.log("Processor Account ID:", processor_account_id);
     console.log("Amount:", amount);
+    console.log("Name:", name);
+    console.log("Save card requested:", save_card ? "YES" : "NO");
 
     // Extract SUT token - iFields may return "cardNumber;sut_xxx" or just "sut_xxx"
     const extractSUT = (rawToken: string): string => {
@@ -82,7 +85,7 @@ serve(async (req) => {
     // Fetch invoice with person details
     const { data: invoice, error: invoiceError } = await supabase
       .from("invoices")
-      .select("*, people:person_id(id, email, first_name, last_name)")
+      .select("*, people:person_id(id, email, first_name, last_name, phone, cell)")
       .eq("id", invoice_id)
       .single();
 
@@ -119,7 +122,6 @@ serve(async (req) => {
     }
 
     console.log("Credentials decrypted successfully");
-    console.log("Credential keys:", Object.keys(credentials));
 
     // Extract and validate Transaction Key (xKey)
     const xKey = String(credentials.xKey || "").trim();
@@ -143,7 +145,110 @@ serve(async (req) => {
     const firstName = nameParts[0] || invoice.people?.first_name || "";
     const lastName = nameParts.slice(1).join(" ") || invoice.people?.last_name || "";
 
-    // Build Cardknox Gateway API request
+    // ========================================
+    // SOLA CUSTOMER & PAYMENT METHOD CREATION
+    // For save_card: Create customer, then payment method
+    // ========================================
+    let solaCustomerId: string | null = null;
+    let solaPaymentMethodId: string | null = null;
+
+    if (save_card) {
+      console.log("=== CREATING SOLA CUSTOMER ===");
+      
+      // Check if customer already exists for this person/processor
+      const { data: existingMethod } = await supabase
+        .from("payment_methods")
+        .select("sola_customer_id")
+        .eq("person_id", invoice.person_id)
+        .eq("processor_account_id", processor_account_id)
+        .not("sola_customer_id", "is", null)
+        .limit(1)
+        .single();
+
+      if (existingMethod?.sola_customer_id) {
+        solaCustomerId = existingMethod.sola_customer_id;
+        console.log("Using existing Sola customer:", solaCustomerId);
+      } else {
+        // Create new Sola customer
+        const customerPayload = {
+          SoftwareName: xSoftwareName,
+          SoftwareVersion: xSoftwareVersion,
+          xKey: xKey,
+          FirstName: firstName,
+          LastName: lastName,
+          Email: invoice.people?.email || "",
+          Phone: invoice.people?.phone || invoice.people?.cell || "",
+          Street: zip || "",  // Using zip as street for now
+          Zip: zip || "",
+        };
+
+        console.log("Creating Sola customer:", { FirstName: firstName, LastName: lastName, Email: invoice.people?.email });
+
+        try {
+          const customerResponse = await fetch(`${SOLA_API_BASE}/CreateCustomer`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(customerPayload),
+          });
+
+          const customerResult = await customerResponse.json();
+          console.log("Sola CreateCustomer response:", JSON.stringify(customerResult));
+
+          if (customerResult.CustomerId) {
+            solaCustomerId = customerResult.CustomerId;
+            console.log("Sola customer created:", solaCustomerId);
+          } else {
+            console.warn("Failed to create Sola customer:", customerResult);
+          }
+        } catch (err) {
+          console.error("Sola CreateCustomer error:", err);
+        }
+      }
+
+      // Create payment method if we have a customer
+      if (solaCustomerId) {
+        console.log("=== CREATING SOLA PAYMENT METHOD ===");
+        
+        const paymentMethodPayload = {
+          SoftwareName: xSoftwareName,
+          SoftwareVersion: xSoftwareVersion,
+          xKey: xKey,
+          CustomerId: solaCustomerId,
+          Token: cardSUT,  // The SUT token from iFields
+          TokenType: "CC",
+          TokenAlias: `${firstName}'s Card`,
+          SetAsDefault: true,
+          Street: zip || "",
+          Zip: zip || "",
+        };
+
+        console.log("Creating Sola payment method for customer:", solaCustomerId);
+
+        try {
+          const pmResponse = await fetch(`${SOLA_API_BASE}/CreatePaymentMethod`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(paymentMethodPayload),
+          });
+
+          const pmResult = await pmResponse.json();
+          console.log("Sola CreatePaymentMethod response:", JSON.stringify(pmResult));
+
+          if (pmResult.PaymentMethodId) {
+            solaPaymentMethodId = pmResult.PaymentMethodId;
+            console.log("Sola payment method created:", solaPaymentMethodId);
+          } else {
+            console.warn("Failed to create Sola payment method:", pmResult);
+          }
+        } catch (err) {
+          console.error("Sola CreatePaymentMethod error:", err);
+        }
+      }
+    }
+
+    // ========================================
+    // PROCESS PAYMENT VIA CARDKNOX GATEWAY
+    // ========================================
     const cardknoxPayload: Record<string, string> = {
       xKey: xKey,
       xVersion: "5.0.0",
@@ -177,8 +282,9 @@ serve(async (req) => {
     console.log("=== CARDKNOX API REQUEST ===");
     console.log("xCommand:", cardknoxPayload.xCommand);
     console.log("xAmount:", cardknoxPayload.xAmount);
+    console.log("xBillFirstName:", cardknoxPayload.xBillFirstName);
+    console.log("xBillLastName:", cardknoxPayload.xBillLastName);
     console.log("Using test card:", isSandbox ? "YES" : "NO");
-    console.log("xCardNum (first 10):", cardknoxPayload.xCardNum.substring(0, 10) + "...");
 
     // Call Cardknox Gateway API
     const cardknoxResponse = await fetch("https://x1.cardknox.com/gatewayjson", {
@@ -226,8 +332,9 @@ serve(async (req) => {
           card_type: result.xCardType,
           avs_result: result.xAvsResult,
           cvv_result: result.xCvvResult,
-          // Store vault token for recurring charges
           vault_token: result.xToken || null,
+          sola_customer_id: solaCustomerId,
+          sola_payment_method_id: solaPaymentMethodId,
         },
       })
       .select()
@@ -273,11 +380,11 @@ serve(async (req) => {
         .eq("id", invoice.person_id);
     }
 
-    // Save vault token for future recurring charges if requested
-    if (save_card && result.xToken && campaign_id) {
-      console.log("Saving vault token for recurring charges...");
+    // Save payment method for recurring charges
+    if (save_card && (solaPaymentMethodId || result.xToken)) {
+      console.log("Saving payment method for recurring charges...");
       
-      // Check if payment method already exists for this person/processor
+      // Check if payment method already exists
       const { data: existingMethod } = await supabase
         .from("payment_methods")
         .select("id")
@@ -287,17 +394,20 @@ serve(async (req) => {
         .single();
 
       if (!existingMethod) {
-        // Create new payment method with vault token
         await supabase.from("payment_methods").insert({
           person_id: invoice.person_id,
           processor_account_id: processor_account_id,
-          sola_payment_method_id: result.xToken,  // Vault token for recurring
+          sola_customer_id: solaCustomerId,
+          sola_payment_method_id: solaPaymentMethodId || result.xToken,
           last4: result.xMaskedCardNumber?.slice(-4) || null,
           brand: result.xCardType || null,
-          cardholder_name: name || null,
+          cardholder_name: name || `${firstName} ${lastName}`,
           is_default: true,
         });
-        console.log("Payment method saved for recurring charges");
+        console.log("Payment method saved:", { 
+          customer: solaCustomerId, 
+          method: solaPaymentMethodId || result.xToken 
+        });
       }
     }
 
@@ -310,7 +420,8 @@ serve(async (req) => {
         transaction_id: result.xRefNum,
         amount: amount,
         status: "completed",
-        vault_token: result.xToken ? "saved" : null,
+        sola_customer_id: solaCustomerId,
+        sola_payment_method_id: solaPaymentMethodId,
       }),
       {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
