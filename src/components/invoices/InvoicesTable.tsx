@@ -3,14 +3,15 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { DollarSign, Mail, MessageSquare, Phone, ExternalLink, Download, Check, X, Eye } from "lucide-react";
-import { useState } from "react";
+import { DollarSign, Mail, MessageSquare, Phone, ExternalLink, Download, Check, X, Eye, Link, Copy } from "lucide-react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { InvoiceDetailDialog } from "./InvoiceDetailDialog";
 import { RecordPaymentDialog } from "./RecordPaymentDialog";
 import { QuickActionsDropdown, QuickAction } from "@/components/ui/quick-actions-dropdown";
 import { ColumnVisibilityDropdown, ColumnConfig } from "@/components/ui/column-visibility-dropdown";
 import { exportToCSV, formatDateForExport, formatCurrencyForExport } from "@/lib/export-utils";
+import { generateInvoicePaymentUrl, generatePaymentMessage, copyPaymentLink } from "@/lib/invoice-utils";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,6 +31,7 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
   const [selectedInvoice, setSelectedInvoice] = useState<any | null>(null);
   const [paymentInvoice, setPaymentInvoice] = useState<any | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [shulSlug, setShulSlug] = useState<string | null>(null);
   const [columnConfig, setColumnConfig] = useState<ColumnConfig[]>([
     { key: 'invoice_number', label: 'Invoice #', visible: true },
     { key: 'name', label: 'Name', visible: true },
@@ -41,6 +43,33 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
     { key: 'date', label: 'Date', visible: true },
     { key: 'actions', label: 'Actions', visible: true },
   ]);
+
+  // Fetch shul slug for payment links
+  useEffect(() => {
+    const fetchShulSlug = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const { data: userData } = await supabase
+          .from('users')
+          .select('shul_id')
+          .eq('id', user.id)
+          .single();
+        
+        if (userData?.shul_id) {
+          const { data: shulData } = await supabase
+            .from('shuls')
+            .select('slug')
+            .eq('id', userData.shul_id)
+            .single();
+          
+          if (shulData?.slug) {
+            setShulSlug(shulData.slug);
+          }
+        }
+      }
+    };
+    fetchShulSlug();
+  }, []);
 
   const toggleColumn = (key: string) => {
     setColumnConfig(prev => 
@@ -160,12 +189,70 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
   };
 
   const getQuickActions = (invoice: any): QuickAction[] => {
+    const paymentUrl = shulSlug ? generateInvoicePaymentUrl(shulSlug, invoice.id) : null;
+    const shulName = 'our organization'; // Will be shown in message
+    
     const actions: QuickAction[] = [
       {
         label: "View details",
         icon: <Eye className="h-4 w-4" />,
         onClick: () => setSelectedInvoice(invoice),
       },
+    ];
+
+    // Add payment link actions if invoice is unpaid and slug available
+    if (invoice.status !== 'paid' && (invoice.balance_due || 0) > 0 && paymentUrl) {
+      actions.push({
+        label: "Copy payment link",
+        icon: <Copy className="h-4 w-4" />,
+        onClick: async () => {
+          const success = await copyPaymentLink(paymentUrl);
+          if (success) {
+            toast.success("Payment link copied to clipboard");
+          } else {
+            toast.error("Failed to copy link");
+          }
+        },
+      });
+      
+      actions.push({
+        label: "Send payment link (WhatsApp)",
+        icon: <Link className="h-4 w-4" />,
+        onClick: () => {
+          const phone = invoice.people?.mobile || invoice.people?.phone;
+          const message = generatePaymentMessage(
+            shulName,
+            invoice.invoice_number,
+            invoice.balance_due || invoice.total_amount || 0,
+            paymentUrl
+          );
+          const cleanPhone = phone?.replace(/\D/g, '') || '';
+          const url = cleanPhone 
+            ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`
+            : `https://wa.me/?text=${encodeURIComponent(message)}`;
+          window.open(url, '_blank');
+        },
+      });
+
+      actions.push({
+        label: "Send payment link (SMS)",
+        icon: <Phone className="h-4 w-4" />,
+        onClick: () => {
+          const phone = invoice.people?.mobile || invoice.people?.phone;
+          const message = generatePaymentMessage(
+            shulName,
+            invoice.invoice_number,
+            invoice.balance_due || invoice.total_amount || 0,
+            paymentUrl
+          );
+          const cleanPhone = phone?.replace(/\D/g, '') || '';
+          window.location.href = `sms:${cleanPhone}?body=${encodeURIComponent(message)}`;
+        },
+        disabled: !invoice.people?.mobile && !invoice.people?.phone,
+      });
+    }
+
+    actions.push(
       {
         label: "Download",
         icon: <Download className="h-4 w-4" />,
@@ -178,7 +265,11 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
         icon: <Mail className="h-4 w-4" />,
         onClick: () => {
           const email = invoice.people?.email;
-          if (email) {
+          if (email && paymentUrl) {
+            const subject = `Invoice ${invoice.invoice_number} - Payment Due`;
+            const body = `Hi ${invoice.people?.first_name || ''},\n\nYou have an invoice (#${invoice.invoice_number}) for $${(invoice.balance_due || invoice.total_amount || 0).toFixed(2)}.\n\nPay securely online: ${paymentUrl}\n\nThank you!`;
+            window.open(`mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, '_blank');
+          } else if (email) {
             window.open(`mailto:${email}?subject=Invoice ${invoice.invoice_number}`, '_blank');
           }
         },
@@ -209,8 +300,8 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
           }
         },
         disabled: !invoice.people?.mobile && !invoice.people?.phone,
-      },
-    ];
+      }
+    );
 
     if (invoice.status !== 'paid') {
       actions.push({
