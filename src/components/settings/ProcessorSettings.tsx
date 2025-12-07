@@ -45,12 +45,33 @@ export function ProcessorSettings() {
 
   const fetchProcessors = async () => {
     try {
+      // Get current user's shul_id first
+      const { data: userData } = await supabase.auth.getUser();
+      if (!userData.user) {
+        setLoading(false);
+        return;
+      }
+
+      const { data: userInfo } = await supabase
+        .from('users')
+        .select('shul_id')
+        .eq('id', userData.user.id)
+        .single();
+
+      if (!userInfo?.shul_id) {
+        setLoading(false);
+        return;
+      }
+
+      // Only fetch Cardknox processors for the current shul
       const { data, error } = await supabase
         .from('processor_accounts')
         .select(`
           *,
-          processor:payment_processors(name, processor_type)
+          processor:payment_processors!inner(name, processor_type)
         `)
+        .eq('shul_id', userInfo.shul_id)
+        .eq('processor.processor_type', 'cardknox')
         .order('account_name');
 
       if (error) throw error;

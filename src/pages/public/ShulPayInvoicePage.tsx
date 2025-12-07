@@ -165,21 +165,27 @@ export default function ShulPayInvoicePage() {
     try {
       let processorAccountId: string | null = null;
 
-      // Try to get campaign's primary processor
+      // Try to get campaign's primary processor (must be Cardknox)
       if (campaignId) {
         const { data: campaignProcessor } = await supabase
           .from('campaign_processors')
-          .select('processor_account_id')
+          .select(`
+            processor_account_id,
+            processor_account:processor_accounts!processor_account_id(
+              id,
+              processor:payment_processors(processor_type)
+            )
+          `)
           .eq('campaign_id', campaignId)
           .eq('is_primary', true)
           .single();
 
-        if (campaignProcessor) {
+        if (campaignProcessor?.processor_account?.processor?.processor_type === 'cardknox') {
           processorAccountId = campaignProcessor.processor_account_id;
         }
       }
 
-      // Fallback to default processor
+      // Fallback to default processor (must be Cardknox)
       if (!processorAccountId) {
         const { data: settings } = await supabase
           .from('settings')
@@ -189,22 +195,32 @@ export default function ShulPayInvoicePage() {
           .single();
 
         if (settings?.setting_value) {
-          processorAccountId = settings.setting_value as string;
+          const settingValue = String(settings.setting_value);
+          // Verify it's a Cardknox processor
+          const { data: processor } = await supabase
+            .from('processor_accounts')
+            .select('id, processor:payment_processors(processor_type)')
+            .eq('id', settingValue)
+            .single();
+
+          if (processor?.processor?.processor_type === 'cardknox') {
+            processorAccountId = settingValue;
+          }
         }
       }
 
-      // Last fallback - any active processor
+      // Last fallback - any active Cardknox processor for this shul
       if (!processorAccountId) {
-        const { data: anyProcessor } = await supabase
+        const { data: cardknoxProcessors } = await supabase
           .from('processor_accounts')
-          .select('id')
+          .select('id, processor:payment_processors!inner(processor_type)')
           .eq('shul_id', shul.id)
           .eq('is_active', true)
-          .limit(1)
-          .single();
+          .eq('processor.processor_type', 'cardknox')
+          .limit(1);
 
-        if (anyProcessor) {
-          processorAccountId = anyProcessor.id;
+        if (cardknoxProcessors && cardknoxProcessors.length > 0) {
+          processorAccountId = cardknoxProcessors[0].id;
         }
       }
 
