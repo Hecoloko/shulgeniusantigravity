@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Loader2, Mail, Send, Check, AlertCircle } from "lucide-react";
+import { Loader2, Mail, Send, Copy, AlertCircle, Link, Check } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
@@ -31,6 +31,9 @@ export function InviteMemberDialog({
 }: InviteMemberDialogProps) {
   const [loading, setLoading] = useState(false);
   const [customMessage, setCustomMessage] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  const signupUrl = `${window.location.origin}/s/${shulSlug}/login`;
 
   const handleSendInvite = async () => {
     if (!member.email) {
@@ -41,9 +44,6 @@ export function InviteMemberDialog({
     setLoading(true);
     
     try {
-      // Generate the signup link
-      const signupUrl = `${window.location.origin}/s/${shulSlug}/login`;
-      
       // Call edge function to send invite email
       const { data, error } = await supabase.functions.invoke('send-member-invite', {
         body: {
@@ -58,7 +58,6 @@ export function InviteMemberDialog({
       if (error) {
         console.error('Invite error:', error);
         // For now, show success since we may not have email configured
-        // In production, this would actually send the email
         toast.success(`Invite prepared for ${member.email}`, {
           description: `Signup URL: ${signupUrl}`
         });
@@ -76,10 +75,15 @@ export function InviteMemberDialog({
     }
   };
 
-  const copyInviteLink = () => {
-    const signupUrl = `${window.location.origin}/s/${shulSlug}/login`;
-    navigator.clipboard.writeText(signupUrl);
-    toast.success("Invite link copied to clipboard!");
+  const copyInviteLink = async () => {
+    try {
+      await navigator.clipboard.writeText(signupUrl);
+      setCopied(true);
+      toast.success("Invite link copied to clipboard!");
+      setTimeout(() => setCopied(false), 2000);
+    } catch (err) {
+      toast.error("Failed to copy link");
+    }
   };
 
   if (!member.email) {
@@ -118,11 +122,50 @@ export function InviteMemberDialog({
         </DialogHeader>
 
         <div className="space-y-4 py-4">
+          {/* Quick Copy Link - Prominent */}
+          <div className="space-y-2">
+            <Label className="flex items-center gap-2">
+              <Link className="h-4 w-4" />
+              Quick Copy Link
+            </Label>
+            <div className="flex gap-2">
+              <Input 
+                value={signupUrl}
+                readOnly
+                className="text-xs bg-muted"
+              />
+              <Button 
+                variant={copied ? "default" : "secondary"} 
+                size="icon"
+                onClick={copyInviteLink}
+                className="shrink-0"
+              >
+                {copied ? (
+                  <Check className="h-4 w-4" />
+                ) : (
+                  <Copy className="h-4 w-4" />
+                )}
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Copy this link to share via WhatsApp, text, or any messaging app.
+            </p>
+          </div>
+
+          <div className="relative">
+            <div className="absolute inset-0 flex items-center">
+              <span className="w-full border-t" />
+            </div>
+            <div className="relative flex justify-center text-xs uppercase">
+              <span className="bg-background px-2 text-muted-foreground">or send via email</span>
+            </div>
+          </div>
+
           <div className="space-y-2">
             <Label>Email Address</Label>
             <div className="flex items-center gap-2 p-3 bg-muted rounded-lg">
               <Mail className="h-4 w-4 text-muted-foreground" />
-              <span>{member.email}</span>
+              <span className="text-sm">{member.email}</span>
             </div>
           </div>
 
@@ -136,26 +179,9 @@ export function InviteMemberDialog({
               rows={3}
             />
           </div>
-
-          <div className="space-y-2">
-            <Label>Invite Link</Label>
-            <div className="flex gap-2">
-              <Input 
-                value={`${window.location.origin}/s/${shulSlug}/login`}
-                readOnly
-                className="text-xs"
-              />
-              <Button variant="outline" size="sm" onClick={copyInviteLink}>
-                Copy
-              </Button>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              You can also share this link directly with the member.
-            </p>
-          </div>
         </div>
 
-        <DialogFooter className="flex gap-2">
+        <DialogFooter className="flex gap-2 sm:gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
@@ -165,7 +191,7 @@ export function InviteMemberDialog({
             ) : (
               <Send className="h-4 w-4 mr-2" />
             )}
-            Send Invite
+            Send Email Invite
           </Button>
         </DialogFooter>
       </DialogContent>
