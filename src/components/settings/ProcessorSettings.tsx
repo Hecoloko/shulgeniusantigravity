@@ -63,15 +63,14 @@ export function ProcessorSettings() {
         return;
       }
 
-      // Only fetch Cardknox processors for the current shul
+      // Fetch ALL processor types for the current shul (not just Cardknox)
       const { data, error } = await supabase
         .from('processor_accounts')
         .select(`
           *,
-          processor:payment_processors!inner(name, processor_type)
+          processor:payment_processors(name, processor_type)
         `)
         .eq('shul_id', userInfo.shul_id)
-        .eq('processor.processor_type', 'cardknox')
         .order('account_name');
 
       if (error) throw error;
