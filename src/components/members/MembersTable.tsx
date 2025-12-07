@@ -2,10 +2,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Mail, Phone, MapPin, Edit, Trash2, MessageSquare, ExternalLink, DollarSign, FileText, Eye } from "lucide-react";
+import { Mail, Phone, MapPin, Edit, Trash2, MessageSquare, ExternalLink, DollarSign, FileText, Eye, UserPlus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   AlertDialog,
@@ -20,6 +20,7 @@ import {
 import { EditMemberDialog } from "./EditMemberDialog";
 import { QuickActionsDropdown, QuickAction } from "@/components/ui/quick-actions-dropdown";
 import { BulkPaymentDialog } from "@/components/payments/BulkPaymentDialog";
+import { InviteMemberDialog } from "./InviteMemberDialog";
 
 interface MembersTableProps {
   members: any[];
@@ -32,6 +33,22 @@ export function MembersTable({ members, onMemberUpdated }: MembersTableProps) {
   const [deleting, setDeleting] = useState(false);
   const [editMember, setEditMember] = useState<any | null>(null);
   const [paymentMember, setPaymentMember] = useState<any | null>(null);
+  const [inviteMember, setInviteMember] = useState<any | null>(null);
+  const [shulInfo, setShulInfo] = useState<{ slug: string; name: string } | null>(null);
+
+  useEffect(() => {
+    const fetchShulInfo = async () => {
+      if (members.length > 0 && members[0].shul_id) {
+        const { data } = await supabase
+          .from('shuls')
+          .select('slug, name')
+          .eq('id', members[0].shul_id)
+          .single();
+        if (data) setShulInfo(data);
+      }
+    };
+    fetchShulInfo();
+  }, [members]);
 
   const handleDelete = async () => {
     if (!deleteId) return;
@@ -67,6 +84,12 @@ export function MembersTable({ members, onMemberUpdated }: MembersTableProps) {
         label: "Edit member",
         icon: <Edit className="h-4 w-4" />,
         onClick: () => setEditMember(member),
+      },
+      {
+        label: "Invite to portal",
+        icon: <UserPlus className="h-4 w-4" />,
+        onClick: () => setInviteMember(member),
+        disabled: !member.email,
       },
       {
         label: "Email member",
@@ -250,6 +273,16 @@ export function MembersTable({ members, onMemberUpdated }: MembersTableProps) {
           onOpenChange={(open) => !open && setPaymentMember(null)}
           onPaymentRecorded={onMemberUpdated}
           preselectedMemberId={paymentMember.id}
+        />
+      )}
+
+      {inviteMember && shulInfo && (
+        <InviteMemberDialog
+          open={!!inviteMember}
+          onOpenChange={(open) => !open && setInviteMember(null)}
+          member={inviteMember}
+          shulSlug={shulInfo.slug}
+          shulName={shulInfo.name}
         />
       )}
     </>

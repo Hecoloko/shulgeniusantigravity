@@ -73,7 +73,7 @@ export default function ShulPublicLayout() {
     { to: `/s/${slug}`, label: "Home", icon: Home },
     { to: `/s/${slug}/schedule`, label: "Schedule", icon: Calendar },
     { to: `/s/${slug}#location`, label: "Location", icon: MapPin },
-    { to: `/s/${slug}/login`, label: "Log in/Sign up", icon: LogIn },
+    { to: `/s/${slug}/portal`, label: "My Account", icon: LogIn },
     { to: `/s/${slug}/donate`, label: "Donate", icon: Heart },
     { to: `/s/${slug}/forms`, label: "Forms", icon: FileText },
   ];
