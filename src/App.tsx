@@ -31,6 +31,7 @@ import ShulFormsPage from "./pages/public/ShulFormsPage";
 import ShulFormView from "./pages/public/ShulFormView";
 import ShulAuthPage from "./pages/public/ShulAuthPage";
 import ShulPayInvoicePage from "./pages/public/ShulPayInvoicePage";
+import ShulMemberPortal from "./pages/public/ShulMemberPortal";
 
 const queryClient = new QueryClient();
 
@@ -67,6 +68,7 @@ const App = () => (
             <Route path="forms" element={<ShulFormsPage />} />
             <Route path="forms/:formId" element={<ShulFormView />} />
             <Route path="login" element={<ShulAuthPage />} />
+            <Route path="portal" element={<ShulMemberPortal />} />
             <Route path="pay/:invoiceId" element={<ShulPayInvoicePage />} />
           </Route>
           

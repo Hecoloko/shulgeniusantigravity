@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useOutletContext, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardDescription } from "@/components/ui/card";
@@ -23,6 +23,7 @@ export default function ShulAuthPage() {
   const navigate = useNavigate();
   
   const [loading, setLoading] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(true);
   const [activeTab, setActiveTab] = useState("login");
 
   // Login form
@@ -39,6 +40,18 @@ export default function ShulAuthPage() {
   const [memberVerified, setMemberVerified] = useState(false);
   const [existingPerson, setExistingPerson] = useState<any>(null);
 
+  // Check if already logged in
+  useEffect(() => {
+    const checkSession = async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session) {
+        navigate(`/s/${shul.slug}/portal`);
+      }
+      setCheckingSession(false);
+    };
+    checkSession();
+  }, [shul.slug, navigate]);
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -52,7 +65,7 @@ export default function ShulAuthPage() {
       if (error) throw error;
 
       toast.success("Logged in successfully!");
-      navigate("/dashboard");
+      navigate(`/s/${shul.slug}/portal`);
     } catch (error: any) {
       console.error('Login error:', error);
       toast.error(error.message || "Failed to log in");
@@ -160,6 +173,14 @@ export default function ShulAuthPage() {
       setLoading(false);
     }
   };
+
+  if (checkingSession) {
+    return (
+      <div className="py-12 flex justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   return (
     <div className="py-12">
