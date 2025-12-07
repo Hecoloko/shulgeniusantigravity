@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, Plus, Edit, Trash2 } from "lucide-react";
+import { Loader2, Plus, Edit, Trash2, TestTube } from "lucide-react";
 import { toast } from "sonner";
 import { AddProcessorDialog } from "./AddProcessorDialog";
 
@@ -13,6 +13,31 @@ export function ProcessorSettings() {
   const [processors, setProcessors] = useState<any[]>([]);
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [editingProcessor, setEditingProcessor] = useState<any>(null);
+  const [testingProcessor, setTestingProcessor] = useState<string | null>(null);
+
+  const testProcessor = async (processorId: string) => {
+    setTestingProcessor(processorId);
+    try {
+      const { data, error } = await supabase.functions.invoke("test-cardknox-key", {
+        body: { processor_account_id: processorId },
+      });
+
+      if (error) throw error;
+
+      if (data.keyValid) {
+        toast.success(data.message);
+      } else {
+        toast.error(data.message);
+      }
+
+      console.log("Test result:", data);
+    } catch (error: any) {
+      console.error("Test error:", error);
+      toast.error(error.message || "Test failed");
+    } finally {
+      setTestingProcessor(null);
+    }
+  };
 
   useEffect(() => {
     fetchProcessors();
@@ -108,6 +133,21 @@ export function ProcessorSettings() {
                     </TableCell>
                     <TableCell>
                       <div className="flex gap-2">
+                        {processor.processor?.processor_type === 'cardknox' && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => testProcessor(processor.id)}
+                            disabled={testingProcessor === processor.id}
+                            title="Test Transaction Key"
+                          >
+                            {testingProcessor === processor.id ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <TestTube className="h-4 w-4 text-blue-500" />
+                            )}
+                          </Button>
+                        )}
                         <Button
                           variant="ghost"
                           size="sm"
