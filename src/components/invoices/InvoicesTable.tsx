@@ -3,7 +3,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { DollarSign, Mail, MessageSquare, Phone, ExternalLink, Download, Check, X, Eye, Link, Copy } from "lucide-react";
+import { DollarSign, Mail, MessageSquare, Phone, ExternalLink, Download, Check, X, Eye, Link, Copy, FileText } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { InvoiceDetailDialog } from "./InvoiceDetailDialog";
@@ -12,6 +12,8 @@ import { QuickActionsDropdown, QuickAction } from "@/components/ui/quick-actions
 import { ColumnVisibilityDropdown, ColumnConfig } from "@/components/ui/column-visibility-dropdown";
 import { exportToCSV, formatDateForExport, formatCurrencyForExport } from "@/lib/export-utils";
 import { generateInvoicePaymentUrl, generatePaymentMessage, copyPaymentLink } from "@/lib/invoice-utils";
+import { PaymentLinkCell } from "./PaymentLinkCell";
+import { downloadInvoicePDF } from "./InvoicePDF";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,6 +34,7 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
   const [paymentInvoice, setPaymentInvoice] = useState<any | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [shulSlug, setShulSlug] = useState<string | null>(null);
+  const [shulName, setShulName] = useState<string>("Organization");
   const [columnConfig, setColumnConfig] = useState<ColumnConfig[]>([
     { key: 'invoice_number', label: 'Invoice #', visible: true },
     { key: 'name', label: 'Name', visible: true },
@@ -40,6 +43,7 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
     { key: 'total', label: 'Total', visible: true },
     { key: 'balance', label: 'Balance', visible: true },
     { key: 'paid', label: 'Paid', visible: true },
+    { key: 'payment_link', label: 'Payment Link', visible: true },
     { key: 'date', label: 'Date', visible: true },
     { key: 'actions', label: 'Actions', visible: true },
   ]);
@@ -58,12 +62,13 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
         if (userData?.shul_id) {
           const { data: shulData } = await supabase
             .from('shuls')
-            .select('slug')
+            .select('slug, name')
             .eq('id', userData.shul_id)
             .single();
           
           if (shulData?.slug) {
             setShulSlug(shulData.slug);
+            setShulName(shulData.name || "Organization");
           }
         }
       }
@@ -254,10 +259,36 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
 
     actions.push(
       {
-        label: "Download",
-        icon: <Download className="h-4 w-4" />,
-        onClick: () => {
-          console.log('Download invoice', invoice.id);
+        label: "Download PDF",
+        icon: <FileText className="h-4 w-4" />,
+        onClick: async () => {
+          try {
+            // Fetch invoice items
+            const { data: items } = await supabase
+              .from('invoice_items')
+              .select('*')
+              .eq('invoice_id', invoice.id);
+            
+            await downloadInvoicePDF({
+              invoice: {
+                invoice_number: invoice.invoice_number,
+                invoice_date: invoice.invoice_date,
+                due_date: invoice.due_date,
+                total_amount: invoice.total_amount || 0,
+                amount_paid: invoice.amount_paid || 0,
+                balance_due: invoice.balance_due || 0,
+                notes: invoice.notes,
+                people: invoice.people,
+              },
+              items: items || [],
+              shulName: shulName,
+              paymentUrl: paymentUrl || undefined,
+            });
+            toast.success("Invoice PDF downloaded");
+          } catch (error) {
+            console.error("Failed to generate PDF:", error);
+            toast.error("Failed to generate PDF");
+          }
         },
       },
       {
@@ -400,6 +431,7 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
                 {isColumnVisible('total') && <TableHead>Total</TableHead>}
                 {isColumnVisible('balance') && <TableHead>Balance</TableHead>}
                 {isColumnVisible('paid') && <TableHead>Paid</TableHead>}
+                {isColumnVisible('payment_link') && <TableHead>Payment Link</TableHead>}
                 {isColumnVisible('date') && <TableHead>Date</TableHead>}
                 {isColumnVisible('actions') && <TableHead className="text-right">Actions</TableHead>}
               </TableRow>
@@ -466,6 +498,23 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
                         <Badge variant={getStatusColor(invoice.status)}>
                           {invoice.status?.toUpperCase()}
                         </Badge>
+                      )}
+                    </TableCell>
+                  )}
+                  {isColumnVisible('payment_link') && (
+                    <TableCell>
+                      {invoice.status !== 'paid' && (invoice.balance_due || 0) > 0 && shulSlug ? (
+                        <PaymentLinkCell
+                          paymentUrl={generateInvoicePaymentUrl(shulSlug, invoice.id)}
+                          invoiceNumber={invoice.invoice_number}
+                          balanceDue={invoice.balance_due || invoice.total_amount || 0}
+                          memberPhone={invoice.people?.mobile || invoice.people?.phone}
+                          memberEmail={invoice.people?.email}
+                          memberName={`${invoice.people?.first_name || ''} ${invoice.people?.last_name || ''}`.trim()}
+                          shulName={shulName}
+                        />
+                      ) : (
+                        <span className="text-muted-foreground text-sm">-</span>
                       )}
                     </TableCell>
                   )}
