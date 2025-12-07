@@ -7,7 +7,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Loader2, CreditCard, Lock, CheckCircle, FileText, AlertCircle } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Textarea } from "@/components/ui/textarea";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Loader2, CreditCard, Lock, CheckCircle, FileText, AlertCircle, Pencil } from "lucide-react";
 import { toast } from "sonner";
 
 interface ShulContext {
@@ -48,6 +51,9 @@ interface InvoiceData {
   }>;
 }
 
+type PaymentType = "one_time" | "recurring" | "installments";
+type PaymentMethod = "credit_card" | "charity_card" | "ach";
+
 export default function ShulPayInvoicePage() {
   const { shul } = useOutletContext<ShulContext>();
   const { invoiceId } = useParams<{ invoiceId: string }>();
@@ -62,6 +68,10 @@ export default function ShulPayInvoicePage() {
   const [processorId, setProcessorId] = useState<string | null>(null);
   const [solaConfig, setSolaConfig] = useState<SolaConfig | null>(null);
 
+  // Payment type and method
+  const [paymentType, setPaymentType] = useState<PaymentType>("one_time");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("credit_card");
+
   // Payment form
   const [cardToken, setCardToken] = useState("");
   const [cvvToken, setCvvToken] = useState("");
@@ -70,6 +80,13 @@ export default function ShulPayInvoicePage() {
   const [cvvFieldReady, setCvvFieldReady] = useState(false);
   const [cardholderName, setCardholderName] = useState("");
   const [zip, setZip] = useState("");
+  const [notes, setNotes] = useState("");
+  const [saveCard, setSaveCard] = useState(false);
+  const [editingAmount, setEditingAmount] = useState(false);
+  const [customAmount, setCustomAmount] = useState<number | null>(null);
+
+  // Recurring/Installment options
+  const [installmentCount, setInstallmentCount] = useState(3);
 
   const cardFieldRef = useRef<any>(null);
   const cvvFieldRef = useRef<any>(null);
@@ -283,7 +300,7 @@ export default function ShulPayInvoicePage() {
         return;
       }
 
-      const paymentAmount = invoice.balance_due || invoice.total_amount || 0;
+      const paymentAmount = customAmount ?? (invoice.balance_due || invoice.total_amount || 0);
 
       // Process payment
       const { data: paymentResult, error: paymentError } = await supabase.functions.invoke(
@@ -298,6 +315,10 @@ export default function ShulPayInvoicePage() {
             name: cardholderName,
             zip: zip,
             campaign_id: invoice.items[0]?.campaign_id || null,
+            save_card: saveCard,
+            notes: notes || undefined,
+            payment_type: paymentType,
+            installment_count: paymentType === "installments" ? installmentCount : undefined,
           },
         }
       );
@@ -371,43 +392,145 @@ export default function ShulPayInvoicePage() {
 
   if (!invoice) return null;
 
+  const displayAmount = customAmount ?? (invoice.balance_due || invoice.total_amount || 0);
+
   return (
-    <div className="py-12">
-      <div className="container mx-auto px-4 max-w-2xl">
-        <div className="text-center mb-8">
-          <FileText className="h-12 w-12 mx-auto mb-4 text-primary" />
-          <h1 className="text-3xl font-bold text-primary mb-2">Pay Invoice</h1>
-          <p className="text-muted-foreground">Invoice #{invoice.invoice_number}</p>
+    <div className="py-8">
+      <div className="container mx-auto px-4 max-w-lg">
+        <div className="text-center mb-6">
+          <h1 className="text-2xl font-bold mb-1">{shul.name}</h1>
+          <h2 className="text-3xl font-bold text-primary">PAY INVOICE</h2>
         </div>
 
-        <Card className="border-0 shadow-lg mb-6">
-          <CardHeader className="pb-4">
-            <CardTitle className="text-lg">Invoice Details</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex justify-between items-center pb-4 border-b">
-              <span className="text-muted-foreground">Billed To</span>
-              <span className="font-medium">
-                {invoice.person.first_name} {invoice.person.last_name}
-              </span>
-            </div>
-            
-            {invoice.items.map((item) => (
-              <div key={item.id} className="flex justify-between items-center">
-                <span className="text-muted-foreground">{item.description}</span>
-                <span className="font-medium">${(item.total_amount || 0).toFixed(2)}</span>
+        {/* Invoice Info Card */}
+        <Card className="border shadow-sm mb-4">
+          <CardContent className="p-4">
+            <div className="flex justify-between items-center">
+              <div>
+                <span className="text-lg font-bold text-primary">
+                  INVOICE {invoice.invoice_number}
+                </span>
               </div>
-            ))}
+              <div className="flex items-center gap-2">
+                {editingAmount ? (
+                  <div className="flex items-center gap-2">
+                    <span className="text-lg">$</span>
+                    <Input
+                      type="number"
+                      value={customAmount ?? displayAmount}
+                      onChange={(e) => setCustomAmount(parseFloat(e.target.value) || 0)}
+                      className="w-24 h-8"
+                      step="0.01"
+                      min="0"
+                    />
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setEditingAmount(false)}
+                    >
+                      Done
+                    </Button>
+                  </div>
+                ) : (
+                  <>
+                    <span className="text-2xl font-bold">${displayAmount.toFixed(2)}</span>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setCustomAmount(displayAmount);
+                        setEditingAmount(true);
+                      }}
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
+            <p className="text-sm text-muted-foreground">Balance</p>
+          </CardContent>
+        </Card>
 
-            <div className="flex justify-between items-center pt-4 border-t">
-              <span className="font-semibold">Amount Due</span>
-              <span className="text-2xl font-bold text-primary">
-                ${(invoice.balance_due || invoice.total_amount || 0).toFixed(2)}
-              </span>
+        {/* Payment Type Tabs */}
+        <Tabs value={paymentType} onValueChange={(v) => setPaymentType(v as PaymentType)} className="mb-4">
+          <TabsList className="grid w-full grid-cols-3">
+            <TabsTrigger value="one_time" className="font-semibold">ONE TIME</TabsTrigger>
+            <TabsTrigger value="recurring" className="font-semibold">RECURRING</TabsTrigger>
+            <TabsTrigger value="installments" className="font-semibold">INSTALLMENTS</TabsTrigger>
+          </TabsList>
+        </Tabs>
+
+        {/* Installments Options */}
+        {paymentType === "installments" && (
+          <Card className="border shadow-sm mb-4">
+            <CardContent className="p-4">
+              <Label className="mb-2 block">Number of Installments</Label>
+              <div className="flex gap-2">
+                {[3, 6, 12].map((num) => (
+                  <Button
+                    key={num}
+                    type="button"
+                    variant={installmentCount === num ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setInstallmentCount(num)}
+                  >
+                    {num} Payments
+                  </Button>
+                ))}
+              </div>
+              <p className="text-sm text-muted-foreground mt-2">
+                ${(displayAmount / installmentCount).toFixed(2)} per payment
+              </p>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Your Details */}
+        <Card className="border shadow-sm mb-4">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base font-semibold tracking-wide">YOUR DETAILS</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs">First Name *</Label>
+                <Input
+                  value={invoice.person.first_name}
+                  disabled
+                  className="bg-muted"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Last Name *</Label>
+                <Input
+                  value={invoice.person.last_name}
+                  disabled
+                  className="bg-muted"
+                />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Email *</Label>
+              <Input
+                value={invoice.person.email || ""}
+                disabled
+                className="bg-muted"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Notes</Label>
+              <Textarea
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Notes"
+                rows={2}
+              />
             </div>
           </CardContent>
         </Card>
 
+        {/* Payment Method */}
         {!solaConfig ? (
           <Alert variant="destructive">
             <AlertCircle className="h-4 w-4" />
@@ -416,17 +539,23 @@ export default function ShulPayInvoicePage() {
             </AlertDescription>
           </Alert>
         ) : (
-          <Card className="border-0 shadow-lg">
-            <CardHeader className="pb-4">
-              <CardTitle className="text-lg flex items-center gap-2">
-                <CreditCard className="h-5 w-5" />
-                Payment Information
-              </CardTitle>
+          <Card className="border shadow-sm">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base font-semibold tracking-wide">PAYMENT METHOD</CardTitle>
             </CardHeader>
             <CardContent>
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <div className="space-y-2">
-                  <Label>Cardholder Name</Label>
+              {/* Payment Method Tabs */}
+              <Tabs value={paymentMethod} onValueChange={(v) => setPaymentMethod(v as PaymentMethod)} className="mb-4">
+                <TabsList className="grid w-full grid-cols-3">
+                  <TabsTrigger value="credit_card" className="text-xs">CREDIT CARD</TabsTrigger>
+                  <TabsTrigger value="charity_card" className="text-xs" disabled>CHARITY CARD</TabsTrigger>
+                  <TabsTrigger value="ach" className="text-xs" disabled>ACH</TabsTrigger>
+                </TabsList>
+              </Tabs>
+
+              <form onSubmit={handleSubmit} className="space-y-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">Cardholder Name</Label>
                   <Input
                     value={cardholderName}
                     onChange={(e) => setCardholderName(e.target.value)}
@@ -435,8 +564,8 @@ export default function ShulPayInvoicePage() {
                   />
                 </div>
 
-                <div className="space-y-2">
-                  <Label>Card Number</Label>
+                <div className="space-y-1">
+                  <Label className="text-xs">Card Number</Label>
                   {account && (
                     <IField
                       ref={cardFieldRef}
@@ -453,9 +582,9 @@ export default function ShulPayInvoicePage() {
                   )}
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label>CVV</Label>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label className="text-xs">CVV</Label>
                     {account && (
                       <IField
                         ref={cvvFieldRef}
@@ -467,8 +596,8 @@ export default function ShulPayInvoicePage() {
                       />
                     )}
                   </div>
-                  <div className="space-y-2">
-                    <Label>ZIP Code</Label>
+                  <div className="space-y-1">
+                    <Label className="text-xs">ZIP Code</Label>
                     <Input
                       value={zip}
                       onChange={(e) => setZip(e.target.value)}
@@ -479,9 +608,23 @@ export default function ShulPayInvoicePage() {
                   </div>
                 </div>
 
+                {/* Save Card Option */}
+                {(paymentType === "recurring" || paymentType === "installments") && (
+                  <div className="flex items-center space-x-2 pt-2">
+                    <Checkbox
+                      id="save-card"
+                      checked={saveCard}
+                      onCheckedChange={(checked) => setSaveCard(checked === true)}
+                    />
+                    <label htmlFor="save-card" className="text-sm">
+                      Save card for future payments
+                    </label>
+                  </div>
+                )}
+
                 <Button
                   type="submit"
-                  className="w-full h-12 text-lg"
+                  className="w-full h-12 text-lg mt-4"
                   disabled={submitting || !cardFieldReady || !cvvFieldReady}
                 >
                   {submitting ? (
@@ -492,7 +635,9 @@ export default function ShulPayInvoicePage() {
                   ) : (
                     <>
                       <Lock className="mr-2 h-5 w-5" />
-                      Pay ${(invoice.balance_due || invoice.total_amount || 0).toFixed(2)}
+                      Pay ${paymentType === "installments" 
+                        ? (displayAmount / installmentCount).toFixed(2) 
+                        : displayAmount.toFixed(2)}
                     </>
                   )}
                 </Button>
