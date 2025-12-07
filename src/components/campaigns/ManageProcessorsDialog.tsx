@@ -39,6 +39,18 @@ export function ManageProcessorsDialog({
     try {
       setLoading(true);
 
+      // First get the campaign's shul_id for proper isolation
+      const { data: campaign, error: campaignError } = await supabase
+        .from('campaigns')
+        .select('shul_id')
+        .eq('id', campaignId)
+        .single();
+
+      if (campaignError) throw campaignError;
+      if (!campaign?.shul_id) {
+        throw new Error('Campaign not found');
+      }
+
       // Fetch assigned processors
       const { data: assigned, error: assignedError } = await supabase
         .from('campaign_processors')
@@ -48,6 +60,7 @@ export function ManageProcessorsDialog({
           processor_account:processor_accounts(
             id,
             account_name,
+            shul_id,
             processor:payment_processors(name, processor_type)
           )
         `)
@@ -55,7 +68,12 @@ export function ManageProcessorsDialog({
 
       if (assignedError) throw assignedError;
 
-      // Fetch all available processors
+      // Filter out any processors from other shuls (extra safety)
+      const filteredAssigned = (assigned || []).filter(
+        (a) => a.processor_account?.shul_id === campaign.shul_id
+      );
+
+      // Fetch only processors belonging to this campaign's shul
       const { data: available, error: availableError } = await supabase
         .from('processor_accounts')
         .select(`
@@ -63,12 +81,13 @@ export function ManageProcessorsDialog({
           account_name,
           processor:payment_processors(name, processor_type)
         `)
+        .eq('shul_id', campaign.shul_id)
         .eq('is_active', true)
         .order('account_name');
 
       if (availableError) throw availableError;
 
-      setAssignedProcessors(assigned || []);
+      setAssignedProcessors(filteredAssigned);
       setAvailableProcessors(available || []);
     } catch (error: any) {
       console.error('Error fetching processors:', error);

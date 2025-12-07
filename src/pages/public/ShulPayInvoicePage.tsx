@@ -31,6 +31,11 @@ interface SolaConfig {
   softwareVersion: string;
 }
 
+interface ProcessorInfo {
+  id: string;
+  type: 'cardknox' | 'stripe';
+}
+
 interface InvoiceData {
   id: string;
   invoice_number: string;
@@ -65,7 +70,7 @@ export default function ShulPayInvoicePage() {
   const [error, setError] = useState<string | null>(null);
 
   // Processor config
-  const [processorId, setProcessorId] = useState<string | null>(null);
+  const [processorInfo, setProcessorInfo] = useState<ProcessorInfo | null>(null);
   const [solaConfig, setSolaConfig] = useState<SolaConfig | null>(null);
 
   // Payment type and method
@@ -99,6 +104,8 @@ export default function ShulPayInvoicePage() {
 
   const fetchInvoice = async () => {
     try {
+      console.log('Fetching invoice:', invoiceId, 'for shul:', shul.id);
+      
       // Fetch invoice with person details
       const { data: invoiceData, error: invoiceError } = await supabase
         .from('invoices')
@@ -117,10 +124,15 @@ export default function ShulPayInvoicePage() {
         `)
         .eq('id', invoiceId)
         .eq('shul_id', shul.id)
-        .single();
+        .maybeSingle();
 
-      if (invoiceError) throw invoiceError;
+      if (invoiceError) {
+        console.error('Invoice query error:', invoiceError);
+        throw invoiceError;
+      }
+      
       if (!invoiceData) {
+        console.log('Invoice not found for id:', invoiceId);
         setError("Invoice not found");
         setLoading(false);
         return;
@@ -164,8 +176,9 @@ export default function ShulPayInvoicePage() {
   const fetchProcessor = async (campaignId: string | null) => {
     try {
       let processorAccountId: string | null = null;
+      let processorType: 'cardknox' | 'stripe' | null = null;
 
-      // Try to get campaign's primary processor (must be Cardknox)
+      // Try to get campaign's primary processor
       if (campaignId) {
         const { data: campaignProcessor } = await supabase
           .from('campaign_processors')
@@ -173,60 +186,89 @@ export default function ShulPayInvoicePage() {
             processor_account_id,
             processor_account:processor_accounts!processor_account_id(
               id,
+              shul_id,
               processor:payment_processors(processor_type)
             )
           `)
           .eq('campaign_id', campaignId)
           .eq('is_primary', true)
-          .single();
+          .maybeSingle();
 
-        if (campaignProcessor?.processor_account?.processor?.processor_type === 'cardknox') {
-          processorAccountId = campaignProcessor.processor_account_id;
+        // Verify processor belongs to this shul
+        if (campaignProcessor?.processor_account?.shul_id === shul.id) {
+          const type = campaignProcessor.processor_account?.processor?.processor_type;
+          if (type === 'cardknox' || type === 'stripe') {
+            processorAccountId = campaignProcessor.processor_account_id;
+            processorType = type;
+          }
         }
       }
 
-      // Fallback to default processor (must be Cardknox)
+      // Fallback to default processor
       if (!processorAccountId) {
         const { data: settings } = await supabase
           .from('settings')
           .select('setting_value')
           .eq('shul_id', shul.id)
           .eq('setting_key', 'default_processor_account_id')
-          .single();
+          .maybeSingle();
 
         if (settings?.setting_value) {
           const settingValue = String(settings.setting_value);
-          // Verify it's a Cardknox processor
+          // Verify processor belongs to this shul
           const { data: processor } = await supabase
             .from('processor_accounts')
-            .select('id, processor:payment_processors(processor_type)')
+            .select('id, shul_id, processor:payment_processors(processor_type)')
             .eq('id', settingValue)
-            .single();
+            .maybeSingle();
 
-          if (processor?.processor?.processor_type === 'cardknox') {
-            processorAccountId = settingValue;
+          if (processor?.shul_id === shul.id) {
+            const type = processor?.processor?.processor_type;
+            if (type === 'cardknox' || type === 'stripe') {
+              processorAccountId = settingValue;
+              processorType = type;
+            }
           }
         }
       }
 
-      // Last fallback - any active Cardknox processor for this shul
+      // Last fallback - any active processor for this shul (prefer Cardknox, then Stripe)
       if (!processorAccountId) {
-        const { data: cardknoxProcessors } = await supabase
+        const { data: anyProcessors } = await supabase
           .from('processor_accounts')
-          .select('id, processor:payment_processors!inner(processor_type)')
+          .select('id, processor:payment_processors(processor_type)')
           .eq('shul_id', shul.id)
           .eq('is_active', true)
-          .eq('processor.processor_type', 'cardknox')
-          .limit(1);
+          .order('created_at');
 
-        if (cardknoxProcessors && cardknoxProcessors.length > 0) {
-          processorAccountId = cardknoxProcessors[0].id;
+        if (anyProcessors && anyProcessors.length > 0) {
+          // Prefer Cardknox first
+          const cardknoxProcessor = anyProcessors.find(
+            p => p.processor?.processor_type === 'cardknox'
+          );
+          const stripeProcessor = anyProcessors.find(
+            p => p.processor?.processor_type === 'stripe'
+          );
+
+          if (cardknoxProcessor) {
+            processorAccountId = cardknoxProcessor.id;
+            processorType = 'cardknox';
+          } else if (stripeProcessor) {
+            processorAccountId = stripeProcessor.id;
+            processorType = 'stripe';
+          }
         }
       }
 
-      if (processorAccountId) {
-        setProcessorId(processorAccountId);
-        await fetchSolaConfig(processorAccountId);
+      console.log('Found processor:', processorAccountId, 'type:', processorType);
+
+      if (processorAccountId && processorType) {
+        setProcessorInfo({ id: processorAccountId, type: processorType });
+        
+        // Only fetch Sola config for Cardknox
+        if (processorType === 'cardknox') {
+          await fetchSolaConfig(processorAccountId);
+        }
       }
     } catch (err) {
       console.error('Error fetching processor:', err);
@@ -245,6 +287,33 @@ export default function ShulPayInvoicePage() {
       }
     } catch (error: any) {
       console.error('Error fetching Sola config:', error);
+    }
+  };
+
+  const handleStripeCheckout = async () => {
+    if (!invoice || !processorInfo) return;
+
+    setSubmitting(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('create-checkout-session', {
+        body: {
+          invoiceId: invoice.id,
+          processorAccountId: processorInfo.id
+        }
+      });
+
+      if (error) throw error;
+
+      if (data?.url) {
+        window.location.href = data.url;
+      } else {
+        throw new Error('No checkout URL returned');
+      }
+    } catch (error: any) {
+      console.error('Stripe checkout error:', error);
+      toast.error(error.message || 'Failed to start checkout');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -287,8 +356,20 @@ export default function ShulPayInvoicePage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (!invoice || !processorId || !solaConfig) {
+    if (!invoice || !processorInfo) {
       toast.error("Payment is not available for this invoice");
+      return;
+    }
+
+    // For Stripe, redirect to checkout
+    if (processorInfo.type === 'stripe') {
+      await handleStripeCheckout();
+      return;
+    }
+
+    // Cardknox flow
+    if (!solaConfig) {
+      toast.error("Payment configuration not available");
       return;
     }
 
@@ -325,7 +406,7 @@ export default function ShulPayInvoicePage() {
           body: {
             invoice_id: invoice.id,
             amount: paymentAmount,
-            processor_account_id: processorId,
+            processor_account_id: processorInfo.id,
             payment_token: cardToken,
             cvv_token: cvvToken,
             name: cardholderName,
@@ -394,7 +475,7 @@ export default function ShulPayInvoicePage() {
                 Invoice #{invoice.invoice_number} has been paid.
               </p>
               <p className="text-2xl font-bold text-primary mb-4">
-                ${(invoice.balance_due || invoice.total_amount || 0).toFixed(2)}
+                ${(customAmount ?? (invoice.balance_due || invoice.total_amount || 0)).toFixed(2)}
               </p>
               <p className="text-sm text-muted-foreground">
                 A receipt will be sent to your email.
@@ -409,6 +490,9 @@ export default function ShulPayInvoicePage() {
   if (!invoice) return null;
 
   const displayAmount = customAmount ?? (invoice.balance_due || invoice.total_amount || 0);
+  const hasProcessor = processorInfo !== null;
+  const isCardknox = processorInfo?.type === 'cardknox';
+  const isStripe = processorInfo?.type === 'stripe';
 
   return (
     <div className="py-8">
@@ -468,17 +552,19 @@ export default function ShulPayInvoicePage() {
           </CardContent>
         </Card>
 
-        {/* Payment Type Tabs */}
-        <Tabs value={paymentType} onValueChange={(v) => setPaymentType(v as PaymentType)} className="mb-4">
-          <TabsList className="grid w-full grid-cols-3">
-            <TabsTrigger value="one_time" className="font-semibold">ONE TIME</TabsTrigger>
-            <TabsTrigger value="recurring" className="font-semibold">RECURRING</TabsTrigger>
-            <TabsTrigger value="installments" className="font-semibold">INSTALLMENTS</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        {/* Payment Type Tabs - Only show for Cardknox */}
+        {isCardknox && (
+          <Tabs value={paymentType} onValueChange={(v) => setPaymentType(v as PaymentType)} className="mb-4">
+            <TabsList className="grid w-full grid-cols-3">
+              <TabsTrigger value="one_time" className="font-semibold">ONE TIME</TabsTrigger>
+              <TabsTrigger value="recurring" className="font-semibold">RECURRING</TabsTrigger>
+              <TabsTrigger value="installments" className="font-semibold">INSTALLMENTS</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        )}
 
         {/* Installments Options */}
-        {paymentType === "installments" && (
+        {isCardknox && paymentType === "installments" && (
           <Card className="border shadow-sm mb-4">
             <CardContent className="p-4">
               <Label className="mb-2 block">Number of Installments</Label>
@@ -547,14 +633,48 @@ export default function ShulPayInvoicePage() {
         </Card>
 
         {/* Payment Method */}
-        {!solaConfig ? (
+        {!hasProcessor ? (
           <Alert variant="destructive">
             <AlertCircle className="h-4 w-4" />
             <AlertDescription>
-              Online payment is not available. Please contact the organization.
+              Online payment is not available. Please contact the organization to set up a payment processor.
             </AlertDescription>
           </Alert>
-        ) : (
+        ) : isStripe ? (
+          /* Stripe Payment */
+          <Card className="border shadow-sm">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base font-semibold tracking-wide">PAYMENT</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-sm text-muted-foreground mb-4">
+                You will be redirected to a secure payment page to complete your payment.
+              </p>
+              <Button
+                onClick={handleStripeCheckout}
+                className="w-full h-12 text-lg"
+                disabled={submitting}
+              >
+                {submitting ? (
+                  <>
+                    <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+                    Redirecting...
+                  </>
+                ) : (
+                  <>
+                    <Lock className="mr-2 h-5 w-5" />
+                    Pay ${displayAmount.toFixed(2)} with Stripe
+                  </>
+                )}
+              </Button>
+              <p className="text-xs text-center text-muted-foreground mt-4">
+                <Lock className="inline h-3 w-3 mr-1" />
+                Secure payment processed by Stripe
+              </p>
+            </CardContent>
+          </Card>
+        ) : isCardknox && solaConfig ? (
+          /* Cardknox Payment */
           <Card className="border shadow-sm">
             <CardHeader className="pb-2">
               <CardTitle className="text-base font-semibold tracking-wide">PAYMENT METHOD</CardTitle>
@@ -665,6 +785,13 @@ export default function ShulPayInvoicePage() {
               </form>
             </CardContent>
           </Card>
+        ) : (
+          <Alert variant="destructive">
+            <AlertCircle className="h-4 w-4" />
+            <AlertDescription>
+              Payment processor configuration error. Please contact the organization.
+            </AlertDescription>
+          </Alert>
         )}
       </div>
     </div>
