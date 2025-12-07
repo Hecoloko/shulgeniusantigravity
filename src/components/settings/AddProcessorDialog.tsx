@@ -99,8 +99,9 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
   function validateKeyMatch(ifieldsKey: string, apiKey: string): { valid: boolean; warning?: string } {
     if (!ifieldsKey || !apiKey) return { valid: true };
     
-    // Extract account name from iFields key (after 'ifields_' and before the hex id)
-    // Pattern: ifields_accountnameHEXID or accountnameHEXID
+    // Extract account name from iFields key (after 'ifields_' prefix)
+    // Format: ifields_ACCOUNTNAME + hex identifier
+    // The account name is the alphabetic portion after "ifields_"
     const ifieldsMatch = ifieldsKey.match(/^ifields_([a-zA-Z]+)/);
     const apiMatch = apiKey.match(/^([a-zA-Z]+)/);
     
@@ -109,31 +110,14 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
     const ifieldsAccountName = ifieldsMatch[1].toLowerCase();
     const apiAccountName = apiMatch[1].toLowerCase();
     
-    // Check if account names match
+    // Only check that account names match
+    // NOTE: The hex IDs after the account name are DIFFERENT between iFields and Transaction keys
+    // This is normal - they're just different key identifiers for the same account
     if (ifieldsAccountName !== apiAccountName) {
       return {
         valid: false,
         warning: `Account name mismatch! iFields key appears to be for "${ifieldsAccountName}" but API key is for "${apiAccountName}". Both keys must be from the SAME Cardknox account.`
       };
-    }
-    
-    // Try to extract and compare hex identifiers for more precise matching
-    // iFields format: ifields_accountnameHEXID (hex is usually 24+ chars)
-    // API format: accountnameHEXID
-    const ifieldsHexMatch = ifieldsKey.match(/^ifields_[a-zA-Z]+([a-f0-9]{20,})$/i);
-    const apiHexMatch = apiKey.match(/^[a-zA-Z]+([a-f0-9]{20,})$/i);
-    
-    if (ifieldsHexMatch && apiHexMatch) {
-      const ifieldsHex = ifieldsHexMatch[1].toLowerCase();
-      const apiHex = apiHexMatch[1].toLowerCase();
-      
-      // The hex IDs should match for keys from the same account
-      if (ifieldsHex !== apiHex) {
-        return {
-          valid: false,
-          warning: `Key ID mismatch detected! The iFields key and API key appear to be from different Cardknox sub-accounts or key pairs. Both keys must come from the same merchant account in your Cardknox portal.`
-        };
-      }
     }
     
     return { valid: true };
