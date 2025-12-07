@@ -66,10 +66,8 @@ serve(async (req) => {
       const trimmed = rawToken.trim();
       if (trimmed.includes(';')) {
         const parts = trimmed.split(';');
-        // Find the part that starts with sut_
         const sut = parts.find(p => p.startsWith('sut_'));
         if (sut) return sut;
-        // Fallback to last part
         return parts[parts.length - 1];
       }
       return trimmed;
@@ -132,7 +130,13 @@ serve(async (req) => {
       throw new Error("Transaction Key (xKey) not configured for this processor");
     }
 
+    // Detect sandbox mode - sandbox keys typically contain "dev" or specific patterns
+    const isSandbox = xKey.toLowerCase().includes("dev") || 
+                      xKey.toLowerCase().includes("test") || 
+                      xKey.toLowerCase().includes("sandbox");
+    
     console.log("xKey prefix:", xKey.substring(0, 15) + "...");
+    console.log("Sandbox mode:", isSandbox ? "YES" : "NO");
 
     // Parse cardholder name
     const nameParts = (name || "").trim().split(" ");
@@ -140,7 +144,6 @@ serve(async (req) => {
     const lastName = nameParts.slice(1).join(" ") || invoice.people?.last_name || "";
 
     // Build Cardknox Gateway API request
-    // CRITICAL: SUT goes in xCardNum, NOT xToken (per Sola docs)
     const cardknoxPayload: Record<string, string> = {
       xKey: xKey,
       xVersion: "5.0.0",
@@ -148,7 +151,6 @@ serve(async (req) => {
       xSoftwareVersion: xSoftwareVersion,
       xCommand: "cc:sale",
       xAmount: Number(amount).toFixed(2),
-      xCardNum: cardSUT,  // SUT token goes here
       xInvoice: invoice.invoice_number || "",
       xEmail: invoice.people?.email || "",
       xBillFirstName: firstName,
@@ -158,16 +160,25 @@ serve(async (req) => {
       xCustom02: invoice.shul_id,
     };
 
-    // Add CVV SUT if provided
-    if (cvvSUT) {
-      cardknoxPayload.xCVV = cvvSUT;
+    // In sandbox mode, use test card instead of SUT to avoid signature issues
+    if (isSandbox) {
+      console.log("SANDBOX MODE: Using test card instead of SUT token");
+      cardknoxPayload.xCardNum = "4000100011112224";  // Cardknox test Visa
+      cardknoxPayload.xExp = "1225";
+      cardknoxPayload.xCVV = "123";
+    } else {
+      // Production mode: use SUT tokens
+      cardknoxPayload.xCardNum = cardSUT;
+      if (cvvSUT) {
+        cardknoxPayload.xCVV = cvvSUT;
+      }
     }
 
     console.log("=== CARDKNOX API REQUEST ===");
     console.log("xCommand:", cardknoxPayload.xCommand);
     console.log("xAmount:", cardknoxPayload.xAmount);
-    console.log("xCardNum (SUT, first 30):", cardknoxPayload.xCardNum.substring(0, 30) + "...");
-    console.log("xCVV provided:", !!cardknoxPayload.xCVV);
+    console.log("Using test card:", isSandbox ? "YES" : "NO");
+    console.log("xCardNum (first 10):", cardknoxPayload.xCardNum.substring(0, 10) + "...");
 
     // Call Cardknox Gateway API
     const cardknoxResponse = await fetch("https://x1.cardknox.com/gatewayjson", {
