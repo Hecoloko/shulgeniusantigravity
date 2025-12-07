@@ -6,175 +6,194 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+/**
+ * Process Cardknox/Sola Payment Edge Function
+ * 
+ * Architecture:
+ * 1. Frontend uses iFields key to tokenize card data -> returns SUT (Single-Use Token)
+ * 2. Backend uses Transaction key (xKey) to process payment with SUT
+ * 3. SUT is sent as xCardNum (NOT xToken) per Sola API docs
+ * 4. CVV SUT is sent as xCVV
+ * 5. Credentials are decrypted from Supabase Vault
+ */
 serve(async (req) => {
-  // Handle CORS preflight requests
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
 
   try {
-    // Initialize Supabase client
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-    // Get the authorization header
+    // Authenticate user
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) {
       throw new Error("No authorization header");
     }
 
-    // Verify the user
     const token = authHeader.replace("Bearer ", "");
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser(token);
+    const { data: { user }, error: authError } = await supabase.auth.getUser(token);
 
     if (authError || !user) {
       throw new Error("Unauthorized");
     }
 
-    // Get request body
-    const { invoice_id, processor_account_id, payment_token, amount, cvv_token, name, zip, campaign_id, save_card } =
-      await req.json();
+    // Parse request body
+    const { 
+      invoice_id, 
+      processor_account_id, 
+      payment_token,  // SUT from iFields card tokenization
+      cvv_token,      // SUT from iFields CVV tokenization
+      amount, 
+      name, 
+      zip, 
+      campaign_id, 
+      save_card 
+    } = await req.json();
 
     if (!invoice_id || !processor_account_id || !payment_token || !amount) {
-      throw new Error("Missing required fields");
+      throw new Error("Missing required fields: invoice_id, processor_account_id, payment_token, amount");
     }
 
-    console.log("Processing Cardknox payment for invoice:", invoice_id);
-    console.log("Processor account ID:", processor_account_id);
-    console.log("Raw payment token (first 50 chars):", String(payment_token).substring(0, 50));
-    console.log("Raw CVV token (first 50 chars):", cvv_token ? String(cvv_token).substring(0, 50) : "none");
+    console.log("=== PROCESSING CARDKNOX PAYMENT ===");
+    console.log("Invoice ID:", invoice_id);
+    console.log("Processor Account ID:", processor_account_id);
+    console.log("Amount:", amount);
 
-    // ✅ CRITICAL: iFields returns tokens in format "cardNumber;sutToken" 
-    // We need to extract ONLY the SUT token part (after semicolon)
-    let rawPaymentToken = String(payment_token).trim();
-    let actualPaymentToken = rawPaymentToken;
-    
-    // Check if token contains semicolon (cardNumber;token format)
-    if (rawPaymentToken.includes(';')) {
-      const parts = rawPaymentToken.split(';');
-      // The SUT token is the part that starts with "sut_"
-      actualPaymentToken = parts.find(p => p.startsWith('sut_')) || parts[parts.length - 1];
-      console.log("Extracted SUT token from combined format");
-    }
-    
-    // Same for CVV token
-    let rawCvvToken = cvv_token ? String(cvv_token).trim() : "";
-    let actualCvvToken = rawCvvToken;
-    
-    if (rawCvvToken.includes(';')) {
-      const cvvParts = rawCvvToken.split(';');
-      actualCvvToken = cvvParts.find(p => p.startsWith('sut_')) || cvvParts[cvvParts.length - 1];
-      console.log("Extracted CVV token from combined format");
-    }
+    // Extract SUT token - iFields may return "cardNumber;sut_xxx" or just "sut_xxx"
+    const extractSUT = (rawToken: string): string => {
+      const trimmed = rawToken.trim();
+      if (trimmed.includes(';')) {
+        const parts = trimmed.split(';');
+        // Find the part that starts with sut_
+        const sut = parts.find(p => p.startsWith('sut_'));
+        if (sut) return sut;
+        // Fallback to last part
+        return parts[parts.length - 1];
+      }
+      return trimmed;
+    };
 
-    console.log("Using payment token (first 50 chars):", actualPaymentToken.substring(0, 50));
+    const cardSUT = extractSUT(String(payment_token));
+    const cvvSUT = cvv_token ? extractSUT(String(cvv_token)) : "";
 
-    // Fetch invoice details
+    console.log("Card SUT (first 30 chars):", cardSUT.substring(0, 30) + "...");
+    console.log("CVV SUT provided:", cvvSUT ? "yes" : "no");
+
+    // Fetch invoice with person details
     const { data: invoice, error: invoiceError } = await supabase
       .from("invoices")
-      .select("*, people:person_id(email, first_name, last_name)")
+      .select("*, people:person_id(id, email, first_name, last_name)")
       .eq("id", invoice_id)
       .single();
 
     if (invoiceError || !invoice) {
+      console.error("Invoice fetch error:", invoiceError);
       throw new Error("Invoice not found");
     }
 
-    // Verify user has access to this invoice
-    const { data: userData } = await supabase.from("users").select("shul_id").eq("id", user.id).single();
+    // Verify user belongs to same shul as invoice
+    const { data: userData } = await supabase
+      .from("users")
+      .select("shul_id")
+      .eq("id", user.id)
+      .single();
 
     if (!userData || userData.shul_id !== invoice.shul_id) {
-      throw new Error("Unauthorized");
+      throw new Error("Unauthorized: User not in same organization as invoice");
     }
 
-    // Decrypt processor credentials
-    const { data: credentials, error: decryptError } = await supabase.rpc("decrypt_processor_credentials", {
-      p_processor_account_id: processor_account_id,
-    });
+    // Decrypt processor credentials from Vault
+    console.log("Decrypting processor credentials from Vault...");
+    const { data: credentials, error: decryptError } = await supabase.rpc(
+      "decrypt_processor_credentials", 
+      { p_processor_account_id: processor_account_id }
+    );
 
-    if (decryptError || !credentials) {
-      console.error("Decryption error:", decryptError);
-      throw new Error("Failed to retrieve payment processor credentials");
+    if (decryptError) {
+      console.error("Vault decryption error:", decryptError);
+      throw new Error("Failed to decrypt processor credentials");
     }
 
-    console.log("Successfully decrypted credentials");
-    console.log("Credentials keys available:", Object.keys(credentials));
-    
-    // ✅ CRITICAL: Trim all credential values to remove any whitespace
-    const xKey = (credentials.xKey || "").trim();
-    const xSoftwareName = (credentials.xSoftwareName || "ShulGenius").trim();
-    const xSoftwareVersion = (credentials.xSoftwareVersion || "1.0").trim();
-    
-    console.log("xKey prefix:", xKey.substring(0, 20) + "...");
-    console.log("xIFieldsKey prefix:", credentials.xIFieldsKey?.substring(0, 20) + "...");
-    
+    if (!credentials) {
+      throw new Error("Processor credentials not found in Vault");
+    }
+
+    console.log("Credentials decrypted successfully");
+    console.log("Credential keys:", Object.keys(credentials));
+
+    // Extract and validate Transaction Key (xKey)
+    const xKey = String(credentials.xKey || "").trim();
+    const xSoftwareName = String(credentials.xSoftwareName || "ShulGenius").trim();
+    const xSoftwareVersion = String(credentials.xSoftwareVersion || "1.0").trim();
+
     if (!xKey) {
-      throw new Error("Missing transaction key (xKey) in processor credentials");
+      throw new Error("Transaction Key (xKey) not configured for this processor");
     }
 
-    // Prepare Cardknox API request
-    const cardknoxUrl = "https://x1.cardknox.com/gatewayjson";
+    console.log("xKey prefix:", xKey.substring(0, 15) + "...");
 
-    // Parse name from form (split first/last)
-    const [firstNameFromForm = "", ...restName] = (name || "").trim().split(" ");
-    const lastNameFromForm = restName.join(" ");
+    // Parse cardholder name
+    const nameParts = (name || "").trim().split(" ");
+    const firstName = nameParts[0] || invoice.people?.first_name || "";
+    const lastName = nameParts.slice(1).join(" ") || invoice.people?.last_name || "";
 
-    const cardknoxData: any = {
-      xKey: xKey, // ✅ Use trimmed key
+    // Build Cardknox Gateway API request
+    // CRITICAL: SUT goes in xCardNum, NOT xToken (per Sola docs)
+    const cardknoxPayload: Record<string, string> = {
+      xKey: xKey,
       xVersion: "5.0.0",
       xSoftwareName: xSoftwareName,
       xSoftwareVersion: xSoftwareVersion,
       xCommand: "cc:sale",
       xAmount: Number(amount).toFixed(2),
-      xToken: actualPaymentToken,
-      xInvoice: invoice.invoice_number,
+      xCardNum: cardSUT,  // SUT token goes here
+      xInvoice: invoice.invoice_number || "",
       xEmail: invoice.people?.email || "",
-      xBillFirstName: firstNameFromForm || invoice.people?.first_name || "",
-      xBillLastName: lastNameFromForm || invoice.people?.last_name || "",
+      xBillFirstName: firstName,
+      xBillLastName: lastName,
       xBillZip: zip || "",
       xCustom01: invoice_id,
       xCustom02: invoice.shul_id,
     };
 
-    // Add CVV token if provided (Cardknox uses xCVV for tokenized CVV)
-    if (actualCvvToken) {
-      cardknoxData.xCVV = actualCvvToken;
+    // Add CVV SUT if provided
+    if (cvvSUT) {
+      cardknoxPayload.xCVV = cvvSUT;
     }
 
-    console.log("Calling Cardknox API with data:", {
-      xKey: cardknoxData.xKey?.substring(0, 20) + "...",
-      xCommand: cardknoxData.xCommand,
-      xAmount: cardknoxData.xAmount,
-      xToken: cardknoxData.xToken?.substring(0, 50) + "...",
-      xCVV: cardknoxData.xCVV ? cardknoxData.xCVV.substring(0, 20) + "..." : "not provided",
-    });
+    console.log("=== CARDKNOX API REQUEST ===");
+    console.log("xCommand:", cardknoxPayload.xCommand);
+    console.log("xAmount:", cardknoxPayload.xAmount);
+    console.log("xCardNum (SUT, first 30):", cardknoxPayload.xCardNum.substring(0, 30) + "...");
+    console.log("xCVV provided:", !!cardknoxPayload.xCVV);
 
-    // Make API request to Cardknox
-    const cardknoxResponse = await fetch(cardknoxUrl, {
+    // Call Cardknox Gateway API
+    const cardknoxResponse = await fetch("https://x1.cardknox.com/gatewayjson", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(cardknoxData),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(cardknoxPayload),
     });
 
-    const cardknoxResult = await cardknoxResponse.json();
+    const result = await cardknoxResponse.json();
 
-    console.log("Cardknox API full response:", JSON.stringify(cardknoxResult));
+    console.log("=== CARDKNOX API RESPONSE ===");
+    console.log("xResult:", result.xResult);
+    console.log("xStatus:", result.xStatus);
+    console.log("xError:", result.xError || "none");
+    console.log("xRefNum:", result.xRefNum || "none");
+    console.log("xToken:", result.xToken ? "received" : "none");
 
     // Check if transaction was approved
-    if (cardknoxResult.xResult !== "A") {
-      const cardknoxError = cardknoxResult.xError || "Payment declined";
-      const errorCode = cardknoxResult.xErrorCode || "unknown";
-
-      console.error("Cardknox error:", { error: cardknoxError, code: errorCode });
-
-      throw new Error(`Cardknox Error (${errorCode}): ${cardknoxError}`);
+    if (result.xResult !== "A") {
+      const errorMsg = result.xError || "Payment declined";
+      const errorCode = result.xErrorCode || "unknown";
+      console.error("Cardknox declined:", { error: errorMsg, code: errorCode });
+      throw new Error(`Cardknox Error (${errorCode}): ${errorMsg}`);
     }
+
+    console.log("Payment APPROVED! Creating records...");
 
     // Create payment record
     const { data: payment, error: paymentError } = await supabase
@@ -186,12 +205,18 @@ serve(async (req) => {
         payment_method: "credit_card",
         payment_date: new Date().toISOString().split("T")[0],
         processor_account_id: processor_account_id,
-        processor_transaction_id: cardknoxResult.xRefNum,
+        processor_transaction_id: result.xRefNum,
         status: "completed",
+        campaign_id: campaign_id || null,
         metadata: {
-          cardknox_response: cardknoxResult,
-          masked_card: cardknoxResult.xMaskedCardNumber || null,
-          auth_code: cardknoxResult.xAuthCode || null,
+          cardknox_ref: result.xRefNum,
+          auth_code: result.xAuthCode,
+          masked_card: result.xMaskedCardNumber,
+          card_type: result.xCardType,
+          avs_result: result.xAvsResult,
+          cvv_result: result.xCvvResult,
+          // Store vault token for recurring charges
+          vault_token: result.xToken || null,
         },
       })
       .select()
@@ -199,27 +224,22 @@ serve(async (req) => {
 
     if (paymentError) {
       console.error("Payment record error:", paymentError);
-      throw new Error("Failed to create payment record");
+      throw new Error("Payment succeeded but failed to create record");
     }
 
     // Apply payment to invoice
-    const { error: applicationError } = await supabase.from("payment_applications").insert({
+    await supabase.from("payment_applications").insert({
       payment_id: payment.id,
       invoice_id: invoice_id,
       amount: amount,
     });
 
-    if (applicationError) {
-      console.error("Payment application error:", applicationError);
-      throw new Error("Failed to apply payment to invoice");
-    }
-
-    // Update invoice amounts
-    const newAmountPaid = (invoice.amount_paid || 0) + amount;
+    // Update invoice balances
+    const newAmountPaid = (invoice.amount_paid || 0) + Number(amount);
     const newBalanceDue = (invoice.total_amount || 0) - newAmountPaid;
     const newStatus = newBalanceDue <= 0 ? "paid" : "partial";
 
-    const { error: invoiceUpdateError } = await supabase
+    await supabase
       .from("invoices")
       .update({
         amount_paid: newAmountPaid,
@@ -228,86 +248,77 @@ serve(async (req) => {
       })
       .eq("id", invoice_id);
 
-    if (invoiceUpdateError) {
-      console.error("Invoice update error:", invoiceUpdateError);
-    }
-
     // Update member balance
-    const { data: person } = await supabase.from("people").select("balance").eq("id", invoice.person_id).single();
+    const { data: person } = await supabase
+      .from("people")
+      .select("balance")
+      .eq("id", invoice.person_id)
+      .single();
 
     if (person) {
-      const newBalance = (person.balance || 0) - amount;
-      await supabase.from("people").update({ balance: newBalance }).eq("id", invoice.person_id);
+      await supabase
+        .from("people")
+        .update({ balance: (person.balance || 0) - Number(amount) })
+        .eq("id", invoice.person_id);
     }
 
-    // Save card for campaign if requested
-    if (save_card && campaign_id) {
-      try {
-        console.log("Saving payment method for campaign:", campaign_id);
+    // Save vault token for future recurring charges if requested
+    if (save_card && result.xToken && campaign_id) {
+      console.log("Saving vault token for recurring charges...");
+      
+      // Check if payment method already exists for this person/processor
+      const { data: existingMethod } = await supabase
+        .from("payment_methods")
+        .select("id")
+        .eq("person_id", invoice.person_id)
+        .eq("processor_account_id", processor_account_id)
+        .eq("last4", result.xMaskedCardNumber?.slice(-4))
+        .single();
 
-        // Check if member already has a saved card for this campaign
-        const { data: existingMethod } = await supabase
-          .from("subscriptions")
-          .select("metadata")
-          .eq("person_id", invoice.person_id)
-          .eq("campaign_id", campaign_id)
-          .eq("status", "active")
-          .single();
-
-        // Store card info in subscription metadata for future recurring charges
-        if (existingMethod) {
-          await supabase
-            .from("subscriptions")
-            .update({
-              processor_account_id: processor_account_id,
-              metadata: {
-                ...((existingMethod.metadata as any) || {}),
-                saved_card: {
-                  last4: cardknoxResult.xMaskedCardNumber?.slice(-4),
-                  brand: cardknoxResult.xCardType,
-                  token: payment_token,
-                  saved_at: new Date().toISOString(),
-                },
-              },
-            })
-            .eq("person_id", invoice.person_id)
-            .eq("campaign_id", campaign_id)
-            .eq("status", "active");
-
-          console.log("Updated subscription with saved card info");
-        }
-      } catch (saveError) {
-        console.error("Error saving card for campaign:", saveError);
-        // Don't throw - payment already succeeded
+      if (!existingMethod) {
+        // Create new payment method with vault token
+        await supabase.from("payment_methods").insert({
+          person_id: invoice.person_id,
+          processor_account_id: processor_account_id,
+          sola_payment_method_id: result.xToken,  // Vault token for recurring
+          last4: result.xMaskedCardNumber?.slice(-4) || null,
+          brand: result.xCardType || null,
+          cardholder_name: name || null,
+          is_default: true,
+        });
+        console.log("Payment method saved for recurring charges");
       }
     }
 
-    console.log("Payment processed successfully");
+    console.log("=== PAYMENT COMPLETE ===");
 
     return new Response(
       JSON.stringify({
         success: true,
         payment_id: payment.id,
-        transaction_id: cardknoxResult.xRefNum,
+        transaction_id: result.xRefNum,
         amount: amount,
         status: "completed",
+        vault_token: result.xToken ? "saved" : null,
       }),
       {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
         status: 200,
-      },
+      }
     );
+
   } catch (error) {
-    console.error("Error in process-cardknox-payment:", error);
+    console.error("=== PAYMENT ERROR ===");
+    console.error(error);
+    
     const errorMessage = error instanceof Error ? error.message : "Payment processing failed";
+    
     return new Response(
-      JSON.stringify({
-        error: errorMessage,
-      }),
+      JSON.stringify({ error: errorMessage }),
       {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
         status: 500,
-      },
+      }
     );
   }
 });
