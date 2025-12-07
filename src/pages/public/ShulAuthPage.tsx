@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Loader2, LogIn, UserPlus, Info } from "lucide-react";
+import { Loader2, LogIn, UserPlus, Info, KeyRound, ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 
 interface ShulContext {
@@ -25,10 +25,15 @@ export default function ShulAuthPage() {
   const [loading, setLoading] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
   const [activeTab, setActiveTab] = useState("login");
+  const [showResetPassword, setShowResetPassword] = useState(false);
 
   // Login form
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
+
+  // Reset password form
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetSent, setResetSent] = useState(false);
 
   // Signup form - only for existing members
   const [signupEmail, setSignupEmail] = useState("");
@@ -69,6 +74,34 @@ export default function ShulAuthPage() {
     } catch (error: any) {
       console.error('Login error:', error);
       toast.error(error.message || "Failed to log in");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetEmail) {
+      toast.error("Please enter your email address");
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const redirectUrl = `${window.location.origin}/s/${shul.slug}/login`;
+      
+      const { error } = await supabase.auth.resetPasswordForEmail(resetEmail, {
+        redirectTo: redirectUrl,
+      });
+
+      if (error) throw error;
+
+      setResetSent(true);
+      toast.success("Password reset email sent! Check your inbox.");
+    } catch (error: any) {
+      console.error('Reset password error:', error);
+      toast.error(error.message || "Failed to send reset email");
     } finally {
       setLoading(false);
     }
@@ -182,6 +215,80 @@ export default function ShulAuthPage() {
     );
   }
 
+  // Password Reset View
+  if (showResetPassword) {
+    return (
+      <div className="py-12">
+        <div className="container mx-auto px-4 max-w-md">
+          <div className="text-center mb-8">
+            <h1 className="text-3xl font-bold mb-2">Reset Password</h1>
+            <p className="text-muted-foreground">Enter your email to receive a reset link</p>
+          </div>
+
+          <Card>
+            <CardContent className="pt-6">
+              {resetSent ? (
+                <div className="text-center space-y-4">
+                  <div className="mx-auto w-12 h-12 rounded-full bg-green-100 flex items-center justify-center">
+                    <KeyRound className="h-6 w-6 text-green-600" />
+                  </div>
+                  <h3 className="font-semibold text-lg">Check Your Email</h3>
+                  <p className="text-muted-foreground text-sm">
+                    We've sent a password reset link to <strong>{resetEmail}</strong>. 
+                    Click the link in the email to reset your password.
+                  </p>
+                  <Button 
+                    variant="outline" 
+                    className="w-full mt-4"
+                    onClick={() => {
+                      setShowResetPassword(false);
+                      setResetSent(false);
+                      setResetEmail("");
+                    }}
+                  >
+                    <ArrowLeft className="h-4 w-4 mr-2" />
+                    Back to Login
+                  </Button>
+                </div>
+              ) : (
+                <form onSubmit={handleResetPassword} className="space-y-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="reset-email">Email Address</Label>
+                    <Input
+                      id="reset-email"
+                      type="email"
+                      value={resetEmail}
+                      onChange={(e) => setResetEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      required
+                    />
+                  </div>
+                  <Button type="submit" className="w-full" disabled={loading}>
+                    {loading ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <KeyRound className="h-4 w-4 mr-2" />
+                    )}
+                    Send Reset Link
+                  </Button>
+                  <Button 
+                    type="button"
+                    variant="ghost" 
+                    className="w-full"
+                    onClick={() => setShowResetPassword(false)}
+                  >
+                    <ArrowLeft className="h-4 w-4 mr-2" />
+                    Back to Login
+                  </Button>
+                </form>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="py-12">
       <div className="container mx-auto px-4 max-w-md">
@@ -215,7 +322,20 @@ export default function ShulAuthPage() {
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="login-password">Password</Label>
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="login-password">Password</Label>
+                      <Button 
+                        type="button"
+                        variant="link" 
+                        className="px-0 h-auto text-xs text-muted-foreground hover:text-primary"
+                        onClick={() => {
+                          setShowResetPassword(true);
+                          setResetEmail(loginEmail);
+                        }}
+                      >
+                        Forgot password?
+                      </Button>
+                    </div>
                     <Input
                       id="login-password"
                       type="password"
