@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -10,23 +10,27 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Loader2, Globe, Upload, Save, ExternalLink, CheckCircle, AlertCircle, Info } from "lucide-react";
 import { toast } from "sonner";
 
-interface WebsiteSettings {
+interface PublicPagesSettings {
+  enableDonations: boolean;
+  enableEvents: boolean;
+  enableMembership: boolean;
+}
+
+interface WebsiteSettingsState {
   customDomain: string;
   logoUrl: string;
   siteTitle: string;
   siteDescription: string;
-  publicPages: {
-    enableDonations: boolean;
-    enableEvents: boolean;
-    enableMembership: boolean;
-  };
+  publicPages: PublicPagesSettings;
 }
 
 export function WebsiteSettings() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savingToggle, setSavingToggle] = useState<string | null>(null);
   const [shulData, setShulData] = useState<any>(null);
-  const [settings, setSettings] = useState<WebsiteSettings>({
+  const [shulId, setShulId] = useState<string | null>(null);
+  const [settings, setSettings] = useState<WebsiteSettingsState>({
     customDomain: "",
     logoUrl: "",
     siteTitle: "",
@@ -38,11 +42,7 @@ export function WebsiteSettings() {
     },
   });
 
-  useEffect(() => {
-    fetchSettings();
-  }, []);
-
-  const fetchSettings = async () => {
+  const fetchSettings = useCallback(async () => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
@@ -54,6 +54,8 @@ export function WebsiteSettings() {
         .single();
 
       if (!userData?.shul_id) return;
+
+      setShulId(userData.shul_id);
 
       // Fetch shul data
       const { data: shul } = await supabase
@@ -82,61 +84,107 @@ export function WebsiteSettings() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const savePublicPagesSetting = async (publicPages: typeof settings.publicPages) => {
+  useEffect(() => {
+    fetchSettings();
+  }, [fetchSettings]);
+
+  const savePublicPageToggle = async (
+    key: keyof PublicPagesSettings, 
+    value: boolean
+  ) => {
+    if (!shulId || savingToggle) return;
+
+    const previousValue = settings.publicPages[key];
+    
+    // Optimistic update
+    const newPublicPages = { ...settings.publicPages, [key]: value };
+    setSettings(prev => ({
+      ...prev,
+      publicPages: newPublicPages,
+    }));
+
+    setSavingToggle(key);
+
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-
-      const { data: userData } = await supabase
-        .from('users')
-        .select('shul_id')
-        .eq('id', user.id)
+      // First, fetch the current settings from DB to avoid race conditions
+      const { data: currentShul, error: fetchError } = await supabase
+        .from('shuls')
+        .select('settings')
+        .eq('id', shulId)
         .single();
 
-      if (!userData?.shul_id) return;
+      if (fetchError) throw fetchError;
+
+      const currentSettings = currentShul?.settings as any || {};
+      const currentPublicPages = currentSettings?.publicPages || {};
+
+      // Merge the new value with current DB state
+      const updatedPublicPages = {
+        ...currentPublicPages,
+        [key]: value,
+      };
 
       const newShulSettings = {
-        ...shulData?.settings,
-        publicPages,
+        ...currentSettings,
+        publicPages: updatedPublicPages,
       };
 
       const { error } = await supabase
         .from('shuls')
-        .update({
-          settings: newShulSettings,
-        })
-        .eq('id', userData.shul_id);
+        .update({ settings: newShulSettings })
+        .eq('id', shulId);
 
       if (error) throw error;
-      
-      // Update shulData to keep it in sync
+
+      // Update local state with the merged result
       setShulData((prev: any) => ({
         ...prev,
         settings: newShulSettings,
       }));
-      
+
+      setSettings(prev => ({
+        ...prev,
+        publicPages: updatedPublicPages,
+      }));
+
       toast.success('Setting updated');
     } catch (error: any) {
       console.error('Error updating setting:', error);
+      // Rollback on failure
+      setSettings(prev => ({
+        ...prev,
+        publicPages: { ...prev.publicPages, [key]: previousValue },
+      }));
       toast.error('Failed to update setting');
+    } finally {
+      setSavingToggle(null);
     }
   };
 
   const saveSettings = async () => {
+    if (!shulId) return;
+
     try {
       setSaving(true);
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
 
-      const { data: userData } = await supabase
-        .from('users')
-        .select('shul_id')
-        .eq('id', user.id)
+      // Fetch current DB state to preserve publicPages
+      const { data: currentShul, error: fetchError } = await supabase
+        .from('shuls')
+        .select('settings')
+        .eq('id', shulId)
         .single();
 
-      if (!userData?.shul_id) return;
+      if (fetchError) throw fetchError;
+
+      const currentSettings = currentShul?.settings as any || {};
+
+      // Preserve publicPages from DB, only update other settings
+      const newSettings = {
+        ...currentSettings,
+        // Keep publicPages as they are in DB (they're saved immediately)
+      };
 
       const { error } = await supabase
         .from('shuls')
@@ -144,12 +192,9 @@ export function WebsiteSettings() {
           custom_domain: settings.customDomain,
           logo_url: settings.logoUrl,
           name: settings.siteTitle,
-          settings: {
-            ...shulData?.settings,
-            publicPages: settings.publicPages,
-          },
+          settings: newSettings,
         })
-        .eq('id', userData.shul_id);
+        .eq('id', shulId);
 
       if (error) throw error;
       toast.success('Website settings saved successfully');
@@ -380,7 +425,7 @@ export function WebsiteSettings() {
         <CardHeader>
           <CardTitle>Public Pages</CardTitle>
           <CardDescription>
-            Enable or disable public-facing features on your website
+            Enable or disable public-facing features on your website. Changes save automatically.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -391,18 +436,17 @@ export function WebsiteSettings() {
                 Allow visitors to make online donations
               </p>
             </div>
-            <Switch
-              id="donations"
-              checked={settings.publicPages.enableDonations}
-              onCheckedChange={(checked) => {
-                const newSettings = {
-                  ...settings,
-                  publicPages: { ...settings.publicPages, enableDonations: checked },
-                };
-                setSettings(newSettings);
-                savePublicPagesSetting(newSettings.publicPages);
-              }}
-            />
+            <div className="flex items-center gap-2">
+              {savingToggle === 'enableDonations' && (
+                <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+              )}
+              <Switch
+                id="donations"
+                checked={settings.publicPages.enableDonations}
+                disabled={savingToggle !== null}
+                onCheckedChange={(checked) => savePublicPageToggle('enableDonations', checked)}
+              />
+            </div>
           </div>
 
           <div className="flex items-center justify-between">
@@ -412,18 +456,17 @@ export function WebsiteSettings() {
                 Display upcoming events and allow registrations
               </p>
             </div>
-            <Switch
-              id="events"
-              checked={settings.publicPages.enableEvents}
-              onCheckedChange={(checked) => {
-                const newSettings = {
-                  ...settings,
-                  publicPages: { ...settings.publicPages, enableEvents: checked },
-                };
-                setSettings(newSettings);
-                savePublicPagesSetting(newSettings.publicPages);
-              }}
-            />
+            <div className="flex items-center gap-2">
+              {savingToggle === 'enableEvents' && (
+                <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+              )}
+              <Switch
+                id="events"
+                checked={settings.publicPages.enableEvents}
+                disabled={savingToggle !== null}
+                onCheckedChange={(checked) => savePublicPageToggle('enableEvents', checked)}
+              />
+            </div>
           </div>
 
           <div className="flex items-center justify-between">
@@ -433,18 +476,17 @@ export function WebsiteSettings() {
                 Allow visitors to apply for membership online
               </p>
             </div>
-            <Switch
-              id="membership"
-              checked={settings.publicPages.enableMembership}
-              onCheckedChange={(checked) => {
-                const newSettings = {
-                  ...settings,
-                  publicPages: { ...settings.publicPages, enableMembership: checked },
-                };
-                setSettings(newSettings);
-                savePublicPagesSetting(newSettings.publicPages);
-              }}
-            />
+            <div className="flex items-center gap-2">
+              {savingToggle === 'enableMembership' && (
+                <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+              )}
+              <Switch
+                id="membership"
+                checked={settings.publicPages.enableMembership}
+                disabled={savingToggle !== null}
+                onCheckedChange={(checked) => savePublicPageToggle('enableMembership', checked)}
+              />
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -452,7 +494,7 @@ export function WebsiteSettings() {
       <div className="flex justify-end">
         <Button onClick={saveSettings} disabled={saving} size="lg">
           {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-          Save All Changes
+          Save Domain & Branding
         </Button>
       </div>
     </div>
