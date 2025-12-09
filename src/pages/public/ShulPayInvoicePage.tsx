@@ -97,10 +97,10 @@ export default function ShulPayInvoicePage() {
   const cvvFieldRef = useRef<any>(null);
 
   useEffect(() => {
-    if (invoiceId) {
+    if (invoiceId && shul?.id) {
       fetchInvoice();
     }
-  }, [invoiceId, shul.id]);
+  }, [invoiceId, shul?.id]);
 
   const fetchInvoice = async () => {
     try {
@@ -437,7 +437,7 @@ export default function ShulPayInvoicePage() {
     }
   };
 
-  if (loading) {
+  if (loading || !shul?.id) {
     return (
       <div className="min-h-[400px] flex items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />

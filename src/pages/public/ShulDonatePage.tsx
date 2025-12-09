@@ -106,8 +106,10 @@ export default function ShulDonatePage() {
   const cvvFieldRef = useRef<any>(null);
 
   useEffect(() => {
-    fetchData();
-  }, [shul.id]);
+    if (shul?.id) {
+      fetchData();
+    }
+  }, [shul?.id]);
 
   const fetchData = async () => {
     const [campaignsRes, processorsRes] = await Promise.all([
