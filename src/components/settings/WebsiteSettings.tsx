@@ -97,17 +97,26 @@ export function WebsiteSettings() {
 
       if (!userData?.shul_id) return;
 
+      const newShulSettings = {
+        ...shulData?.settings,
+        publicPages,
+      };
+
       const { error } = await supabase
         .from('shuls')
         .update({
-          settings: {
-            ...shulData?.settings,
-            publicPages,
-          },
+          settings: newShulSettings,
         })
         .eq('id', userData.shul_id);
 
       if (error) throw error;
+      
+      // Update shulData to keep it in sync
+      setShulData((prev: any) => ({
+        ...prev,
+        settings: newShulSettings,
+      }));
+      
       toast.success('Setting updated');
     } catch (error: any) {
       console.error('Error updating setting:', error);
