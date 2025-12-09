@@ -84,6 +84,37 @@ export function WebsiteSettings() {
     }
   };
 
+  const savePublicPagesSetting = async (publicPages: typeof settings.publicPages) => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      const { data: userData } = await supabase
+        .from('users')
+        .select('shul_id')
+        .eq('id', user.id)
+        .single();
+
+      if (!userData?.shul_id) return;
+
+      const { error } = await supabase
+        .from('shuls')
+        .update({
+          settings: {
+            ...shulData?.settings,
+            publicPages,
+          },
+        })
+        .eq('id', userData.shul_id);
+
+      if (error) throw error;
+      toast.success('Setting updated');
+    } catch (error: any) {
+      console.error('Error updating setting:', error);
+      toast.error('Failed to update setting');
+    }
+  };
+
   const saveSettings = async () => {
     try {
       setSaving(true);
@@ -354,12 +385,14 @@ export function WebsiteSettings() {
             <Switch
               id="donations"
               checked={settings.publicPages.enableDonations}
-              onCheckedChange={(checked) =>
-                setSettings({
+              onCheckedChange={(checked) => {
+                const newSettings = {
                   ...settings,
                   publicPages: { ...settings.publicPages, enableDonations: checked },
-                })
-              }
+                };
+                setSettings(newSettings);
+                savePublicPagesSetting(newSettings.publicPages);
+              }}
             />
           </div>
 
@@ -373,12 +406,14 @@ export function WebsiteSettings() {
             <Switch
               id="events"
               checked={settings.publicPages.enableEvents}
-              onCheckedChange={(checked) =>
-                setSettings({
+              onCheckedChange={(checked) => {
+                const newSettings = {
                   ...settings,
                   publicPages: { ...settings.publicPages, enableEvents: checked },
-                })
-              }
+                };
+                setSettings(newSettings);
+                savePublicPagesSetting(newSettings.publicPages);
+              }}
             />
           </div>
 
@@ -392,12 +427,14 @@ export function WebsiteSettings() {
             <Switch
               id="membership"
               checked={settings.publicPages.enableMembership}
-              onCheckedChange={(checked) =>
-                setSettings({
+              onCheckedChange={(checked) => {
+                const newSettings = {
                   ...settings,
                   publicPages: { ...settings.publicPages, enableMembership: checked },
-                })
-              }
+                };
+                setSettings(newSettings);
+                savePublicPagesSetting(newSettings.publicPages);
+              }}
             />
           </div>
         </CardContent>
