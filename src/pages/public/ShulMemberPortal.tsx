@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Loader2, FileText, CreditCard, DollarSign, User, LogOut, ExternalLink } from "lucide-react";
+import { Loader2, FileText, CreditCard, DollarSign, User, LogOut, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 
@@ -28,6 +28,7 @@ export default function ShulMemberPortal() {
   const [invoices, setInvoices] = useState<any[]>([]);
   const [payments, setPayments] = useState<any[]>([]);
   const [subscriptions, setSubscriptions] = useState<any[]>([]);
+  const [paymentMethods, setPaymentMethods] = useState<any[]>([]);
 
   useEffect(() => {
     if (!shul?.id || !shul?.slug) return;
@@ -98,6 +99,15 @@ export default function ShulMemberPortal() {
         .order('created_at', { ascending: false });
       
       setSubscriptions(subscriptionsData || []);
+
+      // Fetch member's payment methods
+      const { data: paymentMethodsData } = await supabase
+        .from('payment_methods')
+        .select('*, processor:processor_accounts(account_name)')
+        .eq('person_id', personData.id)
+        .order('is_default', { ascending: false });
+      
+      setPaymentMethods(paymentMethodsData || []);
 
     } catch (error) {
       console.error('Error fetching member data:', error);
@@ -193,7 +203,7 @@ export default function ShulMemberPortal() {
 
       {/* Tabs for different sections */}
       <Tabs defaultValue="invoices" className="space-y-6">
-        <TabsList className="grid w-full grid-cols-4 max-w-md">
+        <TabsList className="grid w-full grid-cols-5 max-w-lg">
           <TabsTrigger value="invoices" className="flex items-center gap-2">
             <FileText className="h-4 w-4" />
             <span className="hidden sm:inline">Invoices</span>
@@ -205,6 +215,10 @@ export default function ShulMemberPortal() {
           <TabsTrigger value="subscriptions" className="flex items-center gap-2">
             <DollarSign className="h-4 w-4" />
             <span className="hidden sm:inline">Plans</span>
+          </TabsTrigger>
+          <TabsTrigger value="cards" className="flex items-center gap-2">
+            <Wallet className="h-4 w-4" />
+            <span className="hidden sm:inline">Cards</span>
           </TabsTrigger>
           <TabsTrigger value="profile" className="flex items-center gap-2">
             <User className="h-4 w-4" />
@@ -349,6 +363,52 @@ export default function ShulMemberPortal() {
                             <Badge variant={sub.status === 'active' ? 'default' : 'secondary'}>
                               {sub.status || 'active'}
                             </Badge>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Cards Tab */}
+        <TabsContent value="cards">
+          <Card>
+            <CardHeader>
+              <CardTitle>My Saved Cards</CardTitle>
+              <CardDescription>Payment methods saved for recurring billing</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {paymentMethods.length === 0 ? (
+                <p className="text-center text-muted-foreground py-8">No saved payment methods</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Card</TableHead>
+                        <TableHead>Last 4</TableHead>
+                        <TableHead>Expires</TableHead>
+                        <TableHead>Default</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {paymentMethods.map((method) => (
+                        <TableRow key={method.id}>
+                          <TableCell className="font-medium capitalize">{method.brand || 'Card'}</TableCell>
+                          <TableCell className="font-mono">•••• {method.last4}</TableCell>
+                          <TableCell>
+                            {method.exp_month && method.exp_year
+                              ? `${method.exp_month.toString().padStart(2, '0')}/${method.exp_year}`
+                              : '-'}
+                          </TableCell>
+                          <TableCell>
+                            {method.is_default && (
+                              <Badge variant="default">Default</Badge>
+                            )}
                           </TableCell>
                         </TableRow>
                       ))}

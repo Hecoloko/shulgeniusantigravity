@@ -38,13 +38,21 @@ const INSTALLMENT_OPTIONS = [
   { value: "custom", label: "Custom" },
 ];
 
+const BILLING_TYPE_OPTIONS = [
+  { value: "invoiced", label: "Invoiced", description: "Generate invoices for manual payment" },
+  { value: "recurring_cc", label: "Auto CC", description: "Charge saved card automatically" },
+];
+
 export function AddSubscriptionDialog({ open, onOpenChange, memberId, onSubscriptionAdded }: AddSubscriptionDialogProps) {
   const [loading, setLoading] = useState(false);
   const [campaigns, setCampaigns] = useState<any[]>([]);
+  const [paymentMethods, setPaymentMethods] = useState<any[]>([]);
   const [selectedCampaign, setSelectedCampaign] = useState("");
   const [subscriptionName, setSubscriptionName] = useState("");
   const [amount, setAmount] = useState("");
   const [subscriptionType, setSubscriptionType] = useState("recurring");
+  const [billingType, setBillingType] = useState("invoiced");
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState("");
   
   // Recurring options
   const [frequency, setFrequency] = useState("monthly");
@@ -61,6 +69,7 @@ export function AddSubscriptionDialog({ open, onOpenChange, memberId, onSubscrip
   useEffect(() => {
     if (open) {
       fetchCampaigns();
+      fetchPaymentMethods();
       const today = new Date().toISOString().split('T')[0];
       setStartDate(today);
     }
@@ -79,6 +88,27 @@ export function AddSubscriptionDialog({ open, onOpenChange, memberId, onSubscrip
     } catch (error: any) {
       console.error('Error fetching campaigns:', error);
       toast.error('Failed to load campaigns');
+    }
+  };
+
+  const fetchPaymentMethods = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('payment_methods')
+        .select('id, brand, last4, cardholder_name, is_default')
+        .eq('person_id', memberId)
+        .order('is_default', { ascending: false });
+
+      if (error) throw error;
+      setPaymentMethods(data || []);
+      
+      // Auto-select default payment method
+      const defaultMethod = (data || []).find(m => m.is_default);
+      if (defaultMethod) {
+        setSelectedPaymentMethod(defaultMethod.id);
+      }
+    } catch (error: any) {
+      console.error('Error fetching payment methods:', error);
     }
   };
 
@@ -128,6 +158,11 @@ export function AddSubscriptionDialog({ open, onOpenChange, memberId, onSubscrip
       return;
     }
 
+    if (billingType === 'recurring_cc' && !selectedPaymentMethod) {
+      toast.error("Please select a payment method for automatic CC billing");
+      return;
+    }
+
     try {
       setLoading(true);
 
@@ -166,6 +201,8 @@ export function AddSubscriptionDialog({ open, onOpenChange, memberId, onSubscrip
           installments_paid: 0,
           total_amount: numInstallments ? parseFloat(amount) : null,
           type: subscriptionType,
+          billing_type: billingType,
+          payment_method_id: billingType === 'recurring_cc' ? selectedPaymentMethod : null,
           status: 'active',
           metadata: {
             subscription_type: subscriptionType,
@@ -183,6 +220,8 @@ export function AddSubscriptionDialog({ open, onOpenChange, memberId, onSubscrip
       setSubscriptionName("");
       setAmount("");
       setSubscriptionType("recurring");
+      setBillingType("invoiced");
+      setSelectedPaymentMethod("");
       setFrequency("monthly");
       setDuration("indefinitely");
       setInstallmentCount("3");
@@ -274,6 +313,56 @@ export function AddSubscriptionDialog({ open, onOpenChange, memberId, onSubscrip
               </Button>
             </div>
           </div>
+
+          {/* Billing Type Selection */}
+          <div className="space-y-2">
+            <Label>Billing Method</Label>
+            <div className="grid grid-cols-2 gap-2">
+              {BILLING_TYPE_OPTIONS.map((opt) => (
+                <Button
+                  key={opt.value}
+                  type="button"
+                  variant={billingType === opt.value ? "default" : "outline"}
+                  onClick={() => setBillingType(opt.value)}
+                  className="h-10 flex flex-col items-center justify-center"
+                >
+                  <span>{opt.label}</span>
+                </Button>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {billingType === 'recurring_cc' 
+                ? 'Card will be charged automatically on billing date' 
+                : 'Invoice will be generated for manual payment'}
+            </p>
+          </div>
+
+          {/* Payment Method Selection for Auto CC */}
+          {billingType === 'recurring_cc' && (
+            <div className="space-y-2 animate-in fade-in duration-200">
+              <Label>Payment Method *</Label>
+              {paymentMethods.length > 0 ? (
+                <Select value={selectedPaymentMethod} onValueChange={setSelectedPaymentMethod}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select saved card" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {paymentMethods.map(method => (
+                      <SelectItem key={method.id} value={method.id}>
+                        {method.brand?.toUpperCase()} •••• {method.last4}
+                        {method.cardholder_name && ` - ${method.cardholder_name}`}
+                        {method.is_default && ' (Default)'}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <p className="text-sm text-muted-foreground bg-muted/50 rounded p-3 text-center">
+                  No saved payment methods. Add a card in the Payment Methods tab first.
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Recurring Options */}
           {subscriptionType === "recurring" && (
