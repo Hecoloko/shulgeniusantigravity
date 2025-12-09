@@ -10,11 +10,16 @@ export function FinancialReport() {
   const [loading, setLoading] = useState(true);
   const [members, setMembers] = useState<any[]>([]);
   const [payments, setPayments] = useState<any[]>([]);
+  const [invoices, setInvoices] = useState<any[]>([]);
   const [stats, setStats] = useState({
     totalBalance: 0,
     totalCredit: 0,
     totalDebt: 0,
     avgBalance: 0,
+    totalInvoiced: 0,
+    totalPaid: 0,
+    totalOutstanding: 0,
+    completedPayments: 0,
   });
 
   useEffect(() => {
@@ -23,17 +28,20 @@ export function FinancialReport() {
 
   const fetchData = async () => {
     try {
-      const [membersRes, paymentsRes] = await Promise.all([
+      const [membersRes, paymentsRes, invoicesRes] = await Promise.all([
         supabase.from('people').select('*'),
-        supabase.from('payments').select('*').order('payment_date', { ascending: true })
+        supabase.from('payments').select('*').order('payment_date', { ascending: true }),
+        supabase.from('invoices').select('total_amount, amount_paid, balance_due, status'),
       ]);
 
       if (membersRes.error) throw membersRes.error;
       if (paymentsRes.error) throw paymentsRes.error;
+      if (invoicesRes.error) throw invoicesRes.error;
 
       setMembers(membersRes.data || []);
       setPayments(paymentsRes.data || []);
-      calculateStats(membersRes.data || []);
+      setInvoices(invoicesRes.data || []);
+      calculateStats(membersRes.data || [], paymentsRes.data || [], invoicesRes.data || []);
     } catch (error: any) {
       console.error('Error fetching financial data:', error);
       toast.error('Failed to load financial data');
@@ -42,17 +50,26 @@ export function FinancialReport() {
     }
   };
 
-  const calculateStats = (data: any[]) => {
-    const totalBalance = data.reduce((sum, m) => sum + (m.balance || 0), 0);
-    const totalCredit = data.filter(m => (m.balance || 0) < 0).reduce((sum, m) => sum + Math.abs(m.balance || 0), 0);
-    const totalDebt = data.filter(m => (m.balance || 0) > 0).reduce((sum, m) => sum + (m.balance || 0), 0);
-    const avgBalance = data.length > 0 ? totalBalance / data.length : 0;
+  const calculateStats = (memberData: any[], paymentData: any[], invoiceData: any[]) => {
+    const totalBalance = memberData.reduce((sum, m) => sum + (m.balance || 0), 0);
+    const totalCredit = memberData.filter(m => (m.balance || 0) < 0).reduce((sum, m) => sum + Math.abs(m.balance || 0), 0);
+    const totalDebt = memberData.filter(m => (m.balance || 0) > 0).reduce((sum, m) => sum + (m.balance || 0), 0);
+    const avgBalance = memberData.length > 0 ? totalBalance / memberData.length : 0;
+
+    const totalInvoiced = invoiceData.reduce((sum, inv) => sum + (inv.total_amount || 0), 0);
+    const totalPaid = paymentData.filter(p => p.status === 'completed').reduce((sum, p) => sum + (p.amount || 0), 0);
+    const totalOutstanding = invoiceData.reduce((sum, inv) => sum + (inv.balance_due || 0), 0);
+    const completedPayments = paymentData.filter(p => p.status === 'completed').length;
 
     setStats({
       totalBalance,
       totalCredit,
       totalDebt,
       avgBalance,
+      totalInvoiced,
+      totalPaid,
+      totalOutstanding,
+      completedPayments,
     });
   };
 
@@ -136,13 +153,84 @@ export function FinancialReport() {
 
   return (
     <div className="space-y-6">
-      {/* Summary Stats */}
+      {/* Invoice & Payment Stats */}
+      <div className="grid md:grid-cols-4 gap-4">
+        <Card className="shadow-elegant border-l-4 border-l-primary">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+              <DollarSign className="h-4 w-4" />
+              Total Invoiced
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">
+              ${stats.totalInvoiced.toFixed(2)}
+            </div>
+            <p className="text-xs text-muted-foreground mt-1">
+              All-time invoices
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-elegant border-l-4 border-l-green-500">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+              <TrendingUp className="h-4 w-4" />
+              Total Collected
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-green-600">
+              ${stats.totalPaid.toFixed(2)}
+            </div>
+            <p className="text-xs text-muted-foreground mt-1">
+              {stats.completedPayments} payments
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-elegant border-l-4 border-l-destructive">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+              <TrendingDown className="h-4 w-4" />
+              Outstanding
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-destructive">
+              ${stats.totalOutstanding.toFixed(2)}
+            </div>
+            <p className="text-xs text-muted-foreground mt-1">
+              Unpaid invoice balances
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-elegant border-l-4 border-l-yellow-500">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+              <Activity className="h-4 w-4" />
+              Collection Rate
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">
+              {stats.totalInvoiced > 0 ? ((stats.totalPaid / stats.totalInvoiced) * 100).toFixed(1) : 0}%
+            </div>
+            <p className="text-xs text-muted-foreground mt-1">
+              Of invoiced amount
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Member Balance Stats */}
       <div className="grid md:grid-cols-4 gap-4">
         <Card className="shadow-elegant">
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
               <DollarSign className="h-4 w-4" />
-              Total Balance
+              Net Balance
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -159,15 +247,15 @@ export function FinancialReport() {
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
               <TrendingUp className="h-4 w-4" />
-              Total Debt
+              Members Owe
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-red-600">
+            <div className="text-2xl font-bold text-destructive">
               ${stats.totalDebt.toFixed(2)}
             </div>
             <p className="text-xs text-muted-foreground mt-1">
-              Outstanding from members
+              Debt from members
             </p>
           </CardContent>
         </Card>
@@ -176,7 +264,7 @@ export function FinancialReport() {
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
               <TrendingDown className="h-4 w-4" />
-              Total Credit
+              Member Credits
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -200,6 +288,9 @@ export function FinancialReport() {
             <div className="text-2xl font-bold">
               ${Math.abs(stats.avgBalance).toFixed(2)}
             </div>
+            <p className="text-xs text-muted-foreground mt-1">
+              Per member
+            </p>
           </CardContent>
         </Card>
       </div>
