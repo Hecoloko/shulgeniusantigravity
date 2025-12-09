@@ -30,6 +30,8 @@ export default function ShulMemberPortal() {
   const [subscriptions, setSubscriptions] = useState<any[]>([]);
 
   useEffect(() => {
+    if (!shul?.id || !shul?.slug) return;
+    
     checkAuthAndFetchData();
     
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
@@ -39,7 +41,7 @@ export default function ShulMemberPortal() {
     });
 
     return () => subscription.unsubscribe();
-  }, [shul.id]);
+  }, [shul?.id, shul?.slug]);
 
   const checkAuthAndFetchData = async () => {
     try {
