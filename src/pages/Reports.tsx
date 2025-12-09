@@ -4,10 +4,13 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Building2, LogOut, Loader2, FileText, DollarSign, Users, CreditCard, BarChart3, Settings } from "lucide-react";
+import { Building2, LogOut, Loader2, FileText, DollarSign, Users, CreditCard, BarChart3, Settings, Clock, Receipt } from "lucide-react";
 import { toast } from "sonner";
 import { MemberReport } from "@/components/reports/MemberReport";
 import { FinancialReport } from "@/components/reports/FinancialReport";
+import { ARReport } from "@/components/reports/ARReport";
+import { SubscriptionReport } from "@/components/reports/SubscriptionReport";
+import { IncomeReport } from "@/components/reports/IncomeReport";
 
 const Reports = () => {
   const navigate = useNavigate();
@@ -112,14 +115,26 @@ const Reports = () => {
         </div>
 
         <Tabs defaultValue="members" className="space-y-6">
-          <TabsList className="grid w-full max-w-md grid-cols-2">
+          <TabsList className="flex flex-wrap gap-1 h-auto p-1">
             <TabsTrigger value="members" className="flex items-center gap-2">
-              <FileText className="h-4 w-4" />
+              <Users className="h-4 w-4" />
               Members
             </TabsTrigger>
             <TabsTrigger value="financial" className="flex items-center gap-2">
               <DollarSign className="h-4 w-4" />
               Financial
+            </TabsTrigger>
+            <TabsTrigger value="ar" className="flex items-center gap-2">
+              <Clock className="h-4 w-4" />
+              A/R Aging
+            </TabsTrigger>
+            <TabsTrigger value="subscriptions" className="flex items-center gap-2">
+              <CreditCard className="h-4 w-4" />
+              Subscriptions
+            </TabsTrigger>
+            <TabsTrigger value="income" className="flex items-center gap-2">
+              <Receipt className="h-4 w-4" />
+              Income
             </TabsTrigger>
           </TabsList>
 
@@ -129,6 +144,18 @@ const Reports = () => {
 
           <TabsContent value="financial" className="space-y-6">
             <FinancialReport />
+          </TabsContent>
+
+          <TabsContent value="ar" className="space-y-6">
+            <ARReport />
+          </TabsContent>
+
+          <TabsContent value="subscriptions" className="space-y-6">
+            <SubscriptionReport />
+          </TabsContent>
+
+          <TabsContent value="income" className="space-y-6">
+            <IncomeReport />
           </TabsContent>
         </Tabs>
       </main>
