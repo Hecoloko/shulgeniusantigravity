@@ -1496,6 +1496,7 @@ export type Database = {
       subscriptions: {
         Row: {
           amount: number
+          billing_type: string | null
           campaign_id: string
           convenience_fee: number | null
           created_at: string
@@ -1533,6 +1534,7 @@ export type Database = {
         }
         Insert: {
           amount: number
+          billing_type?: string | null
           campaign_id: string
           convenience_fee?: number | null
           created_at?: string
@@ -1570,6 +1572,7 @@ export type Database = {
         }
         Update: {
           amount?: number
+          billing_type?: string | null
           campaign_id?: string
           convenience_fee?: number | null
           created_at?: string

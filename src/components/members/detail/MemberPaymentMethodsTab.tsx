@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, CreditCard, Trash2, RefreshCw } from "lucide-react";
+import { Loader2, CreditCard, Trash2, Plus, Star } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import {
@@ -17,6 +17,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { AddPaymentMethodDialog } from "./AddPaymentMethodDialog";
 
 interface MemberPaymentMethodsTabProps {
   memberId: string;
@@ -24,8 +25,9 @@ interface MemberPaymentMethodsTabProps {
 
 export function MemberPaymentMethodsTab({ memberId }: MemberPaymentMethodsTabProps) {
   const [loading, setLoading] = useState(true);
-  const [subscriptions, setSubscriptions] = useState<any[]>([]);
+  const [paymentMethods, setPaymentMethods] = useState<any[]>([]);
   const [removingMethod, setRemovingMethod] = useState<string | null>(null);
+  const [showAddDialog, setShowAddDialog] = useState(false);
 
   useEffect(() => {
     fetchPaymentMethods();
@@ -34,17 +36,17 @@ export function MemberPaymentMethodsTab({ memberId }: MemberPaymentMethodsTabPro
   const fetchPaymentMethods = async () => {
     try {
       const { data, error } = await supabase
-        .from('subscriptions')
+        .from('payment_methods')
         .select(`
           *,
-          campaign:campaigns(name, campaign_type)
+          processor:processor_accounts(account_name)
         `)
         .eq('person_id', memberId)
-        .not('metadata->saved_card', 'is', null)
+        .order('is_default', { ascending: false })
         .order('created_at', { ascending: false });
 
       if (error) throw error;
-      setSubscriptions(data || []);
+      setPaymentMethods(data || []);
     } catch (error: any) {
       console.error('Error fetching payment methods:', error);
       toast.error('Failed to load payment methods');
@@ -53,16 +55,12 @@ export function MemberPaymentMethodsTab({ memberId }: MemberPaymentMethodsTabPro
     }
   };
 
-  const handleRemoveCard = async (subscriptionId: string) => {
+  const handleRemoveCard = async (paymentMethodId: string) => {
     try {
       const { error } = await supabase
-        .from('subscriptions')
-        .update({
-          metadata: {
-            saved_card: null
-          }
-        })
-        .eq('id', subscriptionId);
+        .from('payment_methods')
+        .delete()
+        .eq('id', paymentMethodId);
 
       if (error) throw error;
       toast.success('Payment method removed successfully');
@@ -72,6 +70,29 @@ export function MemberPaymentMethodsTab({ memberId }: MemberPaymentMethodsTabPro
       toast.error('Failed to remove payment method');
     } finally {
       setRemovingMethod(null);
+    }
+  };
+
+  const handleSetDefault = async (paymentMethodId: string) => {
+    try {
+      // Remove default from all other methods
+      await supabase
+        .from('payment_methods')
+        .update({ is_default: false })
+        .eq('person_id', memberId);
+
+      // Set this one as default
+      const { error } = await supabase
+        .from('payment_methods')
+        .update({ is_default: true })
+        .eq('id', paymentMethodId);
+
+      if (error) throw error;
+      toast.success('Default payment method updated');
+      fetchPaymentMethods();
+    } catch (error: any) {
+      console.error('Error setting default:', error);
+      toast.error('Failed to update default payment method');
     }
   };
 
@@ -104,89 +125,107 @@ export function MemberPaymentMethodsTab({ memberId }: MemberPaymentMethodsTabPro
                 Manage saved cards for recurring subscriptions
               </CardDescription>
             </div>
+            <Button onClick={() => setShowAddDialog(true)}>
+              <Plus className="h-4 w-4 mr-2" />
+              Add Card
+            </Button>
           </div>
         </CardHeader>
         <CardContent>
-          {subscriptions.length > 0 ? (
+          {paymentMethods.length > 0 ? (
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Campaign</TableHead>
                   <TableHead>Card</TableHead>
                   <TableHead>Last 4</TableHead>
-                  <TableHead>Saved Date</TableHead>
-                  <TableHead>Status</TableHead>
+                  <TableHead>Cardholder</TableHead>
+                  <TableHead>Expires</TableHead>
+                  <TableHead>Processor</TableHead>
+                  <TableHead>Default</TableHead>
                   <TableHead>Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {subscriptions.map((subscription) => {
-                  const savedCard = subscription.metadata?.saved_card;
-                  if (!savedCard) return null;
-
-                  return (
-                    <TableRow key={subscription.id}>
-                      <TableCell>
-                        <div>
-                          <div className="font-medium">{subscription.campaign?.name}</div>
-                          <div className="text-xs text-muted-foreground capitalize">
-                            {subscription.campaign?.campaign_type}
-                          </div>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <CreditCard className="h-4 w-4 text-muted-foreground" />
-                          <span>{getCardBrand(savedCard.brand)}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="font-mono">
-                        •••• {savedCard.last4}
-                      </TableCell>
-                      <TableCell>
-                        {savedCard.saved_at 
-                          ? format(new Date(savedCard.saved_at), 'MMM dd, yyyy')
-                          : '-'}
-                      </TableCell>
-                      <TableCell>
-                        <Badge className={subscription.status === 'active' ? 'bg-green-500' : 'bg-gray-500'}>
-                          {subscription.status}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex gap-2">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setRemovingMethod(subscription.id)}
-                          >
-                            <Trash2 className="h-4 w-4 text-destructive" />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
+                {paymentMethods.map((method) => (
+                  <TableRow key={method.id}>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <CreditCard className="h-4 w-4 text-muted-foreground" />
+                        <span>{getCardBrand(method.brand)}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell className="font-mono">
+                      •••• {method.last4}
+                    </TableCell>
+                    <TableCell>
+                      {method.cardholder_name || '-'}
+                    </TableCell>
+                    <TableCell>
+                      {method.exp_month && method.exp_year
+                        ? `${method.exp_month.toString().padStart(2, '0')}/${method.exp_year}`
+                        : '-'}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="outline">
+                        {method.processor?.account_name || 'Unknown'}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      {method.is_default ? (
+                        <Badge className="bg-primary">Default</Badge>
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleSetDefault(method.id)}
+                          title="Set as default"
+                        >
+                          <Star className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setRemovingMethod(method.id)}
+                      >
+                        <Trash2 className="h-4 w-4 text-destructive" />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
               </TableBody>
             </Table>
           ) : (
             <div className="text-center py-12">
               <CreditCard className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
               <h3 className="text-lg font-semibold mb-2">No Saved Payment Methods</h3>
-              <p className="text-muted-foreground">
-                Payment methods are saved automatically when processing subscription payments
+              <p className="text-muted-foreground mb-4">
+                Add a card for recurring billing
               </p>
+              <Button onClick={() => setShowAddDialog(true)}>
+                <Plus className="h-4 w-4 mr-2" />
+                Add Card
+              </Button>
             </div>
           )}
         </CardContent>
       </Card>
+
+      <AddPaymentMethodDialog
+        open={showAddDialog}
+        onOpenChange={setShowAddDialog}
+        memberId={memberId}
+        onPaymentMethodAdded={fetchPaymentMethods}
+      />
 
       <AlertDialog open={!!removingMethod} onOpenChange={() => setRemovingMethod(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Remove Payment Method?</AlertDialogTitle>
             <AlertDialogDescription>
-              This will remove the saved card for this subscription. Future recurring charges will fail until a new payment method is added.
+              This will remove the saved card. Future recurring charges will fail until a new payment method is added.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

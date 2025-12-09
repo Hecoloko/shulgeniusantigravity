@@ -181,6 +181,7 @@ export function MemberSubscriptionsTab({ memberId, memberEmail, memberPhone }: M
                   <TableHead>Type</TableHead>
                   <TableHead>Amount</TableHead>
                   <TableHead>Frequency</TableHead>
+                  <TableHead>Billing</TableHead>
                   <TableHead>Next Billing</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Actions</TableHead>
@@ -207,6 +208,16 @@ export function MemberSubscriptionsTab({ memberId, memberEmail, memberPhone }: M
                     </TableCell>
                     <TableCell className="capitalize">
                       {subscription.frequency}
+                    </TableCell>
+                    <TableCell>
+                      <Badge 
+                        variant="outline" 
+                        className={subscription.billing_type === 'recurring_cc' 
+                          ? 'border-green-500 text-green-700 bg-green-50' 
+                          : 'border-blue-500 text-blue-700 bg-blue-50'}
+                      >
+                        {subscription.billing_type === 'recurring_cc' ? 'Auto CC' : 'Invoiced'}
+                      </Badge>
                     </TableCell>
                     <TableCell>
                       {subscription.next_billing_date 
