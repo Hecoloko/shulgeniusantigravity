@@ -23,11 +23,51 @@ export default function ShulPublicHome() {
   const { shul } = useOutletContext<ShulContext>();
   
   const settings = shul.settings || {};
+  const publicPages = settings.publicPages || {};
   const heroImage = settings.hero_image_url || "https://images.unsplash.com/photo-1519677584237-752f8853252e?w=1920&q=80";
   const tagline = settings.tagline || "Welcome to our community";
 
   const fullAddress = [shul.address, shul.city, shul.state, shul.zip].filter(Boolean).join(", ");
   const mapsUrl = settings.google_maps_url || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fullAddress)}`;
+
+  // Check which features are enabled
+  const donationsEnabled = publicPages.enableDonations === true;
+  const membershipEnabled = publicPages.enableMembership === true;
+
+  // Build quick links based on enabled features
+  const quickLinks = [
+    {
+      to: `/s/${shul.slug}/schedule`,
+      icon: Calendar,
+      title: "Davening Schedule",
+      description: "View our minyan times and zmanim",
+      iconColor: "text-primary",
+      show: true, // Always show schedule
+    },
+    {
+      to: `/s/${shul.slug}/donate`,
+      icon: Heart,
+      title: "Donate",
+      description: "Support our shul with a donation",
+      iconColor: "text-accent",
+      show: donationsEnabled,
+    },
+    {
+      to: `/s/${shul.slug}/login`,
+      icon: MapPin,
+      title: "Member Portal",
+      description: "Access your account and balances",
+      iconColor: "text-primary",
+      show: membershipEnabled,
+    },
+  ].filter(link => link.show);
+
+  // Determine grid columns based on number of visible links
+  const gridCols = quickLinks.length === 1 
+    ? "md:grid-cols-1 max-w-md mx-auto" 
+    : quickLinks.length === 2 
+    ? "md:grid-cols-2 max-w-2xl mx-auto" 
+    : "md:grid-cols-3";
 
   return (
     <div>
@@ -52,12 +92,14 @@ export default function ShulPublicHome() {
                 View Schedule
               </Button>
             </Link>
-            <Link to={`/s/${shul.slug}/donate`}>
-              <Button size="lg" className="w-full sm:w-auto bg-accent hover:bg-accent/90 text-accent-foreground">
-                <Heart className="h-5 w-5 mr-2" />
-                Make a Donation
-              </Button>
-            </Link>
+            {donationsEnabled && (
+              <Link to={`/s/${shul.slug}/donate`}>
+                <Button size="lg" className="w-full sm:w-auto bg-accent hover:bg-accent/90 text-accent-foreground">
+                  <Heart className="h-5 w-5 mr-2" />
+                  Make a Donation
+                </Button>
+              </Link>
+            )}
           </div>
         </div>
       </section>
@@ -65,34 +107,18 @@ export default function ShulPublicHome() {
       {/* Quick Links */}
       <section className="py-12 bg-background">
         <div className="container mx-auto px-4">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <Link to={`/s/${shul.slug}/schedule`}>
-              <Card className="h-full hover:shadow-lg transition-shadow cursor-pointer group">
-                <CardContent className="p-6 text-center">
-                  <Calendar className="h-12 w-12 mx-auto mb-4 text-primary group-hover:scale-110 transition-transform" />
-                  <h3 className="text-xl font-bold mb-2">Davening Schedule</h3>
-                  <p className="text-muted-foreground">View our minyan times and zmanim</p>
-                </CardContent>
-              </Card>
-            </Link>
-            <Link to={`/s/${shul.slug}/donate`}>
-              <Card className="h-full hover:shadow-lg transition-shadow cursor-pointer group">
-                <CardContent className="p-6 text-center">
-                  <Heart className="h-12 w-12 mx-auto mb-4 text-accent group-hover:scale-110 transition-transform" />
-                  <h3 className="text-xl font-bold mb-2">Donate</h3>
-                  <p className="text-muted-foreground">Support our shul with a donation</p>
-                </CardContent>
-              </Card>
-            </Link>
-            <Link to={`/s/${shul.slug}/login`}>
-              <Card className="h-full hover:shadow-lg transition-shadow cursor-pointer group">
-                <CardContent className="p-6 text-center">
-                  <MapPin className="h-12 w-12 mx-auto mb-4 text-primary group-hover:scale-110 transition-transform" />
-                  <h3 className="text-xl font-bold mb-2">Member Portal</h3>
-                  <p className="text-muted-foreground">Access your account and balances</p>
-                </CardContent>
-              </Card>
-            </Link>
+          <div className={`grid grid-cols-1 ${gridCols} gap-6`}>
+            {quickLinks.map((link) => (
+              <Link key={link.to} to={link.to}>
+                <Card className="h-full hover:shadow-lg transition-shadow cursor-pointer group">
+                  <CardContent className="p-6 text-center">
+                    <link.icon className={`h-12 w-12 mx-auto mb-4 ${link.iconColor} group-hover:scale-110 transition-transform`} />
+                    <h3 className="text-xl font-bold mb-2">{link.title}</h3>
+                    <p className="text-muted-foreground">{link.description}</p>
+                  </CardContent>
+                </Card>
+              </Link>
+            ))}
           </div>
         </div>
       </section>
