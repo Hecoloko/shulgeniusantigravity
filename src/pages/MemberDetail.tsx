@@ -3,7 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Building2, LogOut, Loader2, ArrowLeft, Mail, Phone, MapPin, Calendar, DollarSign } from "lucide-react";
+import { Building2, LogOut, Loader2, ArrowLeft, Mail, Phone, MapPin, DollarSign, FileText, CreditCard, Receipt } from "lucide-react";
 import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MemberProfileTab } from "@/components/members/detail/MemberProfileTab";
@@ -14,6 +14,12 @@ import { MemberSubscriptionsTab } from "@/components/members/detail/MemberSubscr
 import { MemberPaymentMethodsTab } from "@/components/members/detail/MemberPaymentMethodsTab";
 import { BulkPaymentDialog } from "@/components/payments/BulkPaymentDialog";
 
+interface FinancialSummary {
+  totalInvoiced: number;
+  totalPaid: number;
+  outstandingBalance: number;
+}
+
 const MemberDetail = () => {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
@@ -21,6 +27,11 @@ const MemberDetail = () => {
   const [user, setUser] = useState<any>(null);
   const [member, setMember] = useState<any>(null);
   const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
+  const [financialSummary, setFinancialSummary] = useState<FinancialSummary>({
+    totalInvoiced: 0,
+    totalPaid: 0,
+    outstandingBalance: 0,
+  });
 
   useEffect(() => {
     checkAuth();
@@ -51,14 +62,26 @@ const MemberDetail = () => {
     if (!id) return;
     
     try {
-      const { data, error } = await supabase
-        .from('people')
-        .select('*')
-        .eq('id', id)
-        .single();
+      // Fetch member, invoices, and payments in parallel
+      const [memberRes, invoicesRes, paymentsRes] = await Promise.all([
+        supabase.from('people').select('*').eq('id', id).single(),
+        supabase.from('invoices').select('total_amount, amount_paid, balance_due').eq('person_id', id),
+        supabase.from('payments').select('amount, status').eq('person_id', id).eq('status', 'completed'),
+      ]);
 
-      if (error) throw error;
-      setMember(data);
+      if (memberRes.error) throw memberRes.error;
+      setMember(memberRes.data);
+
+      // Calculate financial summary
+      const totalInvoiced = (invoicesRes.data || []).reduce((sum, inv) => sum + (inv.total_amount || 0), 0);
+      const totalPaid = (paymentsRes.data || []).reduce((sum, pay) => sum + (pay.amount || 0), 0);
+      const outstandingBalance = (invoicesRes.data || []).reduce((sum, inv) => sum + (inv.balance_due || 0), 0);
+
+      setFinancialSummary({
+        totalInvoiced,
+        totalPaid,
+        outstandingBalance,
+      });
     } catch (error: any) {
       console.error('Error fetching member:', error);
       toast.error('Failed to load member details');
@@ -151,7 +174,7 @@ const MemberDetail = () => {
               </div>
             </CardHeader>
             <CardContent>
-              <div className="grid md:grid-cols-3 gap-4">
+              <div className="grid md:grid-cols-3 gap-4 mb-4">
                 {member.email && (
                   <div className="flex items-center gap-2 text-muted-foreground">
                     <Mail className="h-4 w-4" />
@@ -170,6 +193,31 @@ const MemberDetail = () => {
                     <span>{member.city}, {member.state}</span>
                   </div>
                 )}
+              </div>
+              
+              {/* Financial Summary Cards */}
+              <div className="grid grid-cols-3 gap-4 pt-4 border-t border-border">
+                <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/50">
+                  <FileText className="h-5 w-5 text-primary" />
+                  <div>
+                    <p className="text-xs text-muted-foreground">Total Invoiced</p>
+                    <p className="text-lg font-semibold">${financialSummary.totalInvoiced.toFixed(2)}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/50">
+                  <CreditCard className="h-5 w-5 text-green-600" />
+                  <div>
+                    <p className="text-xs text-muted-foreground">Total Paid</p>
+                    <p className="text-lg font-semibold text-green-600">${financialSummary.totalPaid.toFixed(2)}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/50">
+                  <Receipt className="h-5 w-5 text-destructive" />
+                  <div>
+                    <p className="text-xs text-muted-foreground">Outstanding</p>
+                    <p className="text-lg font-semibold text-destructive">${financialSummary.outstandingBalance.toFixed(2)}</p>
+                  </div>
+                </div>
               </div>
             </CardContent>
           </Card>
