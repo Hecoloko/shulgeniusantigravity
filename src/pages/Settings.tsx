@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { ItemsSettings } from "@/components/settings/ItemsSettings";
 import { TagsSettings } from "@/components/settings/TagsSettings";
 import { ShulInfoSettings } from "@/components/settings/ShulInfoSettings";
+import { UserManagement } from "@/components/settings/UserManagement";
 import { ProcessorSettings } from "@/components/settings/ProcessorSettings";
 import { DefaultProcessorSetting } from "@/components/settings/DefaultProcessorSetting";
 import { CommunicationsSettings } from "@/components/settings/CommunicationsSettings";
@@ -119,18 +120,23 @@ const Settings = () => {
         </div>
 
         <Tabs defaultValue="general" className="w-full">
-          <TabsList className="grid w-full grid-cols-7">
+          <TabsList className="grid w-full grid-cols-8">
             <TabsTrigger value="general">General</TabsTrigger>
+            <TabsTrigger value="users">Users & Admins</TabsTrigger>
             <TabsTrigger value="website">Website</TabsTrigger>
             <TabsTrigger value="financial">Financial</TabsTrigger>
-            <TabsTrigger value="billing">Billing Customization</TabsTrigger>
+            <TabsTrigger value="billing">Billing</TabsTrigger>
             <TabsTrigger value="communications">Communications</TabsTrigger>
-            <TabsTrigger value="quickbooks">QuickBooks Sync</TabsTrigger>
-            <TabsTrigger value="import">Import Data</TabsTrigger>
+            <TabsTrigger value="quickbooks">QuickBooks</TabsTrigger>
+            <TabsTrigger value="import">Import</TabsTrigger>
           </TabsList>
           
           <TabsContent value="general">
             <ShulInfoSettings />
+          </TabsContent>
+
+          <TabsContent value="users">
+            <UserManagement />
           </TabsContent>
           
           <TabsContent value="website">
