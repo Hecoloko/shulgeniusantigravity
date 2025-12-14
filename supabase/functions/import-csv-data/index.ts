@@ -16,6 +16,64 @@ interface CSVData {
   line_items?: string;
 }
 
+// ===== INPUT VALIDATION CONSTANTS =====
+const MAX_ROWS_PER_FILE = 10000; // Maximum rows per CSV file
+const MAX_STRING_LENGTH = 1000; // Maximum length for text fields
+const MAX_NAME_LENGTH = 100; // Maximum length for name fields
+const MAX_EMAIL_LENGTH = 255; // Maximum length for email
+const MAX_NOTES_LENGTH = 5000; // Maximum length for notes
+
+// ===== VALIDATION HELPERS =====
+const sanitizeString = (str: string | null | undefined, maxLength: number = MAX_STRING_LENGTH): string | null => {
+  if (!str || typeof str !== 'string') return null;
+  // Trim whitespace and limit length
+  const sanitized = str.trim().slice(0, maxLength);
+  // Remove potentially dangerous characters (basic XSS prevention)
+  return sanitized.replace(/[<>]/g, '');
+};
+
+const validateEmail = (email: string | null | undefined): string | null => {
+  if (!email) return null;
+  const sanitized = sanitizeString(email, MAX_EMAIL_LENGTH);
+  if (!sanitized) return null;
+  // Basic email format validation
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  return emailRegex.test(sanitized) ? sanitized.toLowerCase() : null;
+};
+
+const validateName = (name: string | null | undefined): string => {
+  const sanitized = sanitizeString(name, MAX_NAME_LENGTH);
+  return sanitized || 'Unknown';
+};
+
+const validateAmount = (amount: string | null | undefined): number => {
+  if (!amount) return 0;
+  const parsed = parseFloat(String(amount).replace(/[^0-9.-]/g, ''));
+  if (isNaN(parsed)) return 0;
+  // Limit to reasonable range
+  return Math.max(-999999999, Math.min(999999999, parsed));
+};
+
+const validatePhone = (phone: string | null | undefined): string | null => {
+  if (!phone) return null;
+  const digits = String(phone).replace(/[^0-9]/g, '').slice(-10);
+  // Must be at least 7 digits to be a valid phone
+  return digits.length >= 7 ? digits : null;
+};
+
+const validateDate = (dateStr: string | null | undefined): string | null => {
+  if (!dateStr || dateStr === '') return null;
+  try {
+    const date = new Date(String(dateStr));
+    if (isNaN(date.getTime())) return null;
+    // Limit to reasonable date range (1900-2100)
+    if (date.getFullYear() < 1900 || date.getFullYear() > 2100) return null;
+    return date.toISOString().split('T')[0];
+  } catch {
+    return null;
+  }
+};
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -33,6 +91,17 @@ serve(async (req) => {
     const { data: { user }, error: authError } = await supabase.auth.getUser(token);
     
     if (authError || !user) throw new Error('Unauthorized');
+
+    // Verify user has admin role for importing data
+    const { data: userRoles } = await supabase
+      .from('user_roles')
+      .select('role')
+      .eq('user_id', user.id);
+    
+    const isAdmin = userRoles?.some(r => r.role === 'shul_admin' || r.role === 'super_admin');
+    if (!isAdmin) {
+      throw new Error('Insufficient permissions: Admin role required for CSV import');
+    }
 
     const { data: userData } = await supabase
       .from('users')
@@ -63,6 +132,11 @@ serve(async (req) => {
     const parseCSV = (csv: string): any[] => {
       const lines = csv.split('\n').filter(line => line.trim());
       if (lines.length === 0) return [];
+      
+      // Enforce row limit
+      if (lines.length > MAX_ROWS_PER_FILE + 1) { // +1 for header
+        throw new Error(`CSV exceeds maximum row limit of ${MAX_ROWS_PER_FILE}`);
+      }
       
       const parseCSVLine = (line: string): string[] => {
         const result: string[] = [];
@@ -103,27 +177,10 @@ serve(async (req) => {
       });
     };
 
-    // Helper functions
-    const formatPhone = (phone: string): string | null => {
-      if (!phone) return null;
-      return phone.replace(/[^0-9]/g, '').slice(-10);
-    };
-
-    const parseDate = (dateStr: string): string | null => {
-      if (!dateStr || dateStr === '') return null;
-      try {
-        const date = new Date(dateStr);
-        if (isNaN(date.getTime())) return null;
-        return date.toISOString().split('T')[0];
-      } catch {
-        return null;
-      }
-    };
-
-    const parseAmount = (amount: string): number => {
-      if (!amount) return 0;
-      return parseFloat(amount.replace(/[^0-9.-]/g, '')) || 0;
-    };
+    // Helper functions using validated versions
+    const formatPhone = validatePhone;
+    const parseDate = validateDate;
+    const parseAmount = validateAmount;
 
     // ===== STEP 1: Import People =====
     if (csvData.people) {
@@ -135,34 +192,34 @@ serve(async (req) => {
           const personPayload = {
             shul_id: shulId,
             legacy_id: person['Id'] || person['ID'],
-            legacy_name: person['Name'],
-            title: person['Title'],
-            first_name: person['First Name'] || 'Unknown',
-            last_name: person['Last Name'] || 'Unknown',
-            spouse_title: person['Spouse Title'],
-            spouse_first_name: person['Spouse First Name'],
-            spouse_last_name: person['Spouse Last Name'],
-            email: person['Email'] || null,
+            legacy_name: sanitizeString(person['Name'], MAX_NAME_LENGTH * 2),
+            title: sanitizeString(person['Title'], 50),
+            first_name: validateName(person['First Name']),
+            last_name: validateName(person['Last Name']),
+            spouse_title: sanitizeString(person['Spouse Title'], 50),
+            spouse_first_name: sanitizeString(person['Spouse First Name'], MAX_NAME_LENGTH),
+            spouse_last_name: sanitizeString(person['Spouse Last Name'], MAX_NAME_LENGTH),
+            email: validateEmail(person['Email']),
             phone: formatPhone(person['Phone']),
             cell: formatPhone(person['Cell']),
             mobile: formatPhone(person['Cell'] || person['Mobile']),
-            company: person['Company'],
-            notes: person['Notes'],
+            company: sanitizeString(person['Company'], 200),
+            notes: sanitizeString(person['Notes'], MAX_NOTES_LENGTH),
             sms_enabled: person['SMS Enabled']?.toLowerCase() === 'true',
-            gender: person['Gender'],
-            address: person['Address'] || person['Street address'],
-            street_address: person['Street address'],
-            address_line_2: person['Address Line 2'],
-            city: person['City'],
-            state: person['State'],
-            zip: person['Zip'],
-            country: person['Country'],
+            gender: sanitizeString(person['Gender'], 20),
+            address: sanitizeString(person['Address'] || person['Street address'], 500),
+            street_address: sanitizeString(person['Street address'], 500),
+            address_line_2: sanitizeString(person['Address Line 2'], 200),
+            city: sanitizeString(person['City'], 100),
+            state: sanitizeString(person['State'], 100),
+            zip: sanitizeString(person['Zip'], 20),
+            country: sanitizeString(person['Country'], 100),
             date_of_birth: parseDate(person['Date of Birth']),
-            hebrew_name: person['Hebrew Name'],
-            hebrew_last_name: person['Hebrew Last Name'],
-            kohen_levi_yisroel: person['Kohen/Levi/Yisroel'],
-            tags_raw: person['Tags'],
-            subscriptions_raw: person['Subscriptions'],
+            hebrew_name: sanitizeString(person['Hebrew Name'], MAX_NAME_LENGTH),
+            hebrew_last_name: sanitizeString(person['Hebrew Last Name'], MAX_NAME_LENGTH),
+            kohen_levi_yisroel: sanitizeString(person['Kohen/Levi/Yisroel'], 20),
+            tags_raw: sanitizeString(person['Tags'], MAX_STRING_LENGTH),
+            subscriptions_raw: sanitizeString(person['Subscriptions'], MAX_STRING_LENGTH),
             balance: parseAmount(person['Balance']),
             last_donation: parseAmount(person['Last donation']),
             last_donation_date: parseDate(person['Last donation date']),

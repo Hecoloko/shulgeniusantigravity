@@ -6,13 +6,36 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
+// Simple in-memory rate limiting (per IP)
+const rateLimitStore = new Map<string, { count: number; resetTime: number }>();
+const RATE_LIMIT_MAX = 10; // max requests per window
+const RATE_LIMIT_WINDOW_MS = 60000; // 1 minute window
+
+function checkRateLimit(ip: string): boolean {
+  const now = Date.now();
+  const record = rateLimitStore.get(ip);
+  
+  if (!record || now > record.resetTime) {
+    rateLimitStore.set(ip, { count: 1, resetTime: now + RATE_LIMIT_WINDOW_MS });
+    return true;
+  }
+  
+  if (record.count >= RATE_LIMIT_MAX) {
+    return false;
+  }
+  
+  record.count++;
+  return true;
+}
+
 /**
  * Sola Config Edge Function
  * 
  * SECURITY: This endpoint ONLY returns the iFields key for frontend tokenization.
  * It NEVER returns the Transaction Key (xKey) which must remain server-side only.
  * 
- * This is safe to call without authentication for public donation pages.
+ * Rate limiting is applied to prevent abuse.
+ * Processor account validation ensures only active accounts can be queried.
  */
 serve(async (req) => {
   // Handle CORS preflight requests
@@ -21,14 +44,68 @@ serve(async (req) => {
   }
 
   try {
+    // Rate limiting based on IP
+    const clientIP = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 
+                     req.headers.get('cf-connecting-ip') || 
+                     'unknown';
+    
+    if (!checkRateLimit(clientIP)) {
+      console.warn(`Rate limit exceeded for IP: ${clientIP}`);
+      return new Response(
+        JSON.stringify({ error: 'Too many requests. Please try again later.' }),
+        {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          status: 429,
+        }
+      );
+    }
+
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
     const { processor_account_id } = await req.json();
 
-    if (!processor_account_id) {
-      throw new Error('Missing processor_account_id');
+    // Validate processor_account_id format (must be a valid UUID)
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!processor_account_id || !uuidRegex.test(processor_account_id)) {
+      console.warn(`Invalid processor_account_id format: ${processor_account_id}`);
+      return new Response(
+        JSON.stringify({ error: 'Invalid request' }),
+        {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          status: 400,
+        }
+      );
+    }
+
+    // Verify processor account exists and is active before decrypting credentials
+    const { data: processorAccount, error: accountError } = await supabase
+      .from('processor_accounts')
+      .select('id, is_active, shul_id')
+      .eq('id', processor_account_id)
+      .single();
+
+    if (accountError || !processorAccount) {
+      console.warn(`Processor account not found: ${processor_account_id}`);
+      return new Response(
+        JSON.stringify({ error: 'Processor not found' }),
+        {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          status: 404,
+        }
+      );
+    }
+
+    if (!processorAccount.is_active) {
+      console.warn(`Inactive processor account accessed: ${processor_account_id}`);
+      return new Response(
+        JSON.stringify({ error: 'Processor not available' }),
+        {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          status: 400,
+        }
+      );
     }
 
     console.log(`Fetching iFields config for processor: ${processor_account_id}`);
