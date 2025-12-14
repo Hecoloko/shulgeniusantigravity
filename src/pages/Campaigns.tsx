@@ -3,7 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Building2, Users, CreditCard, LogOut, Loader2, BarChart3, Plus, DollarSign, Calendar, Settings as SettingsIcon } from "lucide-react";
+import { Building2, Users, CreditCard, LogOut, Loader2, BarChart3, Plus, DollarSign, Calendar, Settings as SettingsIcon, Trash2 } from "lucide-react";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
@@ -66,6 +67,22 @@ const Campaigns = () => {
   const openProcessorsDialog = (campaignId: string, campaignName: string) => {
     setSelectedCampaign({ id: campaignId, name: campaignName });
     setShowProcessorsDialog(true);
+  };
+
+  const deleteCampaign = async (campaignId: string) => {
+    try {
+      const { error } = await supabase
+        .from('campaigns')
+        .delete()
+        .eq('id', campaignId);
+
+      if (error) throw error;
+      toast.success('Campaign deleted successfully');
+      fetchCampaigns();
+    } catch (error: any) {
+      console.error('Error deleting campaign:', error);
+      toast.error('Failed to delete campaign');
+    }
   };
 
   const handleSignOut = async () => {
@@ -273,14 +290,40 @@ const Campaigns = () => {
                         </Badge>
                       </TableCell>
                       <TableCell>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => openProcessorsDialog(campaign.id, campaign.name)}
-                        >
-                          <SettingsIcon className="h-4 w-4 mr-2" />
-                          Processors
-                        </Button>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => openProcessorsDialog(campaign.id, campaign.name)}
+                          >
+                            <SettingsIcon className="h-4 w-4 mr-2" />
+                            Processors
+                          </Button>
+                          <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                              <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive">
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle>Delete Campaign</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                  Are you sure you want to delete "{campaign.name}"? This action cannot be undone.
+                                </AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter>
+                                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                <AlertDialogAction
+                                  onClick={() => deleteCampaign(campaign.id)}
+                                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                >
+                                  Delete
+                                </AlertDialogAction>
+                              </AlertDialogFooter>
+                            </AlertDialogContent>
+                          </AlertDialog>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
