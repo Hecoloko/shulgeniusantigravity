@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { Navigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +10,6 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Loader2, CheckCircle2, XCircle, CreditCard, AlertTriangle, Lock } from "lucide-react";
 import { toast } from "sonner";
 import IField from "@cardknox/react-ifields";
-
 interface ProcessorAccount {
   id: string;
   account_name: string;
@@ -30,6 +30,11 @@ const CARD_TYPE = "card";
 const CVV_TYPE = "cvv";
 
 export default function TestPayment() {
+  // Security: Only allow test payment page in development mode
+  if (import.meta.env.MODE !== 'development') {
+    return <Navigate to="/dashboard" replace />;
+  }
+
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(false);
   const [processors, setProcessors] = useState<ProcessorAccount[]>([]);
