@@ -9,6 +9,8 @@ import { Building2, LogOut, Search, Plus, Loader2, FileText, Users, CreditCard, 
 import { toast } from "sonner";
 import { CreateInvoiceDialog } from "@/components/invoices/CreateInvoiceDialog";
 import { InvoicesTable } from "@/components/invoices/InvoicesTable";
+import { DonationsTable } from "@/components/invoices/DonationsTable";
+import { LineItemsTable } from "@/components/invoices/LineItemsTable";
 import { BulkPaymentDialog } from "@/components/payments/BulkPaymentDialog";
 import { SummaryCard } from "@/components/ui/summary-card";
 
@@ -19,6 +21,8 @@ const Invoices = () => {
   const [invoices, setInvoices] = useState<any[]>([]);
   const [subscriptions, setSubscriptions] = useState<any[]>([]);
   const [payments, setPayments] = useState<any[]>([]);
+  const [donations, setDonations] = useState<any[]>([]);
+  const [lineItems, setLineItems] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [showBulkPaymentDialog, setShowBulkPaymentDialog] = useState(false);
@@ -44,7 +48,7 @@ const Invoices = () => {
     }
 
     setUser(session.user);
-    await Promise.all([fetchInvoices(), fetchSubscriptions(), fetchPayments()]);
+    await Promise.all([fetchInvoices(), fetchSubscriptions(), fetchPayments(), fetchDonations(), fetchLineItems()]);
     setLoading(false);
   };
 
@@ -105,6 +109,49 @@ const Invoices = () => {
       setPayments(data || []);
     } catch (error: any) {
       console.error('Error fetching payments:', error);
+    }
+  };
+
+  const fetchDonations = async () => {
+    try {
+      // Donations are one-time payments (not linked to subscriptions)
+      const { data, error } = await supabase
+        .from('payments')
+        .select(`
+          *,
+          people:person_id (first_name, last_name, email),
+          campaign:campaign_id (name)
+        `)
+        .is('legacy_subscription', null)
+        .order('payment_date', { ascending: false });
+
+      if (error) throw error;
+      setDonations(data || []);
+    } catch (error: any) {
+      console.error('Error fetching donations:', error);
+    }
+  };
+
+  const fetchLineItems = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('invoice_items')
+        .select(`
+          *,
+          invoice:invoice_id (
+            invoice_number,
+            invoice_date,
+            people:person_id (first_name, last_name)
+          ),
+          campaign:campaign_id (name)
+        `)
+        .order('created_at', { ascending: false })
+        .limit(500);
+
+      if (error) throw error;
+      setLineItems(data || []);
+    } catch (error: any) {
+      console.error('Error fetching line items:', error);
     }
   };
 
@@ -322,15 +369,7 @@ const Invoices = () => {
             </TabsContent>
 
             <TabsContent value="donations" className="mt-0">
-              <Card className="shadow-elegant">
-                <CardContent className="flex flex-col items-center justify-center py-12">
-                  <DollarSign className="h-12 w-12 text-muted-foreground mb-4" />
-                  <h3 className="text-lg font-semibold mb-2">Donations</h3>
-                  <p className="text-muted-foreground text-center">
-                    View and manage one-time donations here
-                  </p>
-                </CardContent>
-              </Card>
+              <DonationsTable donations={donations} />
             </TabsContent>
 
             <TabsContent value="subscriptions" className="mt-0">
@@ -381,15 +420,7 @@ const Invoices = () => {
             </TabsContent>
 
             <TabsContent value="line-items" className="mt-0">
-              <Card className="shadow-elegant">
-                <CardContent className="flex flex-col items-center justify-center py-12">
-                  <FileText className="h-12 w-12 text-muted-foreground mb-4" />
-                  <h3 className="text-lg font-semibold mb-2">Line Items</h3>
-                  <p className="text-muted-foreground text-center">
-                    View individual invoice line items here
-                  </p>
-                </CardContent>
-              </Card>
+              <LineItemsTable lineItems={lineItems} />
             </TabsContent>
           </Tabs>
         </div>
