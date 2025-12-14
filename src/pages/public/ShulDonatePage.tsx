@@ -237,85 +237,31 @@ export default function ShulDonatePage() {
         return;
       }
 
-      // Create or find person
-      const { data: existingPerson } = await supabase
-        .from('people')
-        .select('id')
-        .eq('shul_id', shul.id)
-        .eq('email', email.toLowerCase())
-        .single();
+      const campaignName = campaigns.find(c => c.id === selectedCampaign)?.name || 'General';
+      const donationAmount = parseFloat(amount);
 
-      let personId: string;
-
-      if (existingPerson) {
-        personId = existingPerson.id;
-      } else {
-        const { data: newPerson, error: personError } = await supabase
-          .from('people')
-          .insert({
+      // Process donation via public edge function (handles person/invoice creation with service role)
+      const { data: paymentResult, error: paymentError } = await supabase.functions.invoke(
+        "process-public-donation",
+        {
+          body: {
             shul_id: shul.id,
             first_name: firstName,
             last_name: lastName,
             email: email.toLowerCase(),
             phone: phone || null,
-          })
-          .select('id')
-          .single();
-
-        if (personError) throw personError;
-        personId = newPerson.id;
-      }
-
-      // Create invoice
-      const invoiceNumber = `DON-${Date.now().toString(36).toUpperCase()}`;
-      const donationAmount = parseFloat(amount);
-      const campaignName = campaigns.find(c => c.id === selectedCampaign)?.name;
-
-      const { data: invoice, error: invoiceError } = await supabase
-        .from('invoices')
-        .insert({
-          shul_id: shul.id,
-          person_id: personId,
-          invoice_number: invoiceNumber,
-          total_amount: donationAmount,
-          balance_due: donationAmount,
-          status: 'sent',
-          notes: `Online Donation - ${campaignName}`,
-          metadata: {
+            amount: donationAmount,
+            campaign_id: selectedCampaign,
+            campaign_name: campaignName,
+            processor_account_id: processors[0].id,
+            payment_token: cardToken,
+            cvv_token: cvvToken,
+            cardholder_name: cardholderName,
+            zip: zip,
             payment_type: paymentType,
             frequency: paymentType === 'recurring' ? frequency : null,
             duration: paymentType === 'recurring' ? (duration === 'custom' ? customDuration : duration) : null,
             installments: paymentType === 'installments' ? (installmentDuration === 'custom' ? customInstallments : installmentDuration) : null,
-          }
-        })
-        .select()
-        .single();
-
-      if (invoiceError) throw invoiceError;
-
-      // Create invoice item
-      await supabase.from('invoice_items').insert({
-        invoice_id: invoice.id,
-        description: `Donation to ${campaignName}`,
-        quantity: 1,
-        unit_price: donationAmount,
-        total_amount: donationAmount,
-        campaign_id: selectedCampaign,
-      });
-
-      // Process payment via edge function (which has access to Transaction Key)
-      const { data: paymentResult, error: paymentError } = await supabase.functions.invoke(
-        "process-cardknox-payment",
-        {
-          body: {
-            invoice_id: invoice.id,
-            amount: donationAmount,
-            processor_account_id: processors[0].id,
-            payment_token: cardToken,
-            cvv_token: cvvToken,
-            name: cardholderName,
-            zip: zip,
-            campaign_id: selectedCampaign,
           },
         }
       );
