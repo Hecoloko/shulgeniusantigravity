@@ -13,10 +13,10 @@ export function ARReport() {
   const [invoices, setInvoices] = useState<any[]>([]);
   const [stats, setStats] = useState({
     totalAR: 0,
-    current: 0,
-    days30: 0,
-    days60: 0,
-    days90Plus: 0,
+    days0_30: 0,
+    days31_60: 0,
+    days61_90: 0,
+    days91Plus: 0,
     overdueCount: 0,
   });
 
@@ -46,50 +46,64 @@ export function ARReport() {
 
   const calculateStats = (data: any[]) => {
     const now = new Date();
-    let current = 0, days30 = 0, days60 = 0, days90Plus = 0, overdueCount = 0;
+    let days0_30 = 0, days31_60 = 0, days61_90 = 0, days91Plus = 0, overdueCount = 0;
 
     data.forEach(inv => {
       const balance = inv.balance_due || 0;
       const dueDate = inv.due_date ? new Date(inv.due_date) : new Date(inv.invoice_date);
       const daysPast = Math.floor((now.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24));
 
-      if (daysPast <= 0) {
-        current += balance;
-      } else if (daysPast <= 30) {
-        days30 += balance;
-        overdueCount++;
+      if (daysPast <= 30) {
+        days0_30 += balance;
       } else if (daysPast <= 60) {
-        days60 += balance;
+        days31_60 += balance;
+        overdueCount++;
+      } else if (daysPast <= 90) {
+        days61_90 += balance;
         overdueCount++;
       } else {
-        days90Plus += balance;
+        days91Plus += balance;
         overdueCount++;
       }
     });
 
     setStats({
-      totalAR: current + days30 + days60 + days90Plus,
-      current,
-      days30,
-      days60,
-      days90Plus,
+      totalAR: days0_30 + days31_60 + days61_90 + days91Plus,
+      days0_30,
+      days31_60,
+      days61_90,
+      days91Plus,
       overdueCount,
     });
   };
 
-  const getAgingStatus = (invoice: any) => {
+  const getAgingBuckets = (invoice: any) => {
     const now = new Date();
     const dueDate = invoice.due_date ? new Date(invoice.due_date) : new Date(invoice.invoice_date);
     const daysPast = Math.floor((now.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24));
+    const balance = invoice.balance_due || 0;
 
-    if (daysPast <= 0) return { label: 'Current', variant: 'default' as const };
-    if (daysPast <= 30) return { label: '1-30 Days', variant: 'secondary' as const };
-    if (daysPast <= 60) return { label: '31-60 Days', variant: 'outline' as const };
-    return { label: '90+ Days', variant: 'destructive' as const };
+    return {
+      days0_30: daysPast <= 30 ? balance : 0,
+      days31_60: daysPast > 30 && daysPast <= 60 ? balance : 0,
+      days61_90: daysPast > 60 && daysPast <= 90 ? balance : 0,
+      days91Plus: daysPast > 90 ? balance : 0,
+    };
   };
 
   const handleExport = () => {
-    exportToCSV(invoices, 'ar-aging-report', [
+    const exportData = invoices.map(inv => {
+      const buckets = getAgingBuckets(inv);
+      return {
+        ...inv,
+        days0_30: buckets.days0_30 || '',
+        days31_60: buckets.days31_60 || '',
+        days61_90: buckets.days61_90 || '',
+        days91Plus: buckets.days91Plus || '',
+      };
+    });
+
+    exportToCSV(exportData, 'ar-aging-report', [
       { key: 'invoice_number', label: 'Invoice #' },
       { key: 'people.first_name', label: 'First Name' },
       { key: 'people.last_name', label: 'Last Name' },
@@ -99,6 +113,10 @@ export function ARReport() {
       { key: 'total_amount', label: 'Total Amount' },
       { key: 'amount_paid', label: 'Amount Paid' },
       { key: 'balance_due', label: 'Balance Due' },
+      { key: 'days0_30', label: '0-30' },
+      { key: 'days31_60', label: '31-60' },
+      { key: 'days61_90', label: '61-90' },
+      { key: 'days91Plus', label: '91+' },
     ]);
     toast.success('AR report exported');
   };
@@ -134,12 +152,11 @@ export function ARReport() {
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
               <CheckCircle className="h-4 w-4" />
-              Current
+              0-30 Days
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-green-600">${stats.current.toFixed(2)}</div>
-            <p className="text-xs text-muted-foreground mt-1">Not yet due</p>
+            <div className="text-2xl font-bold text-green-600">${stats.days0_30.toFixed(2)}</div>
           </CardContent>
         </Card>
 
@@ -147,11 +164,11 @@ export function ARReport() {
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
               <Clock className="h-4 w-4" />
-              1-30 Days
+              31-60 Days
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-yellow-600">${stats.days30.toFixed(2)}</div>
+            <div className="text-2xl font-bold text-yellow-600">${stats.days31_60.toFixed(2)}</div>
           </CardContent>
         </Card>
 
@@ -159,11 +176,11 @@ export function ARReport() {
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
               <Clock className="h-4 w-4" />
-              31-60 Days
+              61-90 Days
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-orange-600">${stats.days60.toFixed(2)}</div>
+            <div className="text-2xl font-bold text-orange-600">${stats.days61_90.toFixed(2)}</div>
           </CardContent>
         </Card>
 
@@ -171,11 +188,11 @@ export function ARReport() {
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
               <AlertTriangle className="h-4 w-4" />
-              90+ Days
+              91+ Days
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-destructive">${stats.days90Plus.toFixed(2)}</div>
+            <div className="text-2xl font-bold text-destructive">${stats.days91Plus.toFixed(2)}</div>
           </CardContent>
         </Card>
       </div>
@@ -200,13 +217,18 @@ export function ARReport() {
                 <TableHead>Member</TableHead>
                 <TableHead>Invoice Date</TableHead>
                 <TableHead>Due Date</TableHead>
-                <TableHead>Balance Due</TableHead>
-                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Total</TableHead>
+                <TableHead className="text-right">Paid</TableHead>
+                <TableHead className="text-right">Balance</TableHead>
+                <TableHead className="text-right">0-30</TableHead>
+                <TableHead className="text-right">31-60</TableHead>
+                <TableHead className="text-right">61-90</TableHead>
+                <TableHead className="text-right">91+</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {invoices.slice(0, 20).map((inv) => {
-                const status = getAgingStatus(inv);
+              {invoices.slice(0, 50).map((inv) => {
+                const buckets = getAgingBuckets(inv);
                 return (
                   <TableRow key={inv.id}>
                     <TableCell className="font-medium">{inv.invoice_number}</TableCell>
@@ -215,25 +237,28 @@ export function ARReport() {
                     </TableCell>
                     <TableCell>{new Date(inv.invoice_date).toLocaleDateString()}</TableCell>
                     <TableCell>{inv.due_date ? new Date(inv.due_date).toLocaleDateString() : '-'}</TableCell>
-                    <TableCell className="font-semibold">${(inv.balance_due || 0).toFixed(2)}</TableCell>
-                    <TableCell>
-                      <Badge variant={status.variant}>{status.label}</Badge>
-                    </TableCell>
+                    <TableCell className="text-right">${(inv.total_amount || 0).toFixed(2)}</TableCell>
+                    <TableCell className="text-right">${(inv.amount_paid || 0).toFixed(2)}</TableCell>
+                    <TableCell className="text-right font-semibold">${(inv.balance_due || 0).toFixed(2)}</TableCell>
+                    <TableCell className="text-right">{buckets.days0_30 ? `$${buckets.days0_30.toFixed(2)}` : ''}</TableCell>
+                    <TableCell className="text-right text-yellow-600">{buckets.days31_60 ? `$${buckets.days31_60.toFixed(2)}` : ''}</TableCell>
+                    <TableCell className="text-right text-orange-600">{buckets.days61_90 ? `$${buckets.days61_90.toFixed(2)}` : ''}</TableCell>
+                    <TableCell className="text-right text-destructive">{buckets.days91Plus ? `$${buckets.days91Plus.toFixed(2)}` : ''}</TableCell>
                   </TableRow>
                 );
               })}
               {invoices.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
+                  <TableCell colSpan={11} className="text-center text-muted-foreground py-8">
                     No outstanding invoices
                   </TableCell>
                 </TableRow>
               )}
             </TableBody>
           </Table>
-          {invoices.length > 20 && (
+          {invoices.length > 50 && (
             <p className="text-sm text-muted-foreground mt-4 text-center">
-              Showing 20 of {invoices.length} invoices. Export for full list.
+              Showing 50 of {invoices.length} invoices. Export for full list.
             </p>
           )}
         </CardContent>
