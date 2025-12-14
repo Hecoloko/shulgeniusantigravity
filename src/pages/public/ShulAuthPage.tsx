@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useOutletContext, useNavigate } from "react-router-dom";
+import { useOutletContext, useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -21,22 +21,26 @@ interface ShulContext {
 export default function ShulAuthPage() {
   const { shul } = useOutletContext<ShulContext>();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  
+  // Pre-fill email from URL params (from main auth page redirect)
+  const prefilledEmail = searchParams.get('email') || '';
   
   const [loading, setLoading] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
   const [activeTab, setActiveTab] = useState("login");
   const [showResetPassword, setShowResetPassword] = useState(false);
 
-  // Login form
-  const [loginEmail, setLoginEmail] = useState("");
+  // Login form - pre-fill if email passed in URL
+  const [loginEmail, setLoginEmail] = useState(prefilledEmail);
   const [loginPassword, setLoginPassword] = useState("");
 
   // Reset password form
   const [resetEmail, setResetEmail] = useState("");
   const [resetSent, setResetSent] = useState(false);
 
-  // Signup form - only for existing members
-  const [signupEmail, setSignupEmail] = useState("");
+  // Signup form - only for existing members - pre-fill if email passed in URL
+  const [signupEmail, setSignupEmail] = useState(prefilledEmail);
   const [signupPassword, setSignupPassword] = useState("");
   const [signupConfirmPassword, setSignupConfirmPassword] = useState("");
   const [firstName, setFirstName] = useState("");
