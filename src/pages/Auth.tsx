@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Building2, Loader2, Users, Search, ArrowRight } from "lucide-react";
+import { Building2, Loader2, Users, ArrowRight } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -34,9 +34,10 @@ const Auth = () => {
   
   // Member shul finder
   const [showMemberFinder, setShowMemberFinder] = useState(false);
-  const [shulSearch, setShulSearch] = useState("");
-  const [shulResults, setShulResults] = useState<Array<{ id: string; name: string; slug: string }>>([]);
-  const [searchingShuls, setSearchingShuls] = useState(false);
+  const [memberEmail, setMemberEmail] = useState("");
+  const [memberShuls, setMemberShuls] = useState<Array<{ id: string; name: string; slug: string }>>([]);
+  const [searchingMember, setSearchingMember] = useState(false);
+  const [memberSearchDone, setMemberSearchDone] = useState(false);
 
   useEffect(() => {
     const checkUser = async () => {
@@ -48,37 +49,53 @@ const Auth = () => {
     checkUser();
   }, [navigate]);
 
-  const searchShuls = async (query: string) => {
-    if (query.length < 2) {
-      setShulResults([]);
+  const findMemberShuls = async (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    const emailValidation = z.string().trim().email().safeParse(memberEmail);
+    if (!emailValidation.success) {
+      toast.error("Please enter a valid email address");
       return;
     }
+
+    setSearchingMember(true);
+    setMemberSearchDone(false);
     
-    setSearchingShuls(true);
     try {
-      const { data, error } = await supabase
-        .from('shuls')
-        .select('id, name, slug')
-        .ilike('name', `%${query}%`)
-        .limit(10);
+      // Query people table to find all shuls where this email exists
+      const { data: people, error } = await supabase
+        .from('people')
+        .select('shul_id, shuls!inner(id, name, slug)')
+        .eq('email', memberEmail.trim().toLowerCase());
       
       if (error) throw error;
-      setShulResults(data || []);
+      
+      // Extract unique shuls
+      const shuls = people?.map((p: any) => ({
+        id: p.shuls.id,
+        name: p.shuls.name,
+        slug: p.shuls.slug
+      })) || [];
+      
+      // Remove duplicates based on id
+      const uniqueShuls = shuls.filter((shul, index, self) => 
+        index === self.findIndex(s => s.id === shul.id)
+      );
+      
+      setMemberShuls(uniqueShuls);
+      setMemberSearchDone(true);
+      
+      // If only one shul, auto-redirect
+      if (uniqueShuls.length === 1) {
+        navigate(`/s/${uniqueShuls[0].slug}/auth?email=${encodeURIComponent(memberEmail.trim())}`);
+      }
     } catch (error) {
-      console.error('Error searching shuls:', error);
+      console.error('Error finding member shuls:', error);
+      toast.error("An error occurred. Please try again.");
     } finally {
-      setSearchingShuls(false);
+      setSearchingMember(false);
     }
   };
-
-  useEffect(() => {
-    const debounce = setTimeout(() => {
-      if (shulSearch) {
-        searchShuls(shulSearch);
-      }
-    }, 300);
-    return () => clearTimeout(debounce);
-  }, [shulSearch]);
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -158,55 +175,69 @@ const Auth = () => {
                 <Users className="h-6 w-6 text-primary-foreground" />
               </div>
             </div>
-            <CardTitle className="text-2xl">Find Your Shul</CardTitle>
+            <CardTitle className="text-2xl">Member Login</CardTitle>
             <CardDescription>
-              Search for your synagogue to access the member portal
+              Enter your email to find your shul's member portal
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="shulSearch">Synagogue Name</Label>
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <form onSubmit={findMemberShuls} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="memberEmail">Your Email Address</Label>
                 <Input
-                  id="shulSearch"
-                  type="text"
-                  placeholder="Start typing your shul name..."
-                  value={shulSearch}
-                  onChange={(e) => setShulSearch(e.target.value)}
-                  className="pl-10"
+                  id="memberEmail"
+                  type="email"
+                  placeholder="you@example.com"
+                  value={memberEmail}
+                  onChange={(e) => {
+                    setMemberEmail(e.target.value);
+                    setMemberSearchDone(false);
+                    setMemberShuls([]);
+                  }}
+                  disabled={searchingMember}
                 />
               </div>
-            </div>
+              <Button 
+                type="submit" 
+                className="w-full bg-gradient-primary"
+                disabled={searchingMember || !memberEmail}
+              >
+                {searchingMember && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Find My Shul
+              </Button>
+            </form>
 
-            {searchingShuls && (
-              <div className="flex items-center justify-center py-4">
-                <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-              </div>
-            )}
-
-            {shulResults.length > 0 && (
-              <div className="border rounded-lg divide-y max-h-64 overflow-auto">
-                {shulResults.map((shul) => (
-                  <button
-                    key={shul.id}
-                    onClick={() => navigate(`/s/${shul.slug}/auth`)}
-                    className="w-full px-4 py-3 text-left hover:bg-muted/50 transition-colors flex items-center justify-between group"
-                  >
-                    <div>
+            {/* Results: Multiple shuls found */}
+            {memberSearchDone && memberShuls.length > 1 && (
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground text-center">
+                  You're a member at multiple shuls. Select one:
+                </p>
+                <div className="border rounded-lg divide-y">
+                  {memberShuls.map((shul) => (
+                    <button
+                      key={shul.id}
+                      onClick={() => navigate(`/s/${shul.slug}/auth?email=${encodeURIComponent(memberEmail.trim())}`)}
+                      className="w-full px-4 py-3 text-left hover:bg-muted/50 transition-colors flex items-center justify-between group"
+                    >
                       <p className="font-medium">{shul.name}</p>
-                      <p className="text-sm text-muted-foreground">/s/{shul.slug}</p>
-                    </div>
-                    <ArrowRight className="h-4 w-4 text-muted-foreground group-hover:text-primary transition-colors" />
-                  </button>
-                ))}
+                      <ArrowRight className="h-4 w-4 text-muted-foreground group-hover:text-primary transition-colors" />
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
 
-            {shulSearch.length >= 2 && shulResults.length === 0 && !searchingShuls && (
-              <p className="text-center text-muted-foreground text-sm py-4">
-                No synagogues found. Contact your shul admin for the correct portal link.
-              </p>
+            {/* Results: No shuls found */}
+            {memberSearchDone && memberShuls.length === 0 && (
+              <div className="text-center py-4 space-y-2">
+                <p className="text-muted-foreground text-sm">
+                  No account found for this email.
+                </p>
+                <p className="text-muted-foreground text-sm">
+                  Contact your shul administrator to be added as a member.
+                </p>
+              </div>
             )}
 
             <Button 
@@ -214,8 +245,9 @@ const Auth = () => {
               className="w-full"
               onClick={() => {
                 setShowMemberFinder(false);
-                setShulSearch("");
-                setShulResults([]);
+                setMemberEmail("");
+                setMemberShuls([]);
+                setMemberSearchDone(false);
               }}
             >
               Back to Admin Login
