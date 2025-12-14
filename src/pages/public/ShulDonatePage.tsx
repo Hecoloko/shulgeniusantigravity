@@ -169,13 +169,13 @@ export default function ShulDonatePage() {
     autoFormatSeparator: " ",
     iFieldstyle: {
       width: "100%",
-      height: "44px",
-      border: "1px solid hsl(var(--input))",
+      height: "40px",
+      border: "1px solid #e5e7eb",
       borderRadius: "6px",
-      padding: "10px 12px",
-      fontSize: "16px",
-      backgroundColor: "hsl(var(--background))",
-      color: "hsl(var(--foreground))",
+      padding: "8px 12px",
+      fontSize: "14px",
+      fontFamily: "inherit",
+      boxSizing: "border-box",
     },
   };
 
@@ -571,21 +571,21 @@ export default function ShulDonatePage() {
               )}
 
               {/* Donor Information */}
-              <div className="space-y-4 pt-4">
+              <div className="space-y-3 pt-4">
                 <h3 className="font-semibold text-center text-sm tracking-wider">YOUR DETAILS</h3>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-2 gap-3">
                   <Input
                     placeholder="First Name *"
                     value={firstName}
                     onChange={(e) => setFirstName(e.target.value)}
-                    className="h-12"
+                    className="h-10"
                     required
                   />
                   <Input
                     placeholder="Last Name *"
                     value={lastName}
                     onChange={(e) => setLastName(e.target.value)}
-                    className="h-12"
+                    className="h-10"
                     required
                   />
                 </div>
@@ -594,7 +594,7 @@ export default function ShulDonatePage() {
                   placeholder="Email *"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="h-12"
+                  className="h-10"
                   required
                 />
                 <Input
@@ -602,74 +602,78 @@ export default function ShulDonatePage() {
                   placeholder="Phone (Optional)"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  className="h-12"
+                  className="h-10"
                 />
               </div>
 
               {/* Credit Card Section */}
-              <div className="space-y-4 pt-4 border-t">
+              <div className="space-y-3 pt-4 border-t">
                 <div className="flex items-center justify-center gap-2">
-                  <CreditCard className="h-5 w-5 text-primary" />
+                  <CreditCard className="h-4 w-4 text-primary" />
                   <h3 className="font-semibold text-sm tracking-wider">PAYMENT DETAILS</h3>
                 </div>
 
-                <Alert>
-                  <Lock className="h-4 w-4" />
-                  <AlertDescription>
+                <Alert className="py-2">
+                  <Lock className="h-3 w-3" />
+                  <AlertDescription className="text-xs">
                     Your payment is secure. Card details are encrypted and never stored.
                   </AlertDescription>
                 </Alert>
 
                 {solaConfig && account ? (
-                  <>
+                  <div className="space-y-3">
                     <Input
                       placeholder="Cardholder Name *"
                       value={cardholderName}
                       onChange={(e) => setCardholderName(e.target.value)}
-                      className="h-12"
+                      className="h-10"
                       required
                     />
 
-                    <div className="space-y-2">
-                      <Label>Card Number</Label>
-                      <IField
-                        ref={cardFieldRef}
-                        type="card"
-                        account={account}
-                        options={iFieldOptions}
-                        onToken={handleCardToken}
-                        onUpdate={handleCardUpdate}
-                        onLoad={() => setCardFieldReady(true)}
-                      />
+                    <div className="space-y-1">
+                      <Label className="text-sm">Card Number</Label>
+                      <div className="h-10 [&_iframe]:!h-10">
+                        <IField
+                          ref={cardFieldRef}
+                          type="card"
+                          account={account}
+                          options={iFieldOptions}
+                          onToken={handleCardToken}
+                          onUpdate={handleCardUpdate}
+                          onLoad={() => setCardFieldReady(true)}
+                        />
+                      </div>
                       {cardIssuer && (
                         <p className="text-xs text-muted-foreground">{cardIssuer}</p>
                       )}
                     </div>
 
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="space-y-2">
-                        <Label>CVV</Label>
-                        <IField
-                          ref={cvvFieldRef}
-                          type="cvv"
-                          account={account}
-                          options={iFieldOptions}
-                          onToken={handleCvvToken}
-                          onLoad={() => setCvvFieldReady(true)}
-                        />
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <Label className="text-sm">CVV</Label>
+                        <div className="h-10 [&_iframe]:!h-10">
+                          <IField
+                            ref={cvvFieldRef}
+                            type="cvv"
+                            account={account}
+                            options={iFieldOptions}
+                            onToken={handleCvvToken}
+                            onLoad={() => setCvvFieldReady(true)}
+                          />
+                        </div>
                       </div>
-                      <div className="space-y-2">
-                        <Label>ZIP Code *</Label>
+                      <div className="space-y-1">
+                        <Label className="text-sm">ZIP Code *</Label>
                         <Input
                           value={zip}
                           onChange={(e) => setZip(e.target.value)}
                           placeholder="12345"
-                          className="h-[44px]"
+                          className="h-10"
                           required
                         />
                       </div>
                     </div>
-                  </>
+                  </div>
                 ) : (
                   <Alert>
                     <AlertDescription>
