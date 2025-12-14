@@ -4,10 +4,11 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Building2, LogOut, Search, Plus, Loader2, Users, CreditCard, BarChart3, DollarSign, Settings } from "lucide-react";
+import { Building2, LogOut, Search, Plus, Loader2, Users, CreditCard, BarChart3, DollarSign, Settings, Send } from "lucide-react";
 import { toast } from "sonner";
 import { AddMemberDialog } from "@/components/members/AddMemberDialog";
 import { MembersTable } from "@/components/members/MembersTable";
+import { BulkInviteDialog } from "@/components/members/BulkInviteDialog";
 
 const Members = () => {
   const navigate = useNavigate();
@@ -16,6 +17,7 @@ const Members = () => {
   const [members, setMembers] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [showAddDialog, setShowAddDialog] = useState(false);
+  const [showBulkInviteDialog, setShowBulkInviteDialog] = useState(false);
 
   useEffect(() => {
     checkAuth();
@@ -142,13 +144,22 @@ const Members = () => {
               <h2 className="text-3xl font-bold mb-2">Members</h2>
               <p className="text-muted-foreground">Manage your congregation members and their information</p>
             </div>
-            <Button 
-              className="bg-gradient-primary shadow-elegant hover:shadow-glow transition-all"
-              onClick={() => setShowAddDialog(true)}
-            >
-              <Plus className="h-4 w-4 mr-2" />
-              Add Member
-            </Button>
+            <div className="flex gap-2">
+              <Button 
+                variant="outline"
+                onClick={() => setShowBulkInviteDialog(true)}
+              >
+                <Send className="h-4 w-4 mr-2" />
+                Send Portal Invites
+              </Button>
+              <Button 
+                className="bg-gradient-primary shadow-elegant hover:shadow-glow transition-all"
+                onClick={() => setShowAddDialog(true)}
+              >
+                <Plus className="h-4 w-4 mr-2" />
+                Add Member
+              </Button>
+            </div>
           </div>
 
           {/* Stats */}
@@ -239,6 +250,12 @@ const Members = () => {
         open={showAddDialog}
         onOpenChange={setShowAddDialog}
         onMemberAdded={fetchMembers}
+      />
+
+      <BulkInviteDialog
+        open={showBulkInviteDialog}
+        onOpenChange={setShowBulkInviteDialog}
+        members={members}
       />
     </div>
   );
