@@ -74,7 +74,7 @@ const Auth = () => {
       }
       
       // Found - redirect to shul auth page
-      navigate(`/s/${shul.slug}/auth`);
+      navigate(`/s/${shul.slug}/login`);
     } catch (error) {
       console.error('Error finding shul:', error);
       setShulNotFound(true);
