@@ -1,0 +1,320 @@
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+/**
+ * Process Public Donation Edge Function
+ * 
+ * This function handles donations from anonymous users on the public shul website.
+ * It creates/finds person records, invoices, and processes payments without requiring authentication.
+ */
+serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { headers: corsHeaders });
+  }
+
+  try {
+    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const supabase = createClient(supabaseUrl, supabaseServiceKey);
+
+    const { 
+      shul_id,
+      first_name,
+      last_name,
+      email,
+      phone,
+      amount,
+      campaign_id,
+      campaign_name,
+      processor_account_id,
+      payment_token,
+      cvv_token,
+      cardholder_name,
+      zip,
+      payment_type,
+      frequency,
+      duration,
+      installments,
+      notes,
+    } = await req.json();
+
+    // Validate required fields
+    if (!shul_id || !first_name || !last_name || !email || !amount || !campaign_id || !processor_account_id) {
+      throw new Error("Missing required fields");
+    }
+
+    console.log("=== PROCESSING PUBLIC DONATION ===");
+    console.log("Shul ID:", shul_id);
+    console.log("Donor:", first_name, last_name, email);
+    console.log("Amount:", amount);
+    console.log("Campaign:", campaign_name);
+
+    // Find or create person record using service role (bypasses RLS)
+    let personId: string;
+    
+    const { data: existingPerson } = await supabase
+      .from('people')
+      .select('id')
+      .eq('shul_id', shul_id)
+      .eq('email', email.toLowerCase())
+      .single();
+
+    if (existingPerson) {
+      personId = existingPerson.id;
+      console.log("Found existing person:", personId);
+    } else {
+      const { data: newPerson, error: personError } = await supabase
+        .from('people')
+        .insert({
+          shul_id: shul_id,
+          first_name: first_name,
+          last_name: last_name,
+          email: email.toLowerCase(),
+          phone: phone || null,
+        })
+        .select('id')
+        .single();
+
+      if (personError) {
+        console.error("Person creation error:", personError);
+        throw new Error("Failed to create donor record");
+      }
+      personId = newPerson.id;
+      console.log("Created new person:", personId);
+    }
+
+    // Create invoice
+    const invoiceNumber = `DON-${Date.now().toString(36).toUpperCase()}`;
+    const donationAmount = parseFloat(amount);
+
+    const { data: invoice, error: invoiceError } = await supabase
+      .from('invoices')
+      .insert({
+        shul_id: shul_id,
+        person_id: personId,
+        invoice_number: invoiceNumber,
+        total_amount: donationAmount,
+        balance_due: donationAmount,
+        status: 'sent',
+        notes: notes || `Online Donation - ${campaign_name}`,
+        metadata: {
+          payment_type: payment_type,
+          frequency: payment_type === 'recurring' ? frequency : null,
+          duration: payment_type === 'recurring' ? duration : null,
+          installments: payment_type === 'installments' ? installments : null,
+          source: 'public_donation',
+        }
+      })
+      .select()
+      .single();
+
+    if (invoiceError) {
+      console.error("Invoice creation error:", invoiceError);
+      throw new Error("Failed to create invoice");
+    }
+
+    console.log("Created invoice:", invoice.id);
+
+    // Create invoice item
+    await supabase.from('invoice_items').insert({
+      invoice_id: invoice.id,
+      description: `Donation to ${campaign_name}`,
+      quantity: 1,
+      unit_price: donationAmount,
+      total_amount: donationAmount,
+      campaign_id: campaign_id,
+    });
+
+    // Extract SUT token
+    const extractSUT = (rawToken: string): string => {
+      const trimmed = rawToken.trim();
+      if (trimmed.includes(';')) {
+        const parts = trimmed.split(';');
+        const sut = parts.find(p => p.startsWith('sut_'));
+        if (sut) return sut;
+        return parts[parts.length - 1];
+      }
+      return trimmed;
+    };
+
+    const cardSUT = extractSUT(String(payment_token));
+    const cvvSUT = cvv_token ? extractSUT(String(cvv_token)) : "";
+
+    // Decrypt processor credentials from Vault
+    console.log("Decrypting processor credentials...");
+    const { data: credentials, error: decryptError } = await supabase.rpc(
+      "decrypt_processor_credentials", 
+      { p_processor_account_id: processor_account_id }
+    );
+
+    if (decryptError || !credentials) {
+      console.error("Credential decryption error:", decryptError);
+      throw new Error("Failed to load payment processor");
+    }
+
+    const xKey = String(credentials.xKey || "").trim();
+    const xSoftwareName = String(credentials.xSoftwareName || "ShulGenius").trim();
+    const xSoftwareVersion = String(credentials.xSoftwareVersion || "1.0").trim();
+
+    if (!xKey) {
+      throw new Error("Payment processor not configured");
+    }
+
+    // Detect sandbox mode
+    const isSandbox = xKey.toLowerCase().includes("dev") || 
+                      xKey.toLowerCase().includes("test") || 
+                      xKey.toLowerCase().includes("sandbox");
+
+    console.log("Sandbox mode:", isSandbox ? "YES" : "NO");
+
+    // Parse cardholder name
+    const nameParts = (cardholder_name || "").trim().split(" ");
+    const cardFirstName = nameParts[0] || first_name;
+    const cardLastName = nameParts.slice(1).join(" ") || last_name;
+
+    // Build Cardknox payload
+    const cardknoxPayload: Record<string, string> = {
+      xKey: xKey,
+      xVersion: "5.0.0",
+      xSoftwareName: xSoftwareName,
+      xSoftwareVersion: xSoftwareVersion,
+      xCommand: "cc:sale",
+      xAmount: donationAmount.toFixed(2),
+      xInvoice: invoiceNumber,
+      xEmail: email,
+      xBillFirstName: cardFirstName,
+      xBillLastName: cardLastName,
+      xBillZip: zip || "",
+      xCustom01: invoice.id,
+      xCustom02: shul_id,
+    };
+
+    // In sandbox mode, use test card
+    if (isSandbox) {
+      console.log("Using test card for sandbox");
+      cardknoxPayload.xCardNum = "4000100011112224";
+      cardknoxPayload.xExp = "1225";
+      cardknoxPayload.xCVV = "123";
+    } else {
+      cardknoxPayload.xCardNum = cardSUT;
+      if (cvvSUT) {
+        cardknoxPayload.xCVV = cvvSUT;
+      }
+    }
+
+    console.log("Processing Cardknox payment...");
+
+    // Call Cardknox Gateway API
+    const cardknoxResponse = await fetch("https://x1.cardknox.com/gatewayjson", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(cardknoxPayload),
+    });
+
+    const result = await cardknoxResponse.json();
+
+    console.log("Cardknox response:", result.xResult, result.xError || "");
+
+    if (result.xResult !== "A") {
+      const errorMsg = result.xError || "Payment declined";
+      throw new Error(errorMsg);
+    }
+
+    console.log("Payment APPROVED!");
+
+    // Create payment record
+    const { data: payment, error: paymentError } = await supabase
+      .from("payments")
+      .insert({
+        shul_id: shul_id,
+        person_id: personId,
+        amount: donationAmount,
+        payment_method: "credit_card",
+        payment_date: new Date().toISOString().split("T")[0],
+        processor_account_id: processor_account_id,
+        processor_transaction_id: result.xRefNum,
+        status: "completed",
+        campaign_id: campaign_id,
+        metadata: {
+          cardknox_ref: result.xRefNum,
+          auth_code: result.xAuthCode,
+          masked_card: result.xMaskedCardNumber,
+          card_type: result.xCardType,
+          source: 'public_donation',
+        },
+      })
+      .select()
+      .single();
+
+    if (paymentError) {
+      console.error("Payment record error:", paymentError);
+      throw new Error("Payment succeeded but failed to create record");
+    }
+
+    // Apply payment to invoice
+    await supabase.from("payment_applications").insert({
+      payment_id: payment.id,
+      invoice_id: invoice.id,
+      amount: donationAmount,
+    });
+
+    // Update invoice
+    await supabase
+      .from("invoices")
+      .update({
+        amount_paid: donationAmount,
+        balance_due: 0,
+        status: "paid",
+      })
+      .eq("id", invoice.id);
+
+    // Update member balance
+    const { data: person } = await supabase
+      .from("people")
+      .select("balance")
+      .eq("id", personId)
+      .single();
+
+    if (person) {
+      await supabase
+        .from("people")
+        .update({ balance: (person.balance || 0) - donationAmount })
+        .eq("id", personId);
+    }
+
+    console.log("=== DONATION COMPLETE ===");
+
+    return new Response(
+      JSON.stringify({
+        success: true,
+        payment_id: payment.id,
+        invoice_id: invoice.id,
+        transaction_id: result.xRefNum,
+        amount: donationAmount,
+      }),
+      {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 200,
+      }
+    );
+
+  } catch (error) {
+    console.error("=== DONATION ERROR ===");
+    console.error(error);
+    
+    const errorMessage = error instanceof Error ? error.message : "Donation processing failed";
+    
+    return new Response(
+      JSON.stringify({ error: errorMessage }),
+      {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 500,
+      }
+    );
+  }
+});
