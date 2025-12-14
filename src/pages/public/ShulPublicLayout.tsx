@@ -69,14 +69,19 @@ export default function ShulPublicLayout() {
     );
   }
 
+  // Get public pages settings
+  const publicPages = shul?.settings?.publicPages || {};
+  const donationsEnabled = publicPages.enableDonations !== false; // Default to true for donations
+  const membershipEnabled = publicPages.enableMembership === true;
+
   const navItems = [
-    { to: `/s/${slug}`, label: "Home", icon: Home },
-    { to: `/s/${slug}/schedule`, label: "Schedule", icon: Calendar },
-    { to: `/s/${slug}#location`, label: "Location", icon: MapPin },
-    { to: `/s/${slug}/portal`, label: "My Account", icon: LogIn },
-    { to: `/s/${slug}/donate`, label: "Donate", icon: Heart },
-    { to: `/s/${slug}/forms`, label: "Forms", icon: FileText },
-  ];
+    { to: `/s/${slug}`, label: "Home", icon: Home, show: true },
+    { to: `/s/${slug}/schedule`, label: "Schedule", icon: Calendar, show: true },
+    { to: `/s/${slug}#location`, label: "Location", icon: MapPin, show: true },
+    { to: `/s/${slug}/login`, label: "My Account", icon: LogIn, show: membershipEnabled },
+    { to: `/s/${slug}/donate`, label: "Donate", icon: Heart, show: donationsEnabled },
+    { to: `/s/${slug}/forms`, label: "Forms", icon: FileText, show: true },
+  ].filter(item => item.show);
 
   const isActive = (path: string) => location.pathname === path;
 

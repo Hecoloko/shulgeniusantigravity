@@ -30,8 +30,8 @@ export default function ShulPublicHome() {
   const fullAddress = [shul.address, shul.city, shul.state, shul.zip].filter(Boolean).join(", ");
   const mapsUrl = settings.google_maps_url || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fullAddress)}`;
 
-  // Check which features are enabled
-  const donationsEnabled = publicPages.enableDonations === true;
+  // Check which features are enabled - donations default to true (anyone can donate)
+  const donationsEnabled = publicPages.enableDonations !== false;
   const membershipEnabled = publicPages.enableMembership === true;
 
   // Build quick links based on enabled features
