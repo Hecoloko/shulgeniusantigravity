@@ -98,20 +98,21 @@ export function CardknoxPaymentForm({
     placeholder: "",
     iFieldstyle: {
       width: "100%",
-      height: "44px",
+      height: "40px",
+      maxHeight: "40px",
       boxSizing: "border-box" as const,
       border: "none",
       borderRadius: "0",
-      padding: "10px 12px",
+      padding: "8px 12px",
       fontSize: "14px",
       fontFamily: "inherit",
       backgroundColor: "transparent",
       color: "inherit",
       outline: "none",
-      // fixes the ugly textarea look
       overflow: "hidden",
       resize: "none",
       whiteSpace: "nowrap",
+      lineHeight: "24px",
     },
   };
 
@@ -286,7 +287,7 @@ export function CardknoxPaymentForm({
 
         <div className="space-y-2">
           <Label>Card Number *</Label>
-          <div className="border rounded-md bg-background overflow-hidden">
+          <div className="border rounded-md bg-background overflow-hidden h-10">
             {account && (
               <IField
                 ref={cardFieldRef}
@@ -311,7 +312,7 @@ export function CardknoxPaymentForm({
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-2">
             <Label>CVV *</Label>
-            <div className="border rounded-md bg-background overflow-hidden">
+            <div className="border rounded-md bg-background overflow-hidden h-10">
               {account && (
                 <IField
                   ref={cvvFieldRef}
