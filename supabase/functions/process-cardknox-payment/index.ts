@@ -366,19 +366,21 @@ serve(async (req) => {
       })
       .eq("id", invoice_id);
 
-    // Update member balance
-    const { data: person } = await supabase
-      .from("people")
-      .select("balance")
-      .eq("id", invoice.person_id)
-      .single();
+    // Recalculate member balance from actual outstanding invoices
+    const { data: invoiceBalances } = await supabase
+      .from("invoices")
+      .select("balance_due")
+      .eq("person_id", invoice.person_id);
 
-    if (person) {
-      await supabase
-        .from("people")
-        .update({ balance: (person.balance || 0) - Number(amount) })
-        .eq("id", invoice.person_id);
-    }
+    const totalOutstanding = (invoiceBalances || []).reduce(
+      (sum, inv) => sum + (Number(inv.balance_due) || 0), 
+      0
+    );
+
+    await supabase
+      .from("people")
+      .update({ balance: totalOutstanding })
+      .eq("id", invoice.person_id);
 
     // Save payment method for recurring charges
     if (save_card && (solaPaymentMethodId || result.xToken)) {
