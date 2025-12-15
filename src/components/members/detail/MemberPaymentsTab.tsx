@@ -13,9 +13,10 @@ interface MemberPaymentsTabProps {
   memberId: string;
   memberEmail?: string;
   memberPhone?: string;
+  onDataChanged?: () => void;
 }
 
-export const MemberPaymentsTab = ({ memberId, memberEmail, memberPhone }: MemberPaymentsTabProps) => {
+export const MemberPaymentsTab = ({ memberId, memberEmail, memberPhone, onDataChanged }: MemberPaymentsTabProps) => {
   const [loading, setLoading] = useState(true);
   const [payments, setPayments] = useState<any[]>([]);
 
@@ -79,6 +80,7 @@ export const MemberPaymentsTab = ({ memberId, memberEmail, memberPhone }: Member
 
       toast.success('Payment refunded successfully');
       fetchPayments();
+      onDataChanged?.();
     } catch (error: any) {
       console.error('Refund error:', error);
       toast.error(error.message || 'Failed to process refund');

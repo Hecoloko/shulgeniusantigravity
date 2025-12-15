@@ -16,9 +16,10 @@ interface MemberInvoicesTabProps {
   memberId: string;
   memberEmail?: string;
   memberPhone?: string;
+  onDataChanged?: () => void;
 }
 
-export const MemberInvoicesTab = ({ memberId, memberEmail, memberPhone }: MemberInvoicesTabProps) => {
+export const MemberInvoicesTab = ({ memberId, memberEmail, memberPhone, onDataChanged }: MemberInvoicesTabProps) => {
   const [loading, setLoading] = useState(true);
   const [invoices, setInvoices] = useState<any[]>([]);
   const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
@@ -46,6 +47,11 @@ export const MemberInvoicesTab = ({ memberId, memberEmail, memberPhone }: Member
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleDataChanged = () => {
+    fetchInvoices();
+    onDataChanged?.();
   };
 
   const getStatusColor = (status: string) => {
@@ -213,7 +219,7 @@ export const MemberInvoicesTab = ({ memberId, memberEmail, memberPhone }: Member
       <CreateInvoiceDialog
         open={showCreateDialog}
         onOpenChange={setShowCreateDialog}
-        onInvoiceCreated={fetchInvoices}
+        onInvoiceCreated={handleDataChanged}
         preselectedMemberId={memberId}
       />
 
@@ -222,7 +228,7 @@ export const MemberInvoicesTab = ({ memberId, memberEmail, memberPhone }: Member
           open={showDetail}
           onOpenChange={setShowDetail}
           invoice={selectedInvoice}
-          onInvoiceUpdated={fetchInvoices}
+          onInvoiceUpdated={handleDataChanged}
         />
       )}
 
@@ -231,7 +237,7 @@ export const MemberInvoicesTab = ({ memberId, memberEmail, memberPhone }: Member
           open={!!paymentInvoice}
           onOpenChange={(open) => !open && setPaymentInvoice(null)}
           invoice={paymentInvoice}
-          onPaymentRecorded={fetchInvoices}
+          onPaymentRecorded={handleDataChanged}
         />
       )}
     </>
