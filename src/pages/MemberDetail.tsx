@@ -242,6 +242,7 @@ const MemberDetail = () => {
                 memberId={member.id} 
                 memberEmail={member.email}
                 memberPhone={member.mobile || member.phone}
+                onDataChanged={fetchMember}
               />
             </TabsContent>
             
@@ -250,6 +251,7 @@ const MemberDetail = () => {
                 memberId={member.id}
                 memberEmail={member.email}
                 memberPhone={member.mobile || member.phone}
+                onDataChanged={fetchMember}
               />
             </TabsContent>
             
