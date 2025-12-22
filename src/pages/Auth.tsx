@@ -167,14 +167,57 @@ const Auth = () => {
       const validatedData = loginSchema.parse({ email, password });
       setLoading(true);
 
-      const { error } = await supabase.auth.signInWithPassword({
+      const { data, error } = await supabase.auth.signInWithPassword({
         email: validatedData.email,
         password: validatedData.password,
       });
 
       if (error) {
         toast.error(error.message);
-      } else {
+        return;
+      }
+
+      // CRITICAL: Validate user has a proper shul association before proceeding
+      if (data.user) {
+        const { data: userData, error: userError } = await supabase
+          .from("users")
+          .select("shul_id")
+          .eq("id", data.user.id)
+          .maybeSingle();
+
+        if (userError || !userData?.shul_id) {
+          toast.error("Your account is not properly configured. Please contact support.");
+          await supabase.auth.signOut();
+          return;
+        }
+
+        // Verify shul exists
+        const { data: shulData, error: shulError } = await supabase
+          .from("shuls")
+          .select("id, name")
+          .eq("id", userData.shul_id)
+          .maybeSingle();
+
+        if (shulError || !shulData) {
+          toast.error("Your shul no longer exists. Please contact support.");
+          await supabase.auth.signOut();
+          return;
+        }
+
+        // Verify user has a role in the shul
+        const { data: roleData } = await supabase
+          .from("user_roles")
+          .select("role")
+          .eq("user_id", data.user.id)
+          .eq("shul_id", shulData.id)
+          .maybeSingle();
+
+        if (!roleData) {
+          toast.error("You don't have access to any shul. Please contact support.");
+          await supabase.auth.signOut();
+          return;
+        }
+
         navigate("/dashboard");
       }
     } catch (error) {
