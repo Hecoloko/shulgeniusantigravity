@@ -11,9 +11,12 @@ import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
 import { ManageProcessorsDialog } from "@/components/campaigns/ManageProcessorsDialog";
 import { CreateCampaignDialog } from "@/components/campaigns/CreateCampaignDialog";
+import { useShulContext } from "@/contexts/ShulContext";
 
 const Campaigns = () => {
   const navigate = useNavigate();
+  const { activeShul, activeShulId, userId, roles } = useShulContext();
+
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
   const [campaigns, setCampaigns] = useState<any[]>([]);
@@ -25,20 +28,30 @@ const Campaigns = () => {
     checkAuth();
   }, []);
 
+  useEffect(() => {
+    if (user && activeShulId) {
+      fetchCampaigns();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, activeShulId]);
+
   const checkAuth = async () => {
     const { data: { session } } = await supabase.auth.getSession();
-    
+
     if (!session) {
       navigate("/auth");
       return;
     }
 
     setUser(session.user);
-    fetchCampaigns();
   };
 
   const fetchCampaigns = async () => {
+    if (!activeShulId) return;
+
     try {
+      setLoading(true);
+
       const { data, error } = await supabase
         .from('campaigns')
         .select(`
@@ -52,9 +65,20 @@ const Campaigns = () => {
             )
           )
         `)
+        .eq('shul_id', activeShulId)
         .order('created_at', { ascending: false });
 
       if (error) throw error;
+
+      const returnedShulIds = [...new Set((data || []).map((c: any) => c.shul_id).filter(Boolean))];
+      console.log('[Campaigns] Loaded campaigns:', {
+        userId,
+        roles,
+        activeShulId,
+        returnedShulIds,
+        count: data?.length || 0,
+      });
+
       setCampaigns(data || []);
     } catch (error: any) {
       console.error('Error fetching campaigns:', error);
