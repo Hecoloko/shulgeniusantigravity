@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Loader2, FileText, CreditCard, DollarSign, User, LogOut, Wallet } from "lucide-react";
+import { Loader2, FileText, CreditCard, DollarSign, User, LogOut, Wallet, Settings } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 
@@ -25,6 +25,7 @@ export default function ShulMemberPortal() {
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
   const [member, setMember] = useState<any>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [invoices, setInvoices] = useState<any[]>([]);
   const [payments, setPayments] = useState<any[]>([]);
   const [subscriptions, setSubscriptions] = useState<any[]>([]);
@@ -55,15 +56,49 @@ export default function ShulMemberPortal() {
       
       setUser(session.user);
       
-      // Find the member record linked to this user's email
-      const { data: personData, error: personError } = await supabase
-        .from('people')
-        .select('*')
-        .eq('shul_id', shul.id)
-        .eq('email', session.user.email?.toLowerCase())
+      // Check user roles - admins are automatically members
+      const { data: rolesData } = await supabase
+        .from('user_roles')
+        .select('role')
+        .eq('user_id', session.user.id)
+        .eq('shul_id', shul.id);
+      
+      const userRoles = rolesData?.map(r => r.role) || [];
+      const hasAdminRole = userRoles.includes('shul_admin') || userRoles.includes('super_admin');
+      setIsAdmin(hasAdminRole);
+      
+      // First try to find person via user record (for admins created via signup)
+      const { data: userData } = await supabase
+        .from('users')
+        .select('person_id')
+        .eq('id', session.user.id)
         .single();
+      
+      let personData = null;
+      
+      if (userData?.person_id) {
+        // User has a linked person record
+        const { data } = await supabase
+          .from('people')
+          .select('*')
+          .eq('id', userData.person_id)
+          .single();
+        personData = data;
+      }
+      
+      // Fallback: find by email (for legacy members)
+      if (!personData) {
+        const { data } = await supabase
+          .from('people')
+          .select('*')
+          .eq('shul_id', shul.id)
+          .eq('email', session.user.email?.toLowerCase())
+          .maybeSingle();
+        personData = data;
+      }
 
-      if (personError || !personData) {
+      // If still no person but user has admin role, they're valid (show admin dashboard option)
+      if (!personData && !hasAdminRole) {
         toast.error("Member record not found for your account");
         setLoading(false);
         return;
@@ -71,43 +106,46 @@ export default function ShulMemberPortal() {
 
       setMember(personData);
 
-      // Fetch member's invoices
-      const { data: invoicesData } = await supabase
-        .from('invoices')
-        .select('*, invoice_items(*)')
-        .eq('person_id', personData.id)
-        .order('invoice_date', { ascending: false })
-        .limit(50);
-      
-      setInvoices(invoicesData || []);
+      // Only fetch financial data if we have a person record
+      if (personData) {
+        // Fetch member's invoices
+        const { data: invoicesData } = await supabase
+          .from('invoices')
+          .select('*, invoice_items(*)')
+          .eq('person_id', personData.id)
+          .order('invoice_date', { ascending: false })
+          .limit(50);
+        
+        setInvoices(invoicesData || []);
 
-      // Fetch member's payments
-      const { data: paymentsData } = await supabase
-        .from('payments')
-        .select('*')
-        .eq('person_id', personData.id)
-        .order('payment_date', { ascending: false })
-        .limit(50);
-      
-      setPayments(paymentsData || []);
+        // Fetch member's payments
+        const { data: paymentsData } = await supabase
+          .from('payments')
+          .select('*')
+          .eq('person_id', personData.id)
+          .order('payment_date', { ascending: false })
+          .limit(50);
+        
+        setPayments(paymentsData || []);
 
-      // Fetch member's subscriptions
-      const { data: subscriptionsData } = await supabase
-        .from('subscriptions')
-        .select('*, campaigns(name)')
-        .eq('person_id', personData.id)
-        .order('created_at', { ascending: false });
-      
-      setSubscriptions(subscriptionsData || []);
+        // Fetch member's subscriptions
+        const { data: subscriptionsData } = await supabase
+          .from('subscriptions')
+          .select('*, campaigns(name)')
+          .eq('person_id', personData.id)
+          .order('created_at', { ascending: false });
+        
+        setSubscriptions(subscriptionsData || []);
 
-      // Fetch member's payment methods
-      const { data: paymentMethodsData } = await supabase
-        .from('payment_methods')
-        .select('*, processor:processor_accounts(account_name)')
-        .eq('person_id', personData.id)
-        .order('is_default', { ascending: false });
-      
-      setPaymentMethods(paymentMethodsData || []);
+        // Fetch member's payment methods
+        const { data: paymentMethodsData } = await supabase
+          .from('payment_methods')
+          .select('*, processor:processor_accounts(account_name)')
+          .eq('person_id', personData.id)
+          .order('is_default', { ascending: false });
+        
+        setPaymentMethods(paymentMethodsData || []);
+      }
 
     } catch (error) {
       console.error('Error fetching member data:', error);
@@ -140,6 +178,28 @@ export default function ShulMemberPortal() {
     );
   }
 
+  // Admin without member record - show admin dashboard option
+  if (!member && isAdmin) {
+    return (
+      <div className="container mx-auto px-4 py-12 text-center">
+        <h1 className="text-2xl font-bold mb-4">Welcome, Administrator!</h1>
+        <p className="text-muted-foreground mb-6">
+          You have admin access to {shul.name}. Access the admin dashboard to manage the shul.
+        </p>
+        <div className="flex flex-col sm:flex-row gap-4 justify-center">
+          <Button onClick={() => navigate('/dashboard')}>
+            <Settings className="h-4 w-4 mr-2" />
+            Admin Dashboard
+          </Button>
+          <Button onClick={handleSignOut} variant="outline">
+            <LogOut className="h-4 w-4 mr-2" />
+            Sign Out
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   if (!member) {
     return (
       <div className="container mx-auto px-4 py-12 text-center">
@@ -164,10 +224,18 @@ export default function ShulMemberPortal() {
           <h1 className="text-3xl font-bold">Welcome, {member.first_name}!</h1>
           <p className="text-muted-foreground">Manage your account at {shul.name}</p>
         </div>
-        <Button onClick={handleSignOut} variant="outline">
-          <LogOut className="h-4 w-4 mr-2" />
-          Sign Out
-        </Button>
+        <div className="flex gap-2">
+          {isAdmin && (
+            <Button onClick={() => navigate('/dashboard')} variant="default">
+              <Settings className="h-4 w-4 mr-2" />
+              Admin Dashboard
+            </Button>
+          )}
+          <Button onClick={handleSignOut} variant="outline">
+            <LogOut className="h-4 w-4 mr-2" />
+            Sign Out
+          </Button>
+        </div>
       </div>
 
       {/* Balance Summary */}
