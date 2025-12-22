@@ -90,7 +90,7 @@ const Auth = () => {
       const validatedData = signupSchema.parse({ email, password, shulName, name });
       setLoading(true);
 
-      const { error } = await supabase.auth.signUp({
+      const { data, error } = await supabase.auth.signUp({
         email: validatedData.email,
         password: validatedData.password,
         options: {
@@ -103,18 +103,56 @@ const Auth = () => {
       });
 
       if (error) {
-        if (error.message.includes("already registered")) {
+        // Handle specific trigger errors
+        if (error.message.includes("already exists")) {
+          toast.error("A shul with this name already exists. Please use a different name.");
+        } else if (error.message.includes("already registered")) {
           toast.error("This email is already registered. Please sign in instead.");
+        } else if (error.message.includes("Signup failed")) {
+          toast.error(error.message.replace("Signup failed: ", ""));
         } else {
           toast.error(error.message);
         }
-      } else {
-        toast.success("Account created! Please check your email to confirm.");
+        return;
+      }
+
+      // Verify the user was created and has a shul
+      if (data.user) {
+        // Check if shul was actually created
+        const { data: userData, error: userError } = await supabase
+          .from("users")
+          .select("shul_id")
+          .eq("id", data.user.id)
+          .maybeSingle();
+
+        if (userError || !userData?.shul_id) {
+          toast.error("Account setup incomplete. Please try again or contact support.");
+          // Clean up the auth user if shul wasn't created
+          await supabase.auth.signOut();
+          return;
+        }
+
+        // Verify shul exists
+        const { data: shulData, error: shulError } = await supabase
+          .from("shuls")
+          .select("id, name")
+          .eq("id", userData.shul_id)
+          .single();
+
+        if (shulError || !shulData) {
+          toast.error("Shul creation failed. Please try again.");
+          await supabase.auth.signOut();
+          return;
+        }
+
+        toast.success(`Account created for ${shulData.name}!`);
+        navigate("/dashboard");
       }
     } catch (error) {
       if (error instanceof z.ZodError) {
         toast.error(error.errors[0].message);
       } else {
+        console.error("Signup error:", error);
         toast.error("An error occurred during signup");
       }
     } finally {
