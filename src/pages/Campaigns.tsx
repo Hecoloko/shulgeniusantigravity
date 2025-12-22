@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Building2, Users, CreditCard, LogOut, Loader2, BarChart3, Plus, DollarSign, Calendar, Settings as SettingsIcon, Trash2 } from "lucide-react";
+import { Users, CreditCard, LogOut, Loader2, BarChart3, Plus, DollarSign, Calendar, Settings as SettingsIcon, Trash2 } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -11,6 +11,9 @@ import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
 import { ManageProcessorsDialog } from "@/components/campaigns/ManageProcessorsDialog";
 import { CreateCampaignDialog } from "@/components/campaigns/CreateCampaignDialog";
+import { useShulContext } from "@/contexts/ShulContext";
+import { ShulSwitcher } from "@/components/ShulSwitcher";
+import { AdminNav } from "@/components/AdminNav";
 import { useShulContext } from "@/contexts/ShulContext";
 
 const Campaigns = () => {
@@ -135,15 +138,7 @@ const Campaigns = () => {
       <header className="border-b border-border bg-background/80 backdrop-blur-sm sticky top-0 z-50">
         <div className="container mx-auto px-4 py-4">
           <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-lg bg-gradient-primary flex items-center justify-center">
-                <Building2 className="h-5 w-5 text-primary-foreground" />
-              </div>
-              <div>
-                <h1 className="text-xl font-bold text-primary">{shulName}</h1>
-                <p className="text-sm text-muted-foreground">Campaign Management</p>
-              </div>
-            </div>
+            <ShulSwitcher currentShulName={activeShul?.name || shulName} />
             <div className="flex items-center gap-4">
               <div className="text-right hidden md:block">
                 <p className="text-sm font-medium">{userName}</p>
@@ -155,33 +150,7 @@ const Campaigns = () => {
               </Button>
             </div>
           </div>
-          
-          {/* Navigation Menu */}
-          <nav className="flex gap-2">
-            <Button variant="ghost" onClick={() => navigate("/dashboard")}>
-              Dashboard
-            </Button>
-            <Button variant="ghost" onClick={() => navigate("/members")}>
-              <Users className="h-4 w-4 mr-2" />
-              Members
-            </Button>
-            <Button variant="ghost" onClick={() => navigate("/invoices")}>
-              <CreditCard className="h-4 w-4 mr-2" />
-              Invoices
-            </Button>
-            <Button variant="ghost" onClick={() => navigate("/campaigns")} className="font-semibold">
-              <DollarSign className="h-4 w-4 mr-2" />
-              Campaigns
-            </Button>
-            <Button variant="ghost" onClick={() => navigate("/reports")}>
-              <BarChart3 className="h-4 w-4 mr-2" />
-              Reports
-            </Button>
-            <Button variant="ghost" onClick={() => navigate("/settings")}>
-              <SettingsIcon className="h-4 w-4 mr-2" />
-              Settings
-            </Button>
-          </nav>
+          <AdminNav />
         </div>
       </header>
 

@@ -14,6 +14,82 @@ export type Database = {
   }
   public: {
     Tables: {
+      activity_logs: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          entity_id: string | null
+          entity_type: string | null
+          id: string
+          message: string | null
+          metadata: Json | null
+          person_id: string | null
+          shul_id: string
+          status: string
+          subject: string | null
+          to_email: string | null
+          to_name: string | null
+          to_phone: string | null
+          type: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          entity_id?: string | null
+          entity_type?: string | null
+          id?: string
+          message?: string | null
+          metadata?: Json | null
+          person_id?: string | null
+          shul_id: string
+          status?: string
+          subject?: string | null
+          to_email?: string | null
+          to_name?: string | null
+          to_phone?: string | null
+          type: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          entity_id?: string | null
+          entity_type?: string | null
+          id?: string
+          message?: string | null
+          metadata?: Json | null
+          person_id?: string | null
+          shul_id?: string
+          status?: string
+          subject?: string | null
+          to_email?: string | null
+          to_name?: string | null
+          to_phone?: string | null
+          type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "activity_logs_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activity_logs_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activity_logs_shul_id_fkey"
+            columns: ["shul_id"]
+            isOneToOne: false
+            referencedRelation: "shuls"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       attachment_links: {
         Row: {
           attachment_id: string
