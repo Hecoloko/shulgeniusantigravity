@@ -96,7 +96,7 @@ export function AddMemberDialog({ open, onOpenChange, onMemberAdded }: AddMember
             .single();
 
           if (shulData) {
-            const signupUrl = `${window.location.origin}/s/${shulData.slug}/login`;
+            const signupUrl = `${window.location.origin}/s/${shulData.slug}/login?signup=true&email=${encodeURIComponent(validatedData.email)}`;
             await supabase.functions.invoke('send-member-invite', {
               body: {
                 memberEmail: validatedData.email,

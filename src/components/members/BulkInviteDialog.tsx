@@ -66,7 +66,7 @@ export function BulkInviteDialog({ open, onOpenChange, members }: BulkInviteDial
     }
   };
 
-  const signupUrl = shulInfo ? `${window.location.origin}/s/${shulInfo.slug}/auth` : '';
+  const signupUrl = shulInfo ? `${window.location.origin}/s/${shulInfo.slug}/login?signup=true` : '';
 
   const handleToggleAll = (checked: boolean) => {
     if (checked) {
@@ -105,12 +105,14 @@ export function BulkInviteDialog({ open, onOpenChange, members }: BulkInviteDial
 
     for (const member of selectedMembers) {
       try {
+        const memberSignupUrl = `${window.location.origin}/s/${shulInfo.slug}/login?signup=true&email=${encodeURIComponent(member.email!)}`;
+
         const { error } = await supabase.functions.invoke('send-member-invite', {
           body: {
             memberEmail: member.email,
             memberName: `${member.first_name} ${member.last_name}`,
             shulName: shulInfo.name,
-            signupUrl: signupUrl,
+            signupUrl: memberSignupUrl,
             customMessage: customMessage || undefined,
           }
         });
