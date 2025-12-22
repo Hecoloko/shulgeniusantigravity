@@ -242,6 +242,7 @@ const MemberDetail = () => {
                 memberId={member.id} 
                 memberEmail={member.email}
                 memberPhone={member.mobile || member.phone}
+                memberName={`${member.first_name} ${member.last_name}`}
                 onDataChanged={fetchMember}
               />
             </TabsContent>

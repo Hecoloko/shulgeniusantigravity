@@ -4,32 +4,63 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Loader2, Plus, Mail, MessageSquare, Phone, DollarSign, ExternalLink, Download, Eye, Send } from "lucide-react";
+import { Loader2, Plus, Mail, MessageSquare, Phone, DollarSign, ExternalLink, Eye, Send, FileText, Copy, Link } from "lucide-react";
 import { toast } from "sonner";
 import { InvoiceDetailDialog } from "@/components/invoices/InvoiceDetailDialog";
 import { CreateInvoiceDialog } from "@/components/invoices/CreateInvoiceDialog";
 import { RecordPaymentDialog } from "@/components/invoices/RecordPaymentDialog";
+import { PaymentLinkCell } from "@/components/invoices/PaymentLinkCell";
 import { QuickActionsDropdown, QuickAction } from "@/components/ui/quick-actions-dropdown";
+import { generateInvoicePaymentUrl, generatePaymentMessage, copyPaymentLink } from "@/lib/invoice-utils";
+import { downloadInvoicePDF } from "@/components/invoices/InvoicePDF";
 import { format } from "date-fns";
 
 interface MemberInvoicesTabProps {
   memberId: string;
   memberEmail?: string;
   memberPhone?: string;
+  memberName?: string;
   onDataChanged?: () => void;
 }
 
-export const MemberInvoicesTab = ({ memberId, memberEmail, memberPhone, onDataChanged }: MemberInvoicesTabProps) => {
+export const MemberInvoicesTab = ({ memberId, memberEmail, memberPhone, memberName, onDataChanged }: MemberInvoicesTabProps) => {
   const [loading, setLoading] = useState(true);
   const [invoices, setInvoices] = useState<any[]>([]);
   const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
   const [showDetail, setShowDetail] = useState(false);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [paymentInvoice, setPaymentInvoice] = useState<any>(null);
+  const [shulSlug, setShulSlug] = useState<string | null>(null);
+  const [shulName, setShulName] = useState<string>("Organization");
 
   useEffect(() => {
     fetchInvoices();
+    fetchShulInfo();
   }, [memberId]);
+
+  const fetchShulInfo = async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      const { data: userData } = await supabase
+        .from('users')
+        .select('shul_id')
+        .eq('id', user.id)
+        .single();
+      
+      if (userData?.shul_id) {
+        const { data: shulData } = await supabase
+          .from('shuls')
+          .select('slug, name')
+          .eq('id', userData.shul_id)
+          .single();
+        
+        if (shulData?.slug) {
+          setShulSlug(shulData.slug);
+          setShulName(shulData.name || "Organization");
+        }
+      }
+    }
+  };
 
   const fetchInvoices = async () => {
     try {
@@ -91,6 +122,9 @@ export const MemberInvoicesTab = ({ memberId, memberEmail, memberPhone, onDataCh
   };
 
   const getQuickActions = (invoice: any): QuickAction[] => {
+    const paymentUrl = shulSlug ? generateInvoicePaymentUrl(shulSlug, invoice.id) : null;
+    const isUnpaid = invoice.status !== 'paid' && (invoice.balance_due || 0) > 0;
+    
     const actions: QuickAction[] = [
       {
         label: "View details",
@@ -100,50 +134,119 @@ export const MemberInvoicesTab = ({ memberId, memberEmail, memberPhone, onDataCh
           setShowDetail(true);
         },
       },
-      {
-        label: "Download",
-        icon: <Download className="h-4 w-4" />,
-        onClick: () => {
-          console.log('Download invoice', invoice.id);
+    ];
+
+    // Payment link actions for unpaid invoices
+    if (isUnpaid && paymentUrl) {
+      actions.push({
+        label: "Copy payment link",
+        icon: <Copy className="h-4 w-4" />,
+        onClick: async () => {
+          const success = await copyPaymentLink(paymentUrl);
+          if (success) toast.success("Payment link copied to clipboard");
+          else toast.error("Failed to copy link");
         },
+      });
+      
+      actions.push({
+        label: "Send payment link (WhatsApp)",
+        icon: <Link className="h-4 w-4" />,
+        onClick: () => {
+          const message = generatePaymentMessage(shulName, invoice.invoice_number, invoice.balance_due || 0, paymentUrl);
+          const cleanPhone = memberPhone?.replace(/\D/g, '') || '';
+          const url = cleanPhone 
+            ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`
+            : `https://wa.me/?text=${encodeURIComponent(message)}`;
+          window.open(url, '_blank');
+        },
+      });
+
+      actions.push({
+        label: "Send payment link (SMS)",
+        icon: <Phone className="h-4 w-4" />,
+        onClick: () => {
+          const message = generatePaymentMessage(shulName, invoice.invoice_number, invoice.balance_due || 0, paymentUrl);
+          const cleanPhone = memberPhone?.replace(/\D/g, '') || '';
+          window.location.href = `sms:${cleanPhone}?body=${encodeURIComponent(message)}`;
+        },
+        disabled: !memberPhone,
+      });
+    }
+
+    actions.push({
+      label: "Download PDF",
+      icon: <FileText className="h-4 w-4" />,
+      onClick: async () => {
+        try {
+          const { data: items } = await supabase
+            .from('invoice_items')
+            .select('*')
+            .eq('invoice_id', invoice.id);
+          
+          await downloadInvoicePDF({
+            invoice: {
+              invoice_number: invoice.invoice_number,
+              invoice_date: invoice.invoice_date,
+              due_date: invoice.due_date,
+              total_amount: invoice.total_amount || 0,
+              amount_paid: invoice.amount_paid || 0,
+              balance_due: invoice.balance_due || 0,
+              notes: invoice.notes,
+              people: { first_name: memberName?.split(' ')[0], last_name: memberName?.split(' ').slice(1).join(' '), email: memberEmail, phone: memberPhone },
+            },
+            items: items || [],
+            shulName: shulName,
+            paymentUrl: paymentUrl || undefined,
+          });
+          toast.success("Invoice PDF downloaded");
+        } catch (error) {
+          console.error("Failed to generate PDF:", error);
+          toast.error("Failed to generate PDF");
+        }
       },
-      {
-        label: "Email to member",
-        icon: <Send className="h-4 w-4" />,
-        onClick: () => sendInvoiceEmail(invoice, invoice.status === 'paid' ? 'receipt' : 'new'),
-        disabled: !memberEmail,
-      },
-      {
+    });
+
+    actions.push({
+      label: "Email to member",
+      icon: <Send className="h-4 w-4" />,
+      onClick: () => sendInvoiceEmail(invoice, invoice.status === 'paid' ? 'receipt' : 'new'),
+      disabled: !memberEmail,
+    });
+
+    if (isUnpaid) {
+      actions.push({
         label: "Send reminder",
         icon: <Mail className="h-4 w-4" />,
         onClick: () => sendInvoiceEmail(invoice, 'reminder'),
-        disabled: !memberEmail || invoice.status === 'paid',
+        disabled: !memberEmail,
+      });
+    }
+
+    actions.push({
+      label: "Share to WhatsApp",
+      icon: <MessageSquare className="h-4 w-4" />,
+      onClick: () => {
+        if (memberPhone) {
+          const cleanPhone = memberPhone.replace(/\D/g, '');
+          const message = `Invoice ${invoice.invoice_number} - Balance: $${(invoice.balance_due || 0).toFixed(2)}`;
+          window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`, '_blank');
+        }
       },
-      {
-        label: "Share to WhatsApp",
-        icon: <MessageSquare className="h-4 w-4" />,
-        onClick: () => {
-          if (memberPhone) {
-            const cleanPhone = memberPhone.replace(/\D/g, '');
-            const message = `Invoice ${invoice.invoice_number} - Balance: $${(invoice.balance_due || 0).toFixed(2)}`;
-            window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`, '_blank');
-          }
-        },
-        disabled: !memberPhone,
+      disabled: !memberPhone,
+    });
+
+    actions.push({
+      label: "Text balance to member",
+      icon: <Phone className="h-4 w-4" />,
+      onClick: () => {
+        if (memberPhone) {
+          const cleanPhone = memberPhone.replace(/\D/g, '');
+          const message = `Invoice ${invoice.invoice_number} - Balance: $${(invoice.balance_due || 0).toFixed(2)}`;
+          window.open(`sms:${cleanPhone}?body=${encodeURIComponent(message)}`, '_blank');
+        }
       },
-      {
-        label: "Text balance to member",
-        icon: <Phone className="h-4 w-4" />,
-        onClick: () => {
-          if (memberPhone) {
-            const cleanPhone = memberPhone.replace(/\D/g, '');
-            const message = `Invoice ${invoice.invoice_number} - Balance: $${(invoice.balance_due || 0).toFixed(2)}`;
-            window.open(`sms:${cleanPhone}?body=${encodeURIComponent(message)}`, '_blank');
-          }
-        },
-        disabled: !memberPhone,
-      },
-    ];
+      disabled: !memberPhone,
+    });
 
     if (invoice.status !== 'paid') {
       actions.push({
