@@ -69,12 +69,26 @@ export default function ShulAuthPage() {
 
       const { data: { session } } = await supabase.auth.getSession();
       if (session) {
-        navigate(`/s/${shul.slug}/portal`);
+        // Check user roles to determine redirect
+        const { data: roles } = await supabase
+          .from('user_roles')
+          .select('role')
+          .eq('user_id', session.user.id)
+          .eq('shul_id', shul.id);
+        
+        const userRoles = roles?.map(r => r.role) || [];
+        const isAdmin = userRoles.includes('shul_admin') || userRoles.includes('super_admin');
+        
+        if (isAdmin) {
+          navigate('/dashboard');
+        } else {
+          navigate(`/s/${shul.slug}/portal`);
+        }
       }
       setCheckingSession(false);
     };
     checkSession();
-  }, [shul.slug, navigate]);
+  }, [shul.slug, shul.id, navigate]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -88,8 +102,23 @@ export default function ShulAuthPage() {
 
       if (error) throw error;
 
+      // Check user roles to determine redirect
+      const { data: roles } = await supabase
+        .from('user_roles')
+        .select('role')
+        .eq('user_id', data.user.id)
+        .eq('shul_id', shul.id);
+      
+      const userRoles = roles?.map(r => r.role) || [];
+      const isAdmin = userRoles.includes('shul_admin') || userRoles.includes('super_admin');
+
       toast.success("Logged in successfully!");
-      navigate(`/s/${shul.slug}/portal`);
+      
+      if (isAdmin) {
+        navigate('/dashboard');
+      } else {
+        navigate(`/s/${shul.slug}/portal`);
+      }
     } catch (error: any) {
       console.error('Login error:', error);
       toast.error(error.message || "Failed to log in");
