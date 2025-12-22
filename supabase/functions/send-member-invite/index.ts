@@ -36,37 +36,125 @@ const handler = async (req: Request): Promise<Response> => {
 
     const emailSubject = `${shulName} - You're invited to the Member Portal`;
     const emailHtml = `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-        <h2 style="color: #333;">Welcome to ${shulName}!</h2>
-        <p>Dear ${memberName},</p>
-        <p>You've been invited to create your account on the ${shulName} member portal!</p>
-        
-        <p>With your member portal account, you can:</p>
-        <ul>
-          <li>View your balance and payment history</li>
-          <li>Pay invoices online</li>
-          <li>See your subscriptions and payment plans</li>
-          <li>Access your profile information</li>
-        </ul>
-        
-        ${customMessage ? `<p><strong>Message from ${shulName}:</strong><br>${customMessage}</p>` : ''}
-        
-        <p style="margin: 24px 0;">
-          <a href="${signupUrl}" style="background-color: #4F46E5; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">
-            Create Your Account
-          </a>
-        </p>
-        
-        <p style="color: #666; font-size: 14px;">
-          Simply use your email address (${memberEmail}) to verify your membership and set up your password.
-        </p>
-        
-        <p style="color: #666; font-size: 14px;">
-          If you have any questions, please contact the shul office.
-        </p>
-        
-        <p>Best regards,<br>${shulName}</p>
-      </div>
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      </head>
+      <body style="margin: 0; padding: 0; background-color: #f0f4f8; font-family: Arial, sans-serif;">
+        <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f0f4f8; padding: 20px 0;">
+          <tr>
+            <td align="center">
+              <table width="600" cellpadding="0" cellspacing="0" style="max-width: 600px; width: 100%;">
+                <!-- Header -->
+                <tr>
+                  <td align="center" style="padding: 20px 0;">
+                    <h1 style="margin: 0; color: #2563eb; font-size: 28px; font-weight: bold;">${shulName}</h1>
+                  </td>
+                </tr>
+                
+                <!-- Welcome Message -->
+                <tr>
+                  <td align="center" style="padding: 10px 0 20px;">
+                    <p style="margin: 0; color: #374151; font-size: 18px;">Welcome to the Member Portal!</p>
+                  </td>
+                </tr>
+                
+                <!-- Member Info Card -->
+                <tr>
+                  <td style="background-color: #ffffff; border-radius: 8px; padding: 20px; margin-bottom: 15px;">
+                    <table width="100%" cellpadding="0" cellspacing="0">
+                      <tr>
+                        <td>
+                          <p style="margin: 0 0 5px; font-size: 18px; font-weight: bold; color: #1f2937;">${memberName}</p>
+                          <p style="margin: 0; font-size: 14px; color: #6b7280;">
+                            E: <a href="mailto:${memberEmail}" style="color: #2563eb; text-decoration: none;">${memberEmail}</a>
+                          </p>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+                
+                <tr><td style="height: 15px;"></td></tr>
+                
+                <!-- Action Card -->
+                <tr>
+                  <td style="background-color: #ffffff; border-radius: 8px; padding: 20px;">
+                    <table width="100%" cellpadding="0" cellspacing="0">
+                      <tr>
+                        <td>
+                          <p style="margin: 0 0 5px; font-size: 20px; color: #374151;">Member Portal Access</p>
+                          <p style="margin: 0 0 15px; font-size: 14px; color: #6b7280;">Create your account to get started</p>
+                          <a href="${signupUrl}" style="display: inline-block; background-color: #1f2937; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-size: 14px; font-weight: bold;">CREATE YOUR ACCOUNT</a>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+                
+                <tr><td style="height: 15px;"></td></tr>
+                
+                <!-- Features Section -->
+                <tr>
+                  <td style="background-color: #ffffff; border-radius: 8px; padding: 20px;">
+                    <p style="margin: 0 0 15px; font-size: 16px; color: #374151; font-weight: bold;">With your portal account you can:</p>
+                    <table width="100%" cellpadding="0" cellspacing="0" style="border: 1px solid #e5e7eb; border-radius: 4px;">
+                      <tr style="background-color: #f9fafb;">
+                        <td style="padding: 10px 15px; border-bottom: 1px solid #e5e7eb;">
+                          <span style="color: #2563eb;">•</span> View your balance and payment history
+                        </td>
+                      </tr>
+                      <tr>
+                        <td style="padding: 10px 15px; border-bottom: 1px solid #e5e7eb;">
+                          <span style="color: #2563eb;">•</span> Pay invoices online
+                        </td>
+                      </tr>
+                      <tr style="background-color: #f9fafb;">
+                        <td style="padding: 10px 15px; border-bottom: 1px solid #e5e7eb;">
+                          <span style="color: #2563eb;">•</span> See your subscriptions and payment plans
+                        </td>
+                      </tr>
+                      <tr>
+                        <td style="padding: 10px 15px;">
+                          <span style="color: #2563eb;">•</span> Access your profile information
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+                
+                ${customMessage ? `
+                <tr><td style="height: 15px;"></td></tr>
+                <tr>
+                  <td style="background-color: #ffffff; border-radius: 8px; padding: 20px;">
+                    <p style="margin: 0 0 10px; font-size: 16px; color: #374151; font-weight: bold;">Notes</p>
+                    <div style="border: 1px solid #e5e7eb; border-radius: 4px; padding: 15px;">
+                      <p style="margin: 0; color: #2563eb; font-size: 14px;">${customMessage}</p>
+                    </div>
+                  </td>
+                </tr>
+                ` : ''}
+                
+                <!-- Footer -->
+                <tr>
+                  <td align="center" style="padding: 30px 20px;">
+                    <p style="margin: 0 0 10px; font-size: 12px; color: #6b7280;">
+                      If you have any questions, please contact the shul office.
+                    </p>
+                    <p style="margin: 0; font-size: 12px; color: #9ca3af;">
+                      If the button doesn't work, copy and paste this link:<br>
+                      <a href="${signupUrl}" style="color: #2563eb; word-break: break-all;">${signupUrl}</a>
+                    </p>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </body>
+      </html>
     `;
 
     const emailResponse = await resend.emails.send({
