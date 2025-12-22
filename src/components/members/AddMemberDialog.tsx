@@ -9,6 +9,7 @@ import { Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { z } from "zod";
+import { useShulContext } from "@/contexts/ShulContext";
 
 const memberSchema = z.object({
   first_name: z.string().trim().min(1, "First name is required").max(100),
@@ -30,6 +31,7 @@ interface AddMemberDialogProps {
 }
 
 export function AddMemberDialog({ open, onOpenChange, onMemberAdded }: AddMemberDialogProps) {
+  const { activeShulId, activeShul, userId } = useShulContext();
   const [loading, setLoading] = useState(false);
   const [sendEmail, setSendEmail] = useState(false);
   const [sendSms, setSendSms] = useState(false);
@@ -54,23 +56,28 @@ export function AddMemberDialog({ open, onOpenChange, onMemberAdded }: AddMember
       const validatedData = memberSchema.parse(formData);
       setLoading(true);
 
-      // Get current user's shul_id
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error("Not authenticated");
+      // CRITICAL: Use activeShulId from context - this is the single source of truth
+      if (!activeShulId) {
+        throw new Error("No active shul context - cannot add member");
+      }
 
-      const { data: userData } = await supabase
-        .from('users')
-        .select('shul_id')
-        .eq('id', user.id)
-        .single();
+      if (!userId) {
+        throw new Error("Not authenticated");
+      }
 
-      if (!userData?.shul_id) throw new Error("No shul associated with user");
+      // Log for debugging tenant isolation
+      console.log('[AddMember] Adding member:', {
+        userId,
+        activeShulId,
+        activeShulName: activeShul?.name,
+        memberEmail: validatedData.email
+      });
 
-      // Insert member
+      // Insert member with activeShulId from context
       const { error } = await supabase
         .from('people')
         .insert([{
-          shul_id: userData.shul_id,
+          shul_id: activeShulId, // Use context, NOT users.shul_id
           first_name: validatedData.first_name,
           last_name: validatedData.last_name,
           email: validatedData.email || null,
@@ -86,27 +93,18 @@ export function AddMemberDialog({ open, onOpenChange, onMemberAdded }: AddMember
       if (error) throw error;
 
       // Send welcome email if checkbox is checked and email is provided
-      if (sendEmail && validatedData.email) {
+      if (sendEmail && validatedData.email && activeShul) {
         try {
-          // Get shul info for the email
-          const { data: shulData } = await supabase
-            .from('shuls')
-            .select('name, slug')
-            .eq('id', userData.shul_id)
-            .single();
-
-          if (shulData) {
-            const signupUrl = `${window.location.origin}/s/${shulData.slug}/login?signup=true&email=${encodeURIComponent(validatedData.email)}`;
-            await supabase.functions.invoke('send-member-invite', {
-              body: {
-                memberEmail: validatedData.email,
-                memberName: `${validatedData.first_name} ${validatedData.last_name}`,
-                shulName: shulData.name,
-                signupUrl: signupUrl,
-              }
-            });
-            toast.success("Welcome email sent to member");
-          }
+          const signupUrl = `${window.location.origin}/s/${activeShul.slug}/login?signup=true&email=${encodeURIComponent(validatedData.email)}`;
+          await supabase.functions.invoke('send-member-invite', {
+            body: {
+              memberEmail: validatedData.email,
+              memberName: `${validatedData.first_name} ${validatedData.last_name}`,
+              shulName: activeShul.name,
+              signupUrl: signupUrl,
+            }
+          });
+          toast.success("Welcome email sent to member");
         } catch (emailError) {
           console.error('Error sending welcome email:', emailError);
           toast.warning("Member added but email failed to send");

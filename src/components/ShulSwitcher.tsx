@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Building2, ChevronDown, Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { useShulContext } from "@/contexts/ShulContext";
 
 interface Shul {
   id: string;
@@ -24,24 +25,27 @@ interface ShulSwitcherProps {
 }
 
 export const ShulSwitcher = ({ currentShulName, onShulChange }: ShulSwitcherProps) => {
+  const { activeShul, setActiveShul, userId, refetch } = useShulContext();
   const [shuls, setShuls] = useState<Shul[]>([]);
-  const [currentShul, setCurrentShul] = useState<Shul | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const fetchUserShuls = async () => {
-      try {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return;
+      if (!userId) {
+        setLoading(false);
+        return;
+      }
 
+      try {
         // Get all shuls the user has roles in
         const { data: userRoles, error: rolesError } = await supabase
           .from("user_roles")
           .select("shul_id")
-          .eq("user_id", user.id);
+          .eq("user_id", userId);
 
         if (rolesError) {
           console.error("Error fetching user roles:", rolesError);
+          setLoading(false);
           return;
         }
 
@@ -50,7 +54,7 @@ export const ShulSwitcher = ({ currentShulName, onShulChange }: ShulSwitcherProp
           const { data: userData, error: userError } = await supabase
             .from("users")
             .select("shul_id")
-            .eq("id", user.id)
+            .eq("id", userId)
             .single();
 
           if (userError || !userData?.shul_id) {
@@ -66,7 +70,6 @@ export const ShulSwitcher = ({ currentShulName, onShulChange }: ShulSwitcherProp
 
           if (shulData) {
             setShuls([shulData]);
-            setCurrentShul(shulData);
           }
           setLoading(false);
           return;
@@ -82,20 +85,11 @@ export const ShulSwitcher = ({ currentShulName, onShulChange }: ShulSwitcherProp
 
         if (shulsError) {
           console.error("Error fetching shuls:", shulsError);
+          setLoading(false);
           return;
         }
 
         setShuls(shulsData || []);
-
-        // Set current shul based on users table
-        const { data: userData } = await supabase
-          .from("users")
-          .select("shul_id")
-          .eq("id", user.id)
-          .single();
-
-        const current = shulsData?.find((s) => s.id === userData?.shul_id);
-        setCurrentShul(current || shulsData?.[0] || null);
       } catch (error) {
         console.error("Error in fetchUserShuls:", error);
       } finally {
@@ -104,29 +98,46 @@ export const ShulSwitcher = ({ currentShulName, onShulChange }: ShulSwitcherProp
     };
 
     fetchUserShuls();
-  }, []);
+  }, [userId]);
 
   const handleShulSwitch = async (shul: Shul) => {
-    if (shul.id === currentShul?.id) return;
+    if (shul.id === activeShul?.id) return;
 
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+      if (!userId) return;
+
+      console.log('[ShulSwitcher] Switching shul:', {
+        fromShulId: activeShul?.id,
+        fromShulName: activeShul?.name,
+        toShulId: shul.id,
+        toShulName: shul.name,
+        userId
+      });
 
       // Update user's current shul_id in users table
       const { error } = await supabase
         .from("users")
         .update({ shul_id: shul.id })
-        .eq("id", user.id);
+        .eq("id", userId);
 
       if (error) {
+        console.error('Error updating shul_id:', error);
         toast.error("Failed to switch shul");
         return;
       }
 
-      setCurrentShul(shul);
+      // Update the context
+      setActiveShul({ 
+        id: shul.id, 
+        name: shul.name, 
+        slug: shul.slug 
+      });
+
       onShulChange?.(shul);
       toast.success(`Switched to ${shul.name}`);
+      
+      // Refetch context to ensure roles are updated for new shul
+      await refetch();
       
       // Reload page to refresh all data for new shul context
       window.location.reload();
@@ -153,7 +164,7 @@ export const ShulSwitcher = ({ currentShulName, onShulChange }: ShulSwitcherProp
         </div>
         <div>
           <h1 className="text-xl font-bold text-primary">
-            {currentShul?.name || currentShulName || "Your Shul"}
+            {activeShul?.name || currentShulName || "Your Shul"}
           </h1>
           <p className="text-sm text-muted-foreground">Admin Dashboard</p>
         </div>
@@ -170,7 +181,7 @@ export const ShulSwitcher = ({ currentShulName, onShulChange }: ShulSwitcherProp
           </div>
           <div className="text-left">
             <h1 className="text-xl font-bold text-primary">
-              {currentShul?.name || currentShulName || "Your Shul"}
+              {activeShul?.name || currentShulName || "Your Shul"}
             </h1>
             <p className="text-sm text-muted-foreground">Admin Dashboard</p>
           </div>
@@ -190,7 +201,7 @@ export const ShulSwitcher = ({ currentShulName, onShulChange }: ShulSwitcherProp
               <Building2 className="h-4 w-4 text-muted-foreground" />
               <span>{shul.name}</span>
             </div>
-            {currentShul?.id === shul.id && (
+            {activeShul?.id === shul.id && (
               <Check className="h-4 w-4 text-primary" />
             )}
           </DropdownMenuItem>

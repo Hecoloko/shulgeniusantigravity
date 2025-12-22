@@ -9,6 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { useShulContext } from "@/contexts/ShulContext";
 
 interface CreateCampaignDialogProps {
   open: boolean;
@@ -17,6 +18,7 @@ interface CreateCampaignDialogProps {
 }
 
 export function CreateCampaignDialog({ open, onOpenChange, onCampaignCreated }: CreateCampaignDialogProps) {
+  const { activeShulId, activeShul, userId, isAdmin } = useShulContext();
   const [loading, setLoading] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -47,19 +49,26 @@ export function CreateCampaignDialog({ open, onOpenChange, onCampaignCreated }: 
     try {
       setLoading(true);
 
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error("Not authenticated");
+      // CRITICAL: Use activeShulId from context - this is the single source of truth
+      if (!activeShulId) {
+        throw new Error("No active shul context - cannot create campaign");
+      }
 
-      const { data: userData } = await supabase
-        .from('users')
-        .select('shul_id')
-        .eq('id', user.id)
-        .single();
+      if (!userId) {
+        throw new Error("Not authenticated");
+      }
 
-      if (!userData?.shul_id) throw new Error("No shul associated with user");
+      // Log for debugging tenant isolation
+      console.log('[CreateCampaign] Creating campaign:', {
+        userId,
+        activeShulId,
+        activeShulName: activeShul?.name,
+        campaignName: name,
+        isAdmin
+      });
 
       const campaignData = {
-        shul_id: userData.shul_id,
+        shul_id: activeShulId, // Use context, NOT users.shul_id
         name,
         description: description || null,
         campaign_type: campaignType,

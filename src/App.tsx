@@ -34,7 +34,15 @@ import ShulAuthPage from "./pages/public/ShulAuthPage";
 import ShulPayInvoicePage from "./pages/public/ShulPayInvoicePage";
 import ShulMemberPortal from "./pages/public/ShulMemberPortal";
 
+// Context providers
+import { ShulProvider } from "./contexts/ShulContext";
+
 const queryClient = new QueryClient();
+
+// Wrapper for admin routes that need ShulContext
+function AdminLayout({ children }: { children: React.ReactNode }) {
+  return <ShulProvider>{children}</ShulProvider>;
+}
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
@@ -45,19 +53,22 @@ const App = () => (
         <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/auth" element={<Auth />} />
-          <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/members" element={<Members />} />
-          <Route path="/members/:id" element={<MemberDetail />} />
-          <Route path="/invoices" element={<Invoices />} />
-          <Route path="/campaigns" element={<Campaigns />} />
-          <Route path="/settings" element={<Settings />} />
-          <Route path="/reports" element={<Reports />} />
-          <Route path="/forms" element={<Forms />} />
-          <Route path="/forms/:id" element={<FormBuilder />} />
-          <Route path="/seating" element={<Seating />} />
-          <Route path="/seating/:id" element={<SeatingBuilder />} />
-          <Route path="/activity-log" element={<ActivityLog />} />
-          <Route path="/enter-aliyahs" element={<EnterAliyahs />} />
+          
+          {/* Admin routes wrapped in ShulProvider */}
+          <Route path="/dashboard" element={<AdminLayout><Dashboard /></AdminLayout>} />
+          <Route path="/members" element={<AdminLayout><Members /></AdminLayout>} />
+          <Route path="/members/:id" element={<AdminLayout><MemberDetail /></AdminLayout>} />
+          <Route path="/invoices" element={<AdminLayout><Invoices /></AdminLayout>} />
+          <Route path="/campaigns" element={<AdminLayout><Campaigns /></AdminLayout>} />
+          <Route path="/settings" element={<AdminLayout><Settings /></AdminLayout>} />
+          <Route path="/reports" element={<AdminLayout><Reports /></AdminLayout>} />
+          <Route path="/forms" element={<AdminLayout><Forms /></AdminLayout>} />
+          <Route path="/forms/:id" element={<AdminLayout><FormBuilder /></AdminLayout>} />
+          <Route path="/seating" element={<AdminLayout><Seating /></AdminLayout>} />
+          <Route path="/seating/:id" element={<AdminLayout><SeatingBuilder /></AdminLayout>} />
+          <Route path="/activity-log" element={<AdminLayout><ActivityLog /></AdminLayout>} />
+          <Route path="/enter-aliyahs" element={<AdminLayout><EnterAliyahs /></AdminLayout>} />
+          
           <Route path="/payment-success" element={<PaymentSuccess />} />
           <Route path="/test-payment" element={<TestPayment />} />
           
