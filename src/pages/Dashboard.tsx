@@ -10,7 +10,10 @@ import { useShulValidation } from "@/hooks/useShulValidation";
 
 const Dashboard = () => {
   const navigate = useNavigate();
-  const { shul, loading, error, userId } = useShulValidation();
+  // Require admin roles to access the dashboard
+  const { shul, loading, error, userId } = useShulValidation({
+    requiredRoles: ['shul_admin', 'super_admin']
+  });
 
   // Fetch dashboard stats
   const { data: stats } = useQuery({

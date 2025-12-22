@@ -10,11 +10,20 @@ interface ShulData {
   logo_url: string | null;
 }
 
+type AppRole = 'super_admin' | 'shul_admin' | 'gabbai' | 'accountant' | 'webmaster' | 'member';
+
+interface UseShulValidationOptions {
+  /** If provided, user must have at least one of these roles to access */
+  requiredRoles?: AppRole[];
+}
+
 interface UseShulValidationResult {
   shul: ShulData | null;
   loading: boolean;
   error: string | null;
   userId: string | null;
+  roles: AppRole[];
+  isAdmin: boolean;
   refetch: () => Promise<void>;
 }
 
@@ -23,15 +32,18 @@ interface UseShulValidationResult {
  * Enforces the rule: A user can NEVER be in a shul context unless:
  * 1. The shul exists in the database
  * 2. The user has a proper link to that shul
+ * 3. (Optional) The user has one of the required roles
  * 
  * Redirects to auth if no session, or shows error and signs out if shul doesn't exist.
  */
-export function useShulValidation(): UseShulValidationResult {
+export function useShulValidation(options?: UseShulValidationOptions): UseShulValidationResult {
   const navigate = useNavigate();
   const [shul, setShul] = useState<ShulData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
+  const [roles, setRoles] = useState<AppRole[]>([]);
+  const [isAdmin, setIsAdmin] = useState(false);
 
   const validateShul = useCallback(async () => {
     try {
@@ -100,21 +112,19 @@ export function useShulValidation(): UseShulValidationResult {
         return;
       }
 
-      // CRITICAL: Verify user has a role in this shul
-      const { data: roleData, error: roleError } = await supabase
+      // CRITICAL: Fetch ALL roles for this user (not just one)
+      const { data: rolesData, error: roleError } = await supabase
         .from("user_roles")
         .select("role")
         .eq("user_id", session.user.id)
-        .eq("shul_id", shulData.id)
-        .maybeSingle();
+        .eq("shul_id", shulData.id);
 
       if (roleError) {
-        console.error("Error fetching user role:", roleError);
-        // Don't block on role fetch error, but log it
+        console.error("Error fetching user roles:", roleError);
       }
 
-      if (!roleData) {
-        console.error("User has no role in shul:", shulData.id);
+      if (!rolesData || rolesData.length === 0) {
+        console.error("User has no roles in shul:", shulData.id);
         setError("You don't have access to this shul.");
         toast.error("Access denied. You don't have permission for this shul.");
         await supabase.auth.signOut();
@@ -122,8 +132,32 @@ export function useShulValidation(): UseShulValidationResult {
         return;
       }
 
+      // Extract role names
+      const userRoles = rolesData.map(r => r.role) as AppRole[];
+      const userIsAdmin = userRoles.includes('shul_admin') || userRoles.includes('super_admin');
+      
+      // Check required roles if specified
+      if (options?.requiredRoles && options.requiredRoles.length > 0) {
+        const hasRequiredRole = options.requiredRoles.some(role => userRoles.includes(role));
+        if (!hasRequiredRole) {
+          console.error("User lacks required role. Has:", userRoles, "Needs one of:", options.requiredRoles);
+          setError("You don't have permission to access this page.");
+          
+          // Redirect non-admins to member portal instead of signing out
+          if (!userIsAdmin) {
+            toast.error("Admin access required. Redirecting to member portal.");
+            navigate(`/s/${shulData.slug}/portal`);
+          } else {
+            toast.error("Access denied. Missing required permissions.");
+          }
+          return;
+        }
+      }
+
       // All validations passed - user can access the shul
       setShul(shulData);
+      setRoles(userRoles);
+      setIsAdmin(userIsAdmin);
       setError(null);
     } catch (err) {
       console.error("Shul validation error:", err);
@@ -134,7 +168,7 @@ export function useShulValidation(): UseShulValidationResult {
     } finally {
       setLoading(false);
     }
-  }, [navigate]);
+  }, [navigate, options?.requiredRoles]);
 
   useEffect(() => {
     validateShul();
@@ -144,6 +178,8 @@ export function useShulValidation(): UseShulValidationResult {
       if (event === 'SIGNED_OUT' || !session) {
         setShul(null);
         setUserId(null);
+        setRoles([]);
+        setIsAdmin(false);
         navigate("/auth");
       } else if (event === 'SIGNED_IN') {
         // Re-validate on sign in
@@ -154,5 +190,5 @@ export function useShulValidation(): UseShulValidationResult {
     return () => subscription.unsubscribe();
   }, [navigate, validateShul]);
 
-  return { shul, loading, error, userId, refetch: validateShul };
+  return { shul, loading, error, userId, roles, isAdmin, refetch: validateShul };
 }
