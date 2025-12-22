@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Loader2, Plus, Mail, MessageSquare, Phone, DollarSign, ExternalLink, Download, Eye } from "lucide-react";
+import { Loader2, Plus, Mail, MessageSquare, Phone, DollarSign, ExternalLink, Download, Eye, Send } from "lucide-react";
 import { toast } from "sonner";
 import { InvoiceDetailDialog } from "@/components/invoices/InvoiceDetailDialog";
 import { CreateInvoiceDialog } from "@/components/invoices/CreateInvoiceDialog";
@@ -65,6 +65,31 @@ export const MemberInvoicesTab = ({ memberId, memberEmail, memberPhone, onDataCh
     }
   };
 
+  const sendInvoiceEmail = async (invoice: any, emailType: "new" | "reminder" | "receipt") => {
+    if (!memberEmail) {
+      toast.error("Member has no email address on file");
+      return;
+    }
+
+    try {
+      toast.loading("Sending email...", { id: "send-email" });
+      
+      const { data, error } = await supabase.functions.invoke('send-invoice-email', {
+        body: { 
+          invoiceId: invoice.id, 
+          emailType 
+        }
+      });
+
+      if (error) throw error;
+      
+      toast.success(`Invoice email sent to ${memberEmail}`, { id: "send-email" });
+    } catch (error: any) {
+      console.error('Error sending invoice email:', error);
+      toast.error(error.message || "Failed to send email", { id: "send-email" });
+    }
+  };
+
   const getQuickActions = (invoice: any): QuickAction[] => {
     const actions: QuickAction[] = [
       {
@@ -84,13 +109,15 @@ export const MemberInvoicesTab = ({ memberId, memberEmail, memberPhone, onDataCh
       },
       {
         label: "Email to member",
-        icon: <Mail className="h-4 w-4" />,
-        onClick: () => {
-          if (memberEmail) {
-            window.open(`mailto:${memberEmail}?subject=Invoice ${invoice.invoice_number}`, '_blank');
-          }
-        },
+        icon: <Send className="h-4 w-4" />,
+        onClick: () => sendInvoiceEmail(invoice, invoice.status === 'paid' ? 'receipt' : 'new'),
         disabled: !memberEmail,
+      },
+      {
+        label: "Send reminder",
+        icon: <Mail className="h-4 w-4" />,
+        onClick: () => sendInvoiceEmail(invoice, 'reminder'),
+        disabled: !memberEmail || invoice.status === 'paid',
       },
       {
         label: "Share to WhatsApp",
