@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -10,7 +10,13 @@ interface ShulData {
   logo_url: string | null;
 }
 
-type AppRole = 'super_admin' | 'shul_admin' | 'gabbai' | 'accountant' | 'webmaster' | 'member';
+type AppRole =
+  | "super_admin"
+  | "shul_admin"
+  | "gabbai"
+  | "accountant"
+  | "webmaster"
+  | "member";
 
 interface UseShulValidationOptions {
   /** If provided, user must have at least one of these roles to access */
@@ -33,10 +39,10 @@ interface UseShulValidationResult {
  * 1. The shul exists in the database
  * 2. The user has a proper link to that shul
  * 3. (Optional) The user has one of the required roles
- * 
- * Redirects to auth if no session, or shows error and signs out if shul doesn't exist.
  */
-export function useShulValidation(options?: UseShulValidationOptions): UseShulValidationResult {
+export function useShulValidation(
+  options?: UseShulValidationOptions,
+): UseShulValidationResult {
   const navigate = useNavigate();
   const [shul, setShul] = useState<ShulData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -45,30 +51,33 @@ export function useShulValidation(options?: UseShulValidationOptions): UseShulVa
   const [roles, setRoles] = useState<AppRole[]>([]);
   const [isAdmin, setIsAdmin] = useState(false);
 
+  // Prevent overlapping validations (can otherwise cause "infinite loading")
+  const inFlightRef = useRef(false);
+
+  // Make required roles dependency stable even if callers pass array literals
+  const requiredRolesKey = (options?.requiredRoles ?? []).slice().sort().join("|");
+
   const validateShul = useCallback(async () => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+
     try {
       setLoading(true);
       setError(null);
 
-      // Check session - always get fresh session
-      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-      
-      if (sessionError) {
-        console.error("Session error:", sessionError);
-        navigate("/auth");
-        return;
-      }
-      
-      if (!session) {
+      const {
+        data: { session },
+        error: sessionError,
+      } = await supabase.auth.getSession();
+
+      if (sessionError || !session) {
         navigate("/auth");
         return;
       }
 
       const currentUserId = session.user.id;
-      console.log("Validating shul for user:", currentUserId, session.user.email);
       setUserId(currentUserId);
 
-      // Fetch user record to get shul_id - use fresh query
       const { data: userData, error: userError } = await supabase
         .from("users")
         .select("shul_id")
@@ -84,8 +93,7 @@ export function useShulValidation(options?: UseShulValidationOptions): UseShulVa
         return;
       }
 
-      // CRITICAL: User record MUST exist with a shul_id
-      if (!userData || !userData.shul_id) {
+      if (!userData?.shul_id) {
         console.error("User record missing or has no shul_id");
         setError("Your account is not properly configured. Please sign up again.");
         toast.error("Account setup incomplete. Please sign up again or contact support.");
@@ -94,7 +102,6 @@ export function useShulValidation(options?: UseShulValidationOptions): UseShulVa
         return;
       }
 
-      // CRITICAL: Verify shul exists in database (prevents phantom shul state)
       const { data: shulData, error: shulError } = await supabase
         .from("shuls")
         .select("id, name, slug, logo_url")
@@ -110,7 +117,6 @@ export function useShulValidation(options?: UseShulValidationOptions): UseShulVa
         return;
       }
 
-      // CRITICAL: Shul MUST exist - block access if not
       if (!shulData) {
         console.error("Shul does not exist for user's shul_id:", userData.shul_id);
         setError("Your shul no longer exists. Please contact support.");
@@ -120,23 +126,18 @@ export function useShulValidation(options?: UseShulValidationOptions): UseShulVa
         return;
       }
 
-      console.log("Shul validated:", shulData.id, shulData.name);
-
-      // CRITICAL: Fetch ALL roles for this user (not just one)
       const { data: rolesData, error: roleError } = await supabase
         .from("user_roles")
         .select("role")
         .eq("user_id", currentUserId)
         .eq("shul_id", shulData.id);
 
-      console.log("Roles query for user:", currentUserId, "in shul:", shulData.id, "Result:", rolesData, "Error:", roleError);
-
       if (roleError) {
         console.error("Error fetching user roles:", roleError);
       }
 
       if (!rolesData || rolesData.length === 0) {
-        console.error("User has no roles in shul:", shulData.id, "User ID:", currentUserId);
+        console.error("User has no roles in shul:", shulData.id);
         setError("You don't have access to this shul.");
         toast.error("Access denied. You don't have permission for this shul.");
         await supabase.auth.signOut();
@@ -144,18 +145,20 @@ export function useShulValidation(options?: UseShulValidationOptions): UseShulVa
         return;
       }
 
-      // Extract role names
-      const userRoles = rolesData.map(r => r.role) as AppRole[];
-      const userIsAdmin = userRoles.includes('shul_admin') || userRoles.includes('super_admin');
-      
-      // Check required roles if specified
-      if (options?.requiredRoles && options.requiredRoles.length > 0) {
-        const hasRequiredRole = options.requiredRoles.some(role => userRoles.includes(role));
+      const userRoles = rolesData.map((r) => r.role) as AppRole[];
+      const userIsAdmin =
+        userRoles.includes("shul_admin") || userRoles.includes("super_admin");
+
+      const requiredRoles = requiredRolesKey
+        ? (requiredRolesKey.split("|") as AppRole[])
+        : [];
+
+      if (requiredRoles.length > 0) {
+        const hasRequiredRole = requiredRoles.some((r) => userRoles.includes(r));
         if (!hasRequiredRole) {
-          console.error("User lacks required role. Has:", userRoles, "Needs one of:", options.requiredRoles);
           setError("You don't have permission to access this page.");
-          
-          // Redirect non-admins to member portal instead of signing out
+
+          // For member-only users trying to hit admin pages, send them to their portal.
           if (!userIsAdmin) {
             toast.error("Admin access required. Redirecting to member portal.");
             navigate(`/s/${shulData.slug}/portal`);
@@ -166,7 +169,6 @@ export function useShulValidation(options?: UseShulValidationOptions): UseShulVa
         }
       }
 
-      // All validations passed - user can access the shul
       setShul(shulData);
       setRoles(userRoles);
       setIsAdmin(userIsAdmin);
@@ -178,24 +180,31 @@ export function useShulValidation(options?: UseShulValidationOptions): UseShulVa
       await supabase.auth.signOut();
       navigate("/auth");
     } finally {
+      inFlightRef.current = false;
       setLoading(false);
     }
-  }, [navigate, options?.requiredRoles]);
+  }, [navigate, requiredRolesKey]);
 
   useEffect(() => {
     validateShul();
 
-    // Listen for auth changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === 'SIGNED_OUT' || !session) {
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT" || !session) {
         setShul(null);
         setUserId(null);
         setRoles([]);
         setIsAdmin(false);
         navigate("/auth");
-      } else if (event === 'SIGNED_IN') {
-        // Re-validate on sign in
-        validateShul();
+        return;
+      }
+
+      if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") {
+        // Defer to avoid calling other auth methods inside the callback.
+        setTimeout(() => {
+          validateShul();
+        }, 0);
       }
     });
 
