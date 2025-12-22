@@ -14,7 +14,6 @@ import { CreateCampaignDialog } from "@/components/campaigns/CreateCampaignDialo
 import { useShulContext } from "@/contexts/ShulContext";
 import { ShulSwitcher } from "@/components/ShulSwitcher";
 import { AdminNav } from "@/components/AdminNav";
-import { useShulContext } from "@/contexts/ShulContext";
 
 const Campaigns = () => {
   const navigate = useNavigate();
