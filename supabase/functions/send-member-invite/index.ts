@@ -70,7 +70,7 @@ const handler = async (req: Request): Promise<Response> => {
     `;
 
     const emailResponse = await resend.emails.send({
-      from: `${shulName} <onboarding@resend.dev>`,
+      from: `${shulName} <noreply@notifications.primeairupstate.com>`,
       to: [memberEmail],
       subject: emailSubject,
       html: emailHtml,
