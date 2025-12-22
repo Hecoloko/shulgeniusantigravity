@@ -33,7 +33,8 @@ export function InviteMemberDialog({
   const [customMessage, setCustomMessage] = useState("");
   const [copied, setCopied] = useState(false);
 
-  const signupUrl = `${window.location.origin}/s/${shulSlug}/login`;
+  const baseSignupUrl = `${window.location.origin}/s/${shulSlug}/login?signup=true`;
+  const signupUrl = baseSignupUrl;
 
   const handleSendInvite = async () => {
     if (!member.email) {
@@ -42,15 +43,17 @@ export function InviteMemberDialog({
     }
 
     setLoading(true);
-    
+
     try {
+      const memberSignupUrl = `${baseSignupUrl}&email=${encodeURIComponent(member.email)}`;
+
       // Call edge function to send invite email
       const { data, error } = await supabase.functions.invoke('send-member-invite', {
         body: {
           memberEmail: member.email,
           memberName: `${member.first_name} ${member.last_name}`,
           shulName: shulName,
-          signupUrl: signupUrl,
+          signupUrl: memberSignupUrl,
           customMessage: customMessage || undefined,
         }
       });
@@ -59,7 +62,7 @@ export function InviteMemberDialog({
         console.error('Invite error:', error);
         // For now, show success since we may not have email configured
         toast.success(`Invite prepared for ${member.email}`, {
-          description: `Signup URL: ${signupUrl}`
+          description: `Signup URL: ${memberSignupUrl}`
         });
       } else {
         toast.success(`Invitation sent to ${member.email}`);
