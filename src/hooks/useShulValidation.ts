@@ -50,21 +50,29 @@ export function useShulValidation(options?: UseShulValidationOptions): UseShulVa
       setLoading(true);
       setError(null);
 
-      // Check session
-      const { data: { session } } = await supabase.auth.getSession();
+      // Check session - always get fresh session
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+      
+      if (sessionError) {
+        console.error("Session error:", sessionError);
+        navigate("/auth");
+        return;
+      }
       
       if (!session) {
         navigate("/auth");
         return;
       }
 
-      setUserId(session.user.id);
+      const currentUserId = session.user.id;
+      console.log("Validating shul for user:", currentUserId, session.user.email);
+      setUserId(currentUserId);
 
-      // Fetch user record to get shul_id
+      // Fetch user record to get shul_id - use fresh query
       const { data: userData, error: userError } = await supabase
         .from("users")
         .select("shul_id")
-        .eq("id", session.user.id)
+        .eq("id", currentUserId)
         .maybeSingle();
 
       if (userError) {
@@ -112,19 +120,23 @@ export function useShulValidation(options?: UseShulValidationOptions): UseShulVa
         return;
       }
 
+      console.log("Shul validated:", shulData.id, shulData.name);
+
       // CRITICAL: Fetch ALL roles for this user (not just one)
       const { data: rolesData, error: roleError } = await supabase
         .from("user_roles")
         .select("role")
-        .eq("user_id", session.user.id)
+        .eq("user_id", currentUserId)
         .eq("shul_id", shulData.id);
+
+      console.log("Roles query for user:", currentUserId, "in shul:", shulData.id, "Result:", rolesData, "Error:", roleError);
 
       if (roleError) {
         console.error("Error fetching user roles:", roleError);
       }
 
       if (!rolesData || rolesData.length === 0) {
-        console.error("User has no roles in shul:", shulData.id);
+        console.error("User has no roles in shul:", shulData.id, "User ID:", currentUserId);
         setError("You don't have access to this shul.");
         toast.error("Access denied. You don't have permission for this shul.");
         await supabase.auth.signOut();
