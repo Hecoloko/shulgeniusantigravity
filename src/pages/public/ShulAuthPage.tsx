@@ -44,6 +44,17 @@ export default function ShulAuthPage() {
   const [signupFirstName, setSignupFirstName] = useState("");
   const [signupLastName, setSignupLastName] = useState("");
 
+  useEffect(() => {
+    const emailFromUrl = searchParams.get("email") || "";
+    const signupFromUrl = searchParams.get("signup") === "true";
+
+    if (signupFromUrl) setActiveTab("signup");
+    if (emailFromUrl) {
+      setLoginEmail(emailFromUrl);
+      setSignupEmail(emailFromUrl);
+    }
+  }, [searchParams]);
+
   // Reset password form
   const [resetEmail, setResetEmail] = useState("");
   const [resetSent, setResetSent] = useState(false);
