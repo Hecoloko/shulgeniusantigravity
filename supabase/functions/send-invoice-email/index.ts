@@ -34,7 +34,7 @@ const handler = async (req: Request): Promise<Response> => {
     const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-    // Fetch invoice with related data
+    // Fetch invoice with related data including shul slug for payment URL
     const { data: invoice, error: invoiceError } = await supabase
       .from("invoices")
       .select(`
@@ -46,6 +46,7 @@ const handler = async (req: Request): Promise<Response> => {
         ),
         shuls:shul_id (
           name,
+          slug,
           email,
           phone,
           address,
@@ -81,10 +82,15 @@ const handler = async (req: Request): Promise<Response> => {
 
     const memberName = `${invoice.people?.first_name || ""} ${invoice.people?.last_name || ""}`.trim();
     const shulName = invoice.shuls?.name || "Organization";
+    const shulSlug = invoice.shuls?.slug || "";
     const invoiceNumber = invoice.invoice_number;
     const totalAmount = invoice.total_amount || 0;
     const balanceDue = invoice.balance_due || 0;
     const dueDate = invoice.due_date ? new Date(invoice.due_date).toLocaleDateString() : "Upon Receipt";
+
+    // Build payment URL - use the project URL from environment or construct from request
+    const projectUrl = Deno.env.get("PROJECT_URL") || "https://pnimbhelorbidmzvxjey.lovableproject.com";
+    const paymentUrl = `${projectUrl}/s/${shulSlug}/pay/${invoiceId}`;
 
     // Build line items HTML
     const lineItemsHtml = invoice.invoice_items?.map((item: any) => `
@@ -95,6 +101,20 @@ const handler = async (req: Request): Promise<Response> => {
         <td style="padding: 8px; border-bottom: 1px solid #eee; text-align: right;">$${(item.total_amount || 0).toFixed(2)}</td>
       </tr>
     `).join("") || "";
+
+    // Pay Now button HTML
+    const payNowButton = balanceDue > 0 ? `
+      <div style="text-align: center; margin: 30px 0;">
+        <a href="${paymentUrl}" 
+           style="display: inline-block; background-color: #4F46E5; color: white; padding: 14px 32px; 
+                  text-decoration: none; border-radius: 8px; font-weight: bold; font-size: 16px;">
+          Pay Now - $${balanceDue.toFixed(2)}
+        </a>
+      </div>
+      <p style="text-align: center; color: #666; font-size: 12px; margin-top: 10px;">
+        Click the button above to pay securely online. No login required.
+      </p>
+    ` : "";
 
     let emailSubject: string;
     let emailHtml: string;
@@ -129,6 +149,8 @@ const handler = async (req: Request): Promise<Response> => {
             <p style="margin: 5px 0; color: #666;">Due Date: ${dueDate}</p>
           </div>
           
+          ${payNowButton}
+          
           <p style="color: #666; font-size: 14px; margin-top: 30px;">
             If you have any questions about this invoice, please contact us.
           </p>
@@ -140,7 +162,7 @@ const handler = async (req: Request): Promise<Response> => {
       emailSubject = `Reminder: Invoice #${invoiceNumber} from ${shulName}`;
       emailHtml = `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-          <h2 style="color: #333;">Payment Reminder</h2>
+          <h2 style="color: #dc2626;">Payment Reminder</h2>
           <p>Dear ${memberName},</p>
           <p>This is a friendly reminder that you have an outstanding balance with ${shulName}.</p>
           
@@ -148,11 +170,11 @@ const handler = async (req: Request): Promise<Response> => {
           
           <div style="background: #fff3cd; padding: 15px; border-radius: 6px; margin: 20px 0;">
             <p style="margin: 5px 0;"><strong>Invoice #:</strong> ${invoiceNumber}</p>
-            <p style="margin: 5px 0;"><strong>Balance Due:</strong> $${balanceDue.toFixed(2)}</p>
+            <p style="margin: 5px 0; font-size: 18px;"><strong>Balance Due:</strong> $${balanceDue.toFixed(2)}</p>
             <p style="margin: 5px 0;"><strong>Due Date:</strong> ${dueDate}</p>
           </div>
           
-          <p>Please log in to your member portal to make a payment at your earliest convenience.</p>
+          ${payNowButton}
           
           <p style="color: #666; font-size: 14px; margin-top: 30px;">
             If you have already made this payment, please disregard this reminder.
