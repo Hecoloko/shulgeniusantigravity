@@ -144,8 +144,9 @@ export type Database = {
           is_active: boolean | null
           legacy_name: string | null
           name: string
+          scope: Database["public"]["Enums"]["campaign_scope"]
           settings: Json | null
-          shul_id: string
+          shul_id: string | null
           start_date: string | null
           updated_at: string
         }
@@ -159,8 +160,9 @@ export type Database = {
           is_active?: boolean | null
           legacy_name?: string | null
           name: string
+          scope?: Database["public"]["Enums"]["campaign_scope"]
           settings?: Json | null
-          shul_id: string
+          shul_id?: string | null
           start_date?: string | null
           updated_at?: string
         }
@@ -174,8 +176,9 @@ export type Database = {
           is_active?: boolean | null
           legacy_name?: string | null
           name?: string
+          scope?: Database["public"]["Enums"]["campaign_scope"]
           settings?: Json | null
-          shul_id?: string
+          shul_id?: string | null
           start_date?: string | null
           updated_at?: string
         }
@@ -1834,6 +1837,14 @@ export type Database = {
         }
         Returns: boolean
       }
+      has_role_in_shul: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _shul_id: string
+          _user_id: string
+        }
+        Returns: boolean
+      }
       user_in_shul: {
         Args: { _shul_id: string; _user_id: string }
         Returns: boolean
@@ -1847,6 +1858,7 @@ export type Database = {
         | "accountant"
         | "webmaster"
         | "member"
+      campaign_scope: "shul" | "global"
       invoice_status:
         | "draft"
         | "sent"
@@ -1997,6 +2009,7 @@ export const Constants = {
         "webmaster",
         "member",
       ],
+      campaign_scope: ["shul", "global"],
       invoice_status: [
         "draft",
         "sent",
