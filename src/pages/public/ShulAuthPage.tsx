@@ -6,8 +6,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Loader2, LogIn, KeyRound, ArrowLeft, Info } from "lucide-react";
+import { Loader2, LogIn, KeyRound, ArrowLeft, Info, UserPlus } from "lucide-react";
 import { toast } from "sonner";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 interface ShulContext {
   shul: {
@@ -22,23 +23,32 @@ export default function ShulAuthPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   
-  // Pre-fill email from URL params (from main auth page redirect)
+  // Pre-fill email from URL params (from invite link)
   const prefilledEmail = searchParams.get('email') || '';
+  const isSignup = searchParams.get('signup') === 'true';
   
   const [loading, setLoading] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
   const [showResetPassword, setShowResetPassword] = useState(false);
   const [showSetNewPassword, setShowSetNewPassword] = useState(false);
+  const [activeTab, setActiveTab] = useState<string>(isSignup ? "signup" : "login");
 
-  // Login form - pre-fill if email passed in URL
+  // Login form
   const [loginEmail, setLoginEmail] = useState(prefilledEmail);
   const [loginPassword, setLoginPassword] = useState("");
+
+  // Signup form
+  const [signupEmail, setSignupEmail] = useState(prefilledEmail);
+  const [signupPassword, setSignupPassword] = useState("");
+  const [signupConfirmPassword, setSignupConfirmPassword] = useState("");
+  const [signupFirstName, setSignupFirstName] = useState("");
+  const [signupLastName, setSignupLastName] = useState("");
 
   // Reset password form
   const [resetEmail, setResetEmail] = useState("");
   const [resetSent, setResetSent] = useState(false);
 
-  // Set new password form (for first-time login with temp password)
+  // Set new password form (for password reset callback)
   const [newPassword, setNewPassword] = useState("");
   const [confirmNewPassword, setConfirmNewPassword] = useState("");
 
@@ -83,6 +93,107 @@ export default function ShulAuthPage() {
     } catch (error: any) {
       console.error('Login error:', error);
       toast.error(error.message || "Failed to log in");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSignup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    if (signupPassword !== signupConfirmPassword) {
+      toast.error("Passwords do not match");
+      return;
+    }
+
+    if (signupPassword.length < 6) {
+      toast.error("Password must be at least 6 characters");
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      // First check if a member record exists with this email
+      const { data: existingMember, error: memberError } = await supabase
+        .from('people')
+        .select('id, first_name, last_name')
+        .eq('shul_id', shul.id)
+        .eq('email', signupEmail.toLowerCase())
+        .maybeSingle();
+
+      if (memberError) {
+        console.error('Error checking member:', memberError);
+      }
+
+      // Sign up the user
+      const { data, error } = await supabase.auth.signUp({
+        email: signupEmail,
+        password: signupPassword,
+        options: {
+          emailRedirectTo: `${window.location.origin}/s/${shul.slug}/portal`,
+          data: {
+            full_name: `${signupFirstName} ${signupLastName}`.trim(),
+            shul_id: shul.id,
+            person_id: existingMember?.id || null,
+          }
+        }
+      });
+
+      if (error) throw error;
+
+      if (data.user) {
+        // If member exists, update their record to link to this user
+        if (existingMember) {
+          // Create user record in users table
+          const { error: userError } = await supabase
+            .from('users')
+            .upsert({
+              id: data.user.id,
+              email: signupEmail.toLowerCase(),
+              full_name: `${signupFirstName || existingMember.first_name} ${signupLastName || existingMember.last_name}`.trim(),
+              shul_id: shul.id,
+              person_id: existingMember.id,
+            });
+
+          if (userError) {
+            console.error('Error creating user record:', userError);
+          }
+
+          // Add member role
+          const { error: roleError } = await supabase
+            .from('user_roles')
+            .upsert({
+              user_id: data.user.id,
+              shul_id: shul.id,
+              role: 'member' as const,
+            });
+
+          if (roleError) {
+            console.error('Error adding member role:', roleError);
+          }
+
+          toast.success("Account created! You can now log in.");
+          setActiveTab("login");
+          setLoginEmail(signupEmail);
+        } else {
+          // No member record found - still create account but warn
+          toast.success("Account created! Please contact the shul to link your membership.", {
+            duration: 5000,
+          });
+          setActiveTab("login");
+          setLoginEmail(signupEmail);
+        }
+      }
+    } catch (error: any) {
+      console.error('Signup error:', error);
+      if (error.message?.includes('already registered')) {
+        toast.error("This email is already registered. Try logging in instead.");
+        setActiveTab("login");
+        setLoginEmail(signupEmail);
+      } else {
+        toast.error(error.message || "Failed to create account");
+      }
     } finally {
       setLoading(false);
     }
@@ -140,7 +251,6 @@ export default function ShulAuthPage() {
 
       toast.success("Password updated successfully! You can now log in.");
       setShowSetNewPassword(false);
-      // Clear the hash from URL
       window.history.replaceState(null, '', window.location.pathname);
     } catch (error: any) {
       console.error('Set password error:', error);
@@ -158,7 +268,7 @@ export default function ShulAuthPage() {
     );
   }
 
-  // Set New Password View (for first-time login or password reset)
+  // Set New Password View (for password reset)
   if (showSetNewPassword) {
     return (
       <div className="py-12">
@@ -283,7 +393,7 @@ export default function ShulAuthPage() {
     );
   }
 
-  // Main Login View (no signup - members are invited by admin)
+  // Main Login/Signup View
   return (
     <div className="py-12">
       <div className="container mx-auto px-4 max-w-md">
@@ -293,60 +403,137 @@ export default function ShulAuthPage() {
         </div>
 
         <Card>
-          <CardHeader className="pb-2">
-            <Alert className="mb-0">
-              <Info className="h-4 w-4" />
-              <AlertDescription>
-                Members receive login credentials from the shul office. Contact them if you need access.
-              </AlertDescription>
-            </Alert>
-          </CardHeader>
-          <CardContent className="pt-4">
-            <form onSubmit={handleLogin} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="login-email">Email</Label>
-                <Input
-                  id="login-email"
-                  type="email"
-                  value={loginEmail}
-                  onChange={(e) => setLoginEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="login-password">Password</Label>
-                  <Button 
-                    type="button"
-                    variant="link" 
-                    className="px-0 h-auto text-xs text-muted-foreground hover:text-primary"
-                    onClick={() => {
-                      setShowResetPassword(true);
-                      setResetEmail(loginEmail);
-                    }}
-                  >
-                    Forgot password?
+          <CardContent className="pt-6">
+            <Tabs value={activeTab} onValueChange={setActiveTab}>
+              <TabsList className="grid w-full grid-cols-2 mb-6">
+                <TabsTrigger value="login">Log In</TabsTrigger>
+                <TabsTrigger value="signup">Sign Up</TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="login">
+                <form onSubmit={handleLogin} className="space-y-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="login-email">Email</Label>
+                    <Input
+                      id="login-email"
+                      type="email"
+                      value={loginEmail}
+                      onChange={(e) => setLoginEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="login-password">Password</Label>
+                      <Button 
+                        type="button"
+                        variant="link" 
+                        className="px-0 h-auto text-xs text-muted-foreground hover:text-primary"
+                        onClick={() => {
+                          setShowResetPassword(true);
+                          setResetEmail(loginEmail);
+                        }}
+                      >
+                        Forgot password?
+                      </Button>
+                    </div>
+                    <Input
+                      id="login-password"
+                      type="password"
+                      value={loginPassword}
+                      onChange={(e) => setLoginPassword(e.target.value)}
+                      placeholder="••••••••"
+                      required
+                    />
+                  </div>
+                  <Button type="submit" className="w-full" disabled={loading}>
+                    {loading ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <LogIn className="h-4 w-4 mr-2" />
+                    )}
+                    Log In
                   </Button>
-                </div>
-                <Input
-                  id="login-password"
-                  type="password"
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  placeholder="••••••••"
-                  required
-                />
-              </div>
-              <Button type="submit" className="w-full" disabled={loading}>
-                {loading ? (
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                ) : (
-                  <LogIn className="h-4 w-4 mr-2" />
-                )}
-                Log In
-              </Button>
-            </form>
+                </form>
+              </TabsContent>
+
+              <TabsContent value="signup">
+                <Alert className="mb-4">
+                  <Info className="h-4 w-4" />
+                  <AlertDescription>
+                    Use the same email address that the shul has on file for you.
+                  </AlertDescription>
+                </Alert>
+                <form onSubmit={handleSignup} className="space-y-4">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="signup-first-name">First Name</Label>
+                      <Input
+                        id="signup-first-name"
+                        type="text"
+                        value={signupFirstName}
+                        onChange={(e) => setSignupFirstName(e.target.value)}
+                        placeholder="John"
+                        required
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="signup-last-name">Last Name</Label>
+                      <Input
+                        id="signup-last-name"
+                        type="text"
+                        value={signupLastName}
+                        onChange={(e) => setSignupLastName(e.target.value)}
+                        placeholder="Smith"
+                        required
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="signup-email">Email</Label>
+                    <Input
+                      id="signup-email"
+                      type="email"
+                      value={signupEmail}
+                      onChange={(e) => setSignupEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="signup-password">Password</Label>
+                    <Input
+                      id="signup-password"
+                      type="password"
+                      value={signupPassword}
+                      onChange={(e) => setSignupPassword(e.target.value)}
+                      placeholder="••••••••"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="signup-confirm-password">Confirm Password</Label>
+                    <Input
+                      id="signup-confirm-password"
+                      type="password"
+                      value={signupConfirmPassword}
+                      onChange={(e) => setSignupConfirmPassword(e.target.value)}
+                      placeholder="••••••••"
+                      required
+                    />
+                  </div>
+                  <Button type="submit" className="w-full" disabled={loading}>
+                    {loading ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <UserPlus className="h-4 w-4 mr-2" />
+                    )}
+                    Create Account
+                  </Button>
+                </form>
+              </TabsContent>
+            </Tabs>
           </CardContent>
         </Card>
       </div>
