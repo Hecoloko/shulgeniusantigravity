@@ -6,6 +6,7 @@ import { Users, CreditCard, LogOut, Loader2, BarChart3, DollarSign, Settings as 
 import { toast } from "sonner";
 import { useQuery } from "@tanstack/react-query";
 import { ShulSwitcher } from "@/components/ShulSwitcher";
+import { AdminNav } from "@/components/AdminNav";
 import { useShulValidation } from "@/hooks/useShulValidation";
 
 const Dashboard = () => {
@@ -103,65 +104,7 @@ const Dashboard = () => {
             </div>
           </div>
           
-          {/* Navigation Menu */}
-          <nav className="flex gap-2 overflow-x-auto">
-            <Button 
-              variant="ghost" 
-              onClick={() => navigate("/dashboard")}
-              className="font-semibold"
-            >
-              Dashboard
-            </Button>
-            <Button 
-              variant="ghost" 
-              onClick={() => navigate("/members")}
-            >
-              <Users className="h-4 w-4 mr-2" />
-              Members
-            </Button>
-            <Button 
-              variant="ghost" 
-              onClick={() => navigate("/invoices")}
-            >
-              <CreditCard className="h-4 w-4 mr-2" />
-              Invoices
-            </Button>
-            <Button 
-              variant="ghost" 
-              onClick={() => navigate("/campaigns")}
-            >
-              <DollarSign className="h-4 w-4 mr-2" />
-              Campaigns
-            </Button>
-            <Button 
-              variant="ghost" 
-              onClick={() => navigate("/reports")}
-            >
-              <BarChart3 className="h-4 w-4 mr-2" />
-              Reports
-            </Button>
-            <Button 
-              variant="ghost" 
-              onClick={() => navigate("/forms")}
-            >
-              <FileText className="h-4 w-4 mr-2" />
-              Forms
-            </Button>
-            <Button 
-              variant="ghost" 
-              onClick={() => navigate("/seating")}
-            >
-              <Armchair className="h-4 w-4 mr-2" />
-              Seating
-            </Button>
-            <Button 
-              variant="ghost" 
-              onClick={() => navigate("/settings")}
-            >
-              <SettingsIcon className="h-4 w-4 mr-2" />
-              Settings
-            </Button>
-          </nav>
+          <AdminNav />
         </div>
       </header>
 

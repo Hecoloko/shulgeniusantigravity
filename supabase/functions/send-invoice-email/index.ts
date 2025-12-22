@@ -218,6 +218,30 @@ const handler = async (req: Request): Promise<Response> => {
 
     console.log("Email sent successfully:", emailResponse);
 
+    // Log the activity
+    try {
+      await supabase.from("activity_logs").insert({
+        shul_id: invoice.shul_id,
+        type: "email",
+        status: "sent",
+        to_name: memberName,
+        to_email: memberEmail,
+        subject: emailSubject,
+        entity_type: "invoice",
+        entity_id: invoiceId,
+        person_id: invoice.person_id,
+        metadata: {
+          email_type: emailType,
+          invoice_number: invoiceNumber,
+          amount: balanceDue,
+          resend_id: emailResponse?.data?.id
+        }
+      });
+    } catch (logError) {
+      console.error("Error logging activity:", logError);
+      // Don't fail the request if logging fails
+    }
+
     return new Response(
       JSON.stringify({ 
         success: true,

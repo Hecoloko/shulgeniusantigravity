@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Building2, LogOut, Search, Plus, Loader2, FileText, Users, CreditCard, BarChart3, DollarSign, Settings, Banknote, X, BookOpen, Activity } from "lucide-react";
+import { LogOut, Search, Plus, Loader2, FileText, Banknote, X, BookOpen } from "lucide-react";
 import { toast } from "sonner";
 import { CreateInvoiceDialog } from "@/components/invoices/CreateInvoiceDialog";
 import { InvoicesTable } from "@/components/invoices/InvoicesTable";
@@ -13,6 +13,8 @@ import { DonationsTable } from "@/components/invoices/DonationsTable";
 import { LineItemsTable } from "@/components/invoices/LineItemsTable";
 import { BulkPaymentDialog } from "@/components/payments/BulkPaymentDialog";
 import { SummaryCard } from "@/components/ui/summary-card";
+import { ShulSwitcher } from "@/components/ShulSwitcher";
+import { AdminNav } from "@/components/AdminNav";
 
 const Invoices = () => {
   const navigate = useNavigate();
@@ -181,6 +183,7 @@ const Invoices = () => {
   }
 
   const shulName = user?.user_metadata?.shul_name || "Your Shul";
+  const shulSlug = user?.user_metadata?.shul_slug || "";
 
   // Calculate stats
   const totalPledged = invoices.reduce((sum, inv) => sum + (inv.total_amount || 0), 0);
@@ -193,15 +196,7 @@ const Invoices = () => {
       <header className="border-b border-border bg-background/80 backdrop-blur-sm sticky top-0 z-50">
         <div className="container mx-auto px-4 py-4">
           <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-lg bg-gradient-primary flex items-center justify-center">
-                <Building2 className="h-5 w-5 text-primary-foreground" />
-              </div>
-              <div>
-                <h1 className="text-xl font-bold text-primary">{shulName}</h1>
-                <p className="text-sm text-muted-foreground">Invoicing & Payments</p>
-              </div>
-            </div>
+            <ShulSwitcher currentShulName={shulName} />
             <div className="flex items-center gap-2">
               <Button 
                 variant="outline"
@@ -230,37 +225,7 @@ const Invoices = () => {
               </Button>
             </div>
           </div>
-          
-          {/* Navigation Menu */}
-          <nav className="flex gap-2 overflow-x-auto">
-            <Button variant="ghost" onClick={() => navigate("/dashboard")}>
-              Dashboard
-            </Button>
-            <Button variant="ghost" onClick={() => navigate("/members")}>
-              <Users className="h-4 w-4 mr-2" />
-              Members
-            </Button>
-            <Button variant="ghost" onClick={() => navigate("/invoices")} className="font-semibold">
-              <CreditCard className="h-4 w-4 mr-2" />
-              Invoices
-            </Button>
-            <Button variant="ghost" onClick={() => navigate("/campaigns")}>
-              <DollarSign className="h-4 w-4 mr-2" />
-              Campaigns
-            </Button>
-            <Button variant="ghost" onClick={() => navigate("/activity-log")}>
-              <Activity className="h-4 w-4 mr-2" />
-              Activity Log
-            </Button>
-            <Button variant="ghost" onClick={() => navigate("/reports")}>
-              <BarChart3 className="h-4 w-4 mr-2" />
-              Reports
-            </Button>
-            <Button variant="ghost" onClick={() => navigate("/settings")}>
-              <Settings className="h-4 w-4 mr-2" />
-              Settings
-            </Button>
-          </nav>
+          <AdminNav />
         </div>
       </header>
 
