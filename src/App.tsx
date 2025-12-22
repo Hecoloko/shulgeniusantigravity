@@ -68,6 +68,7 @@ const App = () => (
             <Route path="forms" element={<ShulFormsPage />} />
             <Route path="forms/:formId" element={<ShulFormView />} />
             <Route path="login" element={<ShulAuthPage />} />
+            <Route path="auth" element={<ShulAuthPage />} />
             <Route path="portal" element={<ShulMemberPortal />} />
             <Route path="pay/:invoiceId" element={<ShulPayInvoicePage />} />
           </Route>

@@ -2,7 +2,7 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Users, CreditCard, LogOut, Loader2, BarChart3, DollarSign, Settings as SettingsIcon, FileText, Armchair, AlertTriangle } from "lucide-react";
+import { Users, CreditCard, LogOut, Loader2, BarChart3, DollarSign, Settings as SettingsIcon, FileText, Armchair, AlertTriangle, Eye } from "lucide-react";
 import { toast } from "sonner";
 import { useQuery } from "@tanstack/react-query";
 import { ShulSwitcher } from "@/components/ShulSwitcher";
@@ -89,6 +89,13 @@ const Dashboard = () => {
           <div className="flex items-center justify-between mb-4">
             <ShulSwitcher currentShulName={shul.name} />
             <div className="flex items-center gap-4">
+              <Button 
+                variant="outline" 
+                onClick={() => navigate(`/s/${shul.slug}/portal`)}
+              >
+                <Eye className="h-4 w-4 mr-2" />
+                View Member Portal
+              </Button>
               <Button variant="outline" onClick={handleSignOut}>
                 <LogOut className="h-4 w-4 mr-2" />
                 Sign Out
