@@ -1,9 +1,11 @@
 import { useState, useEffect } from "react";
-import { useParams, Link, Outlet, useLocation } from "react-router-dom";
+import { useParams, Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { Menu, X, Calendar, MapPin, LogIn, Heart, FileText, Home } from "lucide-react";
+import { Menu, X, Calendar, MapPin, LogIn, Heart, FileText, Home, LogOut, LayoutDashboard } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Loader2 } from "lucide-react";
+import { toast } from "sonner";
+import type { User } from "@supabase/supabase-js";
 
 interface ShulData {
   id: string;
@@ -22,13 +24,62 @@ interface ShulData {
 export default function ShulPublicLayout() {
   const { slug } = useParams<{ slug: string }>();
   const location = useLocation();
+  const navigate = useNavigate();
   const [shul, setShul] = useState<ShulData | null>(null);
   const [loading, setLoading] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
     fetchShul();
+    
+    // Set up auth state listener
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      (event, session) => {
+        setUser(session?.user ?? null);
+        if (session?.user && shul?.id) {
+          setTimeout(() => {
+            checkAdminRole(session.user.id, shul.id);
+          }, 0);
+        } else {
+          setIsAdmin(false);
+        }
+      }
+    );
+    
+    // Check existing session
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setUser(session?.user ?? null);
+    });
+    
+    return () => subscription.unsubscribe();
   }, [slug]);
+  
+  // Check admin role when shul is loaded
+  useEffect(() => {
+    if (user && shul?.id) {
+      checkAdminRole(user.id, shul.id);
+    }
+  }, [user, shul?.id]);
+  
+  const checkAdminRole = async (userId: string, shulId: string) => {
+    const { data: roles } = await supabase
+      .from('user_roles')
+      .select('role')
+      .eq('user_id', userId)
+      .eq('shul_id', shulId);
+    
+    const userRoles = roles?.map(r => r.role) || [];
+    setIsAdmin(userRoles.includes('shul_admin') || userRoles.includes('super_admin'));
+  };
+  
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    setUser(null);
+    setIsAdmin(false);
+    toast.success("Signed out successfully");
+  };
 
   const fetchShul = async () => {
     if (!slug) return;
@@ -119,6 +170,38 @@ export default function ShulPublicLayout() {
                   {item.label}
                 </Link>
               ))}
+              
+              {/* Auth buttons */}
+              {user ? (
+                <div className="flex items-center gap-1 ml-2 pl-2 border-l border-primary-foreground/20">
+                  {isAdmin && (
+                    <Link
+                      to="/dashboard"
+                      className="px-4 py-2 rounded-md transition-colors flex items-center gap-2 hover:bg-primary-foreground/10"
+                    >
+                      <LayoutDashboard className="h-4 w-4" />
+                      Admin
+                    </Link>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleLogout}
+                    className="text-primary-foreground hover:bg-primary-foreground/10"
+                  >
+                    <LogOut className="h-4 w-4 mr-2" />
+                    Logout
+                  </Button>
+                </div>
+              ) : (
+                <Link
+                  to={`/s/${slug}/login`}
+                  className="px-4 py-2 rounded-md transition-colors flex items-center gap-2 hover:bg-primary-foreground/10 ml-2 pl-2 border-l border-primary-foreground/20"
+                >
+                  <LogIn className="h-4 w-4" />
+                  Login
+                </Link>
+              )}
             </nav>
 
             {/* Mobile Menu Button */}
@@ -168,6 +251,41 @@ export default function ShulPublicLayout() {
                   {item.label}
                 </Link>
               ))}
+              
+              {/* Mobile Auth buttons */}
+              {user ? (
+                <>
+                  {isAdmin && (
+                    <Link
+                      to="/dashboard"
+                      onClick={() => setMenuOpen(false)}
+                      className="flex items-center gap-3 px-4 py-4 text-foreground transition-colors border-b border-border hover:bg-muted"
+                    >
+                      <LayoutDashboard className="h-5 w-5 text-muted-foreground" />
+                      Admin Dashboard
+                    </Link>
+                  )}
+                  <button
+                    onClick={() => {
+                      handleLogout();
+                      setMenuOpen(false);
+                    }}
+                    className="flex items-center gap-3 px-4 py-4 text-foreground transition-colors border-b border-border hover:bg-muted w-full text-left"
+                  >
+                    <LogOut className="h-5 w-5 text-muted-foreground" />
+                    Logout
+                  </button>
+                </>
+              ) : (
+                <Link
+                  to={`/s/${slug}/login`}
+                  onClick={() => setMenuOpen(false)}
+                  className="flex items-center gap-3 px-4 py-4 text-foreground transition-colors border-b border-border hover:bg-muted"
+                >
+                  <LogIn className="h-5 w-5 text-muted-foreground" />
+                  Login
+                </Link>
+              )}
             </nav>
           </div>
         )}
