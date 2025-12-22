@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -29,6 +30,7 @@ export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated, pres
   const [selectedMember, setSelectedMember] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [notes, setNotes] = useState("");
+  const [sendEmail, setSendEmail] = useState(true);
   const [lineItems, setLineItems] = useState([
     { item_id: "", description: "", quantity: 1, unit_price: 0 }
   ]);
@@ -192,12 +194,40 @@ export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated, pres
 
       if (itemsError) throw itemsError;
 
-      toast.success("Invoice created successfully");
+      // Send email if checkbox is checked
+      if (sendEmail) {
+        const member = members.find(m => m.id === selectedMember);
+        if (member?.email) {
+          try {
+            const { error: emailError } = await supabase.functions.invoke('send-invoice-email', {
+              body: { 
+                invoiceId: invoice.id, 
+                emailType: 'new' 
+              }
+            });
+
+            if (emailError) {
+              console.error('Error sending email:', emailError);
+              toast.warning("Invoice created but email failed to send");
+            } else {
+              toast.success(`Invoice created and sent to ${member.email}`);
+            }
+          } catch (emailErr) {
+            console.error('Error invoking email function:', emailErr);
+            toast.warning("Invoice created but email failed to send");
+          }
+        } else {
+          toast.success("Invoice created (no email on file)");
+        }
+      } else {
+        toast.success("Invoice created successfully");
+      }
       
       // Reset form
       setSelectedMember("");
       setDueDate("");
       setNotes("");
+      setSendEmail(true);
       setLineItems([{ item_id: "", description: "", quantity: 1, unit_price: 0 }]);
       
       onOpenChange(false);
@@ -334,9 +364,22 @@ export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated, pres
               </div>
             ))}
 
-            <div className="flex justify-end items-center gap-4 pt-4 border-t">
-              <span className="text-lg font-semibold">Total:</span>
-              <span className="text-2xl font-bold">${calculateTotal().toFixed(2)}</span>
+            <div className="flex justify-between items-center pt-4 border-t">
+              <div className="flex items-center space-x-2">
+                <Checkbox 
+                  id="sendEmail" 
+                  checked={sendEmail} 
+                  onCheckedChange={(checked) => setSendEmail(checked === true)}
+                  disabled={loading}
+                />
+                <Label htmlFor="sendEmail" className="text-sm cursor-pointer">
+                  Send invoice email to member
+                </Label>
+              </div>
+              <div className="flex items-center gap-4">
+                <span className="text-lg font-semibold">Total:</span>
+                <span className="text-2xl font-bold">${calculateTotal().toFixed(2)}</span>
+              </div>
             </div>
           </div>
 
