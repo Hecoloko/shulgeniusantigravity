@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -30,6 +31,8 @@ interface AddMemberDialogProps {
 
 export function AddMemberDialog({ open, onOpenChange, onMemberAdded }: AddMemberDialogProps) {
   const [loading, setLoading] = useState(false);
+  const [sendEmail, setSendEmail] = useState(false);
+  const [sendSms, setSendSms] = useState(false);
   const [formData, setFormData] = useState({
     first_name: "",
     last_name: "",
@@ -81,6 +84,40 @@ export function AddMemberDialog({ open, onOpenChange, onMemberAdded }: AddMember
         }] as any);
 
       if (error) throw error;
+
+      // Send welcome email if checkbox is checked and email is provided
+      if (sendEmail && validatedData.email) {
+        try {
+          // Get shul info for the email
+          const { data: shulData } = await supabase
+            .from('shuls')
+            .select('name, slug')
+            .eq('id', userData.shul_id)
+            .single();
+
+          if (shulData) {
+            const signupUrl = `${window.location.origin}/s/${shulData.slug}/login`;
+            await supabase.functions.invoke('send-member-invite', {
+              body: {
+                memberEmail: validatedData.email,
+                memberName: `${validatedData.first_name} ${validatedData.last_name}`,
+                shulName: shulData.name,
+                signupUrl: signupUrl,
+              }
+            });
+            toast.success("Welcome email sent to member");
+          }
+        } catch (emailError) {
+          console.error('Error sending welcome email:', emailError);
+          toast.warning("Member added but email failed to send");
+        }
+      }
+
+      // SMS notification placeholder for future implementation
+      if (sendSms && validatedData.mobile) {
+        console.log('SMS notification would be sent to:', validatedData.mobile);
+        // TODO: Implement SMS sending when ready
+      }
 
       toast.success("Member added successfully");
       setFormData({
@@ -225,6 +262,32 @@ export function AddMemberDialog({ open, onOpenChange, onMemberAdded }: AddMember
               rows={3}
               disabled={loading}
             />
+          </div>
+
+          {/* Notification Options */}
+          <div className="flex items-center gap-6 pt-2 border-t">
+            <div className="flex items-center space-x-2">
+              <Checkbox 
+                id="sendEmail" 
+                checked={sendEmail} 
+                onCheckedChange={(checked) => setSendEmail(checked === true)}
+                disabled={loading || !formData.email}
+              />
+              <Label htmlFor="sendEmail" className="text-sm font-normal cursor-pointer">
+                Send welcome email
+              </Label>
+            </div>
+            <div className="flex items-center space-x-2">
+              <Checkbox 
+                id="sendSms" 
+                checked={sendSms} 
+                onCheckedChange={(checked) => setSendSms(checked === true)}
+                disabled={loading || !formData.mobile}
+              />
+              <Label htmlFor="sendSms" className="text-sm font-normal cursor-pointer text-muted-foreground">
+                Send SMS (coming soon)
+              </Label>
+            </div>
           </div>
 
           <div className="flex justify-end gap-2 pt-4">
