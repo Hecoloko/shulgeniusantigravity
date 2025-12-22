@@ -191,10 +191,10 @@ const Auth = () => {
           return;
         }
 
-        // Verify shul exists
+        // Verify shul exists (include slug for member redirect)
         const { data: shulData, error: shulError } = await supabase
           .from("shuls")
-          .select("id, name")
+          .select("id, name, slug")
           .eq("id", userData.shul_id)
           .maybeSingle();
 
@@ -204,21 +204,30 @@ const Auth = () => {
           return;
         }
 
-        // Verify user has a role in the shul
-        const { data: roleData } = await supabase
+        // Fetch ALL roles for this user in this shul (admins have multiple: member + shul_admin)
+        const { data: rolesData } = await supabase
           .from("user_roles")
           .select("role")
           .eq("user_id", data.user.id)
-          .eq("shul_id", shulData.id)
-          .maybeSingle();
+          .eq("shul_id", shulData.id);
 
-        if (!roleData) {
+        if (!rolesData || rolesData.length === 0) {
           toast.error("You don't have access to any shul. Please contact support.");
           await supabase.auth.signOut();
           return;
         }
 
-        navigate("/dashboard");
+        // Check what roles the user has
+        const roles = rolesData.map(r => r.role);
+        const isAdmin = roles.includes('shul_admin') || roles.includes('super_admin');
+        
+        if (isAdmin) {
+          // Admins go to admin dashboard
+          navigate("/dashboard");
+        } else {
+          // Non-admin members go to member portal
+          navigate(`/s/${shulData.slug}/portal`);
+        }
       }
     } catch (error) {
       if (error instanceof z.ZodError) {
