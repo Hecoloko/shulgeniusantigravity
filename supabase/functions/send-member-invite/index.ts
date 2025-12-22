@@ -1,4 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
+import { Resend } from "https://esm.sh/resend@2.0.0";
+
+const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -29,60 +32,58 @@ const handler = async (req: Request): Promise<Response> => {
       );
     }
 
-    // For now, we'll just log the invite since email service isn't configured
-    // In production, you would integrate with an email service like Resend, SendGrid, etc.
-    console.log("=== Member Portal Invite ===");
-    console.log(`To: ${memberEmail}`);
-    console.log(`Name: ${memberName}`);
-    console.log(`Shul: ${shulName}`);
-    console.log(`Signup URL: ${signupUrl}`);
-    if (customMessage) {
-      console.log(`Custom Message: ${customMessage}`);
-    }
+    console.log("Sending member invite email to:", memberEmail);
 
-    // Email template that would be sent
     const emailSubject = `${shulName} - You're invited to the Member Portal`;
-    const emailBody = `
-Dear ${memberName},
+    const emailHtml = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <h2 style="color: #333;">Welcome to ${shulName}!</h2>
+        <p>Dear ${memberName},</p>
+        <p>You've been invited to create your account on the ${shulName} member portal!</p>
+        
+        <p>With your member portal account, you can:</p>
+        <ul>
+          <li>View your balance and payment history</li>
+          <li>Pay invoices online</li>
+          <li>See your subscriptions and payment plans</li>
+          <li>Access your profile information</li>
+        </ul>
+        
+        ${customMessage ? `<p><strong>Message from ${shulName}:</strong><br>${customMessage}</p>` : ''}
+        
+        <p style="margin: 24px 0;">
+          <a href="${signupUrl}" style="background-color: #4F46E5; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">
+            Create Your Account
+          </a>
+        </p>
+        
+        <p style="color: #666; font-size: 14px;">
+          Simply use your email address (${memberEmail}) to verify your membership and set up your password.
+        </p>
+        
+        <p style="color: #666; font-size: 14px;">
+          If you have any questions, please contact the shul office.
+        </p>
+        
+        <p>Best regards,<br>${shulName}</p>
+      </div>
+    `;
 
-You've been invited to create your account on the ${shulName} member portal!
+    const emailResponse = await resend.emails.send({
+      from: `${shulName} <onboarding@resend.dev>`,
+      to: [memberEmail],
+      subject: emailSubject,
+      html: emailHtml,
+    });
 
-With your member portal account, you can:
-• View your balance and payment history
-• Pay invoices online
-• See your subscriptions and payment plans
-• Access your profile information
-
-${customMessage ? `Message from ${shulName}:\n${customMessage}\n\n` : ''}
-Click the link below to create your account:
-${signupUrl}
-
-Simply use your email address (${memberEmail}) to verify your membership and set up your password.
-
-If you have any questions, please contact the shul office.
-
-Best regards,
-${shulName}
-    `.trim();
-
-    console.log("Email Subject:", emailSubject);
-    console.log("Email Body:", emailBody);
-
-    // TODO: Integrate with email service
-    // Example with Resend:
-    // const resend = new Resend(Deno.env.get('RESEND_API_KEY'));
-    // await resend.emails.send({
-    //   from: `${shulName} <noreply@yourdomain.com>`,
-    //   to: memberEmail,
-    //   subject: emailSubject,
-    //   text: emailBody,
-    // });
+    console.log("Email sent successfully:", emailResponse);
 
     return new Response(
       JSON.stringify({ 
         success: true,
-        message: "Invite prepared (email service not configured)",
-        signupUrl 
+        message: "Invite sent successfully",
+        signupUrl,
+        emailResponse
       }),
       { 
         status: 200, 
