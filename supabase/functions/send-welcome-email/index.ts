@@ -162,7 +162,7 @@ const handler = async (req: Request): Promise<Response> => {
     console.log("[send-welcome-email] Sending email to:", userEmail);
 
     const emailResponse = await resend.emails.send({
-      from: "ShulGenius <noreply@notifications.primeairupstate.com>",
+      from: "ShulGenius <notifications@notifications.primeairupstate.com>",
       to: [userEmail],
       subject: emailSubject,
       html: emailHtml,
