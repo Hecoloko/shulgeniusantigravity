@@ -97,7 +97,19 @@ const handler = async (req: Request): Promise<Response> => {
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
-    const paymentUrl = `${projectUrl}/s/${shulSlug}/pay/${invoiceId}`;
+    
+    // Check if subdomain routing is enabled
+    const isSubdomainEnabled = Deno.env.get("USE_SUBDOMAIN_ROUTING") === 'true';
+    let paymentUrl: string;
+    
+    if (isSubdomainEnabled) {
+      // Subdomain routing: {slug}.{baseUrl}/pay/{invoiceId}
+      const baseUrl = projectUrl.replace(/^https?:\/\//, '');
+      paymentUrl = `https://${shulSlug}.${baseUrl}/pay/${invoiceId}`;
+    } else {
+      // Path-based routing: {projectUrl}/s/{slug}/pay/{invoiceId}
+      paymentUrl = `${projectUrl}/s/${shulSlug}/pay/${invoiceId}`;
+    }
 
     // Build line items HTML
     const lineItemsHtml = invoice.invoice_items?.map((item: any) => `
