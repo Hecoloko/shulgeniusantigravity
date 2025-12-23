@@ -88,8 +88,15 @@ const handler = async (req: Request): Promise<Response> => {
     const balanceDue = invoice.balance_due || 0;
     const dueDate = invoice.due_date ? new Date(invoice.due_date).toLocaleDateString() : "Upon Receipt";
 
-    // Build payment URL - use the project URL from environment or construct from request
-    const projectUrl = Deno.env.get("PROJECT_URL") || "https://pnimbhelorbidmzvxjey.lovableproject.com";
+    // Build payment URL - requires PROJECT_URL to be set in secrets
+    const projectUrl = Deno.env.get("PROJECT_URL");
+    if (!projectUrl) {
+      console.error("PROJECT_URL environment variable is not set");
+      return new Response(
+        JSON.stringify({ error: "Payment URL configuration missing. Please set PROJECT_URL in secrets." }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
     const paymentUrl = `${projectUrl}/s/${shulSlug}/pay/${invoiceId}`;
 
     // Build line items HTML
