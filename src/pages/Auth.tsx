@@ -8,6 +8,7 @@ import { Building2, Loader2, Users } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { z } from "zod";
+import { buildTenantUrl } from "@/hooks/useTenantRouting";
 
 const signupSchema = z.object({
   email: z.string().trim().email({ message: "Invalid email address" }).max(255),
@@ -135,7 +136,7 @@ const Auth = () => {
         // Verify shul exists
         const { data: shulData, error: shulError } = await supabase
           .from("shuls")
-          .select("id, name")
+          .select("id, name, slug")
           .eq("id", userData.shul_id)
           .single();
 
@@ -145,8 +146,38 @@ const Auth = () => {
           return;
         }
 
-        toast.success(`Account created for ${shulData.name}!`);
-        navigate("/dashboard");
+        // Send welcome email to the new shul admin
+        try {
+          console.log("[Auth] Sending welcome email for new shul:", shulData.name);
+          const { error: emailError } = await supabase.functions.invoke('send-welcome-email', {
+            body: {
+              shulId: shulData.id,
+              userId: data.user.id,
+              userEmail: validatedData.email,
+              userName: validatedData.name,
+            }
+          });
+          
+          if (emailError) {
+            console.error("[Auth] Welcome email failed:", emailError);
+            // Don't block signup if email fails
+          } else {
+            console.log("[Auth] Welcome email sent successfully");
+          }
+        } catch (emailErr) {
+          console.error("[Auth] Welcome email error:", emailErr);
+          // Don't block signup if email fails
+        }
+
+        toast.success(`Account created for ${shulData.name}! Check your email for next steps.`);
+        
+        // Navigate to dashboard - in subdomain mode this would redirect to proper tenant URL
+        const dashboardUrl = buildTenantUrl(shulData.slug, '/dashboard');
+        if (dashboardUrl.startsWith('http')) {
+          window.location.href = dashboardUrl;
+        } else {
+          navigate("/dashboard");
+        }
       }
     } catch (error) {
       if (error instanceof z.ZodError) {

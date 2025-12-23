@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import type { User } from "@supabase/supabase-js";
+import { getTenantSlugFromUrl, buildTenantUrl } from "@/hooks/useTenantRouting";
 
 interface ShulData {
   id: string;
@@ -22,7 +23,7 @@ interface ShulData {
 }
 
 export default function ShulPublicLayout() {
-  const { slug } = useParams<{ slug: string }>();
+  const { slug: pathSlug } = useParams<{ slug: string }>();
   const location = useLocation();
   const navigate = useNavigate();
   const [shul, setShul] = useState<ShulData | null>(null);
@@ -30,6 +31,9 @@ export default function ShulPublicLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  
+  // Get slug from subdomain or path
+  const slug = getTenantSlugFromUrl() || pathSlug;
 
   useEffect(() => {
     fetchShul();
