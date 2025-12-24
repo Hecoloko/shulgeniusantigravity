@@ -30,6 +30,7 @@ import ShulDonatePage from "./pages/public/ShulDonatePage";
 import ShulFormsPage from "./pages/public/ShulFormsPage";
 import ShulFormView from "./pages/public/ShulFormView";
 import ShulAuthPage from "./pages/public/ShulAuthPage";
+import ShulCampaignPage from "./pages/public/ShulCampaignPage";
 
 import ShulPayInvoicePage from "./pages/public/ShulPayInvoicePage";
 import ShulMemberPortal from "./pages/public/ShulMemberPortal";
@@ -77,6 +78,7 @@ const App = () => (
             <Route index element={<ShulPublicHome />} />
             <Route path="schedule" element={<ShulSchedulePage />} />
             <Route path="donate" element={<ShulDonatePage />} />
+            <Route path="campaign/:campaignId" element={<ShulCampaignPage />} />
             <Route path="forms" element={<ShulFormsPage />} />
             <Route path="forms/:formId" element={<ShulFormView />} />
             <Route path="login" element={<ShulAuthPage />} />

@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Users, CreditCard, LogOut, Loader2, BarChart3, Plus, DollarSign, Calendar, Settings as SettingsIcon, Trash2 } from "lucide-react";
+import { LogOut, Loader2, Plus, DollarSign, Calendar, Settings as SettingsIcon, Trash2 } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
 import { ManageProcessorsDialog } from "@/components/campaigns/ManageProcessorsDialog";
 import { CreateCampaignDialog } from "@/components/campaigns/CreateCampaignDialog";
+import { CampaignLinkButton } from "@/components/campaigns/CampaignLinkButton";
 import { useShulContext } from "@/contexts/ShulContext";
 import { ShulSwitcher } from "@/components/ShulSwitcher";
 import { AdminNav } from "@/components/AdminNav";
@@ -283,6 +284,13 @@ const Campaigns = () => {
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1">
+                          {activeShul?.slug && (
+                            <CampaignLinkButton 
+                              campaignId={campaign.id}
+                              campaignName={campaign.name}
+                              shulSlug={activeShul.slug}
+                            />
+                          )}
                           <Button
                             variant="ghost"
                             size="sm"

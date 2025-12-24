@@ -1,0 +1,316 @@
+import { useState, useEffect } from "react";
+import { useParams, useOutletContext } from "react-router-dom";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import { Loader2, Share2, Heart, Clock, TrendingUp, Target } from "lucide-react";
+import { toast } from "sonner";
+
+interface ShulContext {
+  id: string;
+  name: string;
+  slug: string;
+  settings?: {
+    primaryColor?: string;
+  };
+}
+
+interface Campaign {
+  id: string;
+  name: string;
+  description: string | null;
+  goal_amount: number | null;
+  start_date: string | null;
+  end_date: string | null;
+  is_active: boolean;
+  campaign_type: string | null;
+}
+
+interface CampaignStats {
+  totalRaised: number;
+  donorCount: number;
+}
+
+const ShulCampaignPage = () => {
+  const { campaignId } = useParams<{ campaignId: string }>();
+  const shul = useOutletContext<ShulContext>();
+  
+  const [campaign, setCampaign] = useState<Campaign | null>(null);
+  const [stats, setStats] = useState<CampaignStats>({ totalRaised: 0, donorCount: 0 });
+  const [loading, setLoading] = useState(true);
+  const [timeRemaining, setTimeRemaining] = useState<{
+    days: number;
+    hours: number;
+    minutes: number;
+    seconds: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (shul?.id && campaignId) {
+      fetchCampaign();
+    }
+  }, [shul?.id, campaignId]);
+
+  // Countdown timer effect
+  useEffect(() => {
+    if (!campaign?.end_date) return;
+
+    const endDate = new Date(campaign.end_date);
+    
+    const updateCountdown = () => {
+      const now = new Date();
+      const diff = endDate.getTime() - now.getTime();
+      
+      if (diff <= 0) {
+        setTimeRemaining(null);
+        return;
+      }
+
+      const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+      const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+      const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+      const seconds = Math.floor((diff % (1000 * 60)) / 1000);
+
+      setTimeRemaining({ days, hours, minutes, seconds });
+    };
+
+    updateCountdown();
+    const interval = setInterval(updateCountdown, 1000);
+
+    return () => clearInterval(interval);
+  }, [campaign?.end_date]);
+
+  const fetchCampaign = async () => {
+    try {
+      // Fetch campaign
+      const { data: campaignData, error: campaignError } = await supabase
+        .from('campaigns')
+        .select('*')
+        .eq('id', campaignId)
+        .eq('shul_id', shul.id)
+        .eq('is_active', true)
+        .single();
+
+      if (campaignError) throw campaignError;
+      setCampaign(campaignData);
+
+      // Fetch campaign stats (payments for this campaign)
+      const { data: paymentsData, error: paymentsError } = await supabase
+        .from('payments')
+        .select('amount, person_id')
+        .eq('campaign_id', campaignId)
+        .eq('status', 'completed');
+
+      if (!paymentsError && paymentsData) {
+        const totalRaised = paymentsData.reduce((sum, p) => sum + (p.amount || 0), 0);
+        const uniqueDonors = new Set(paymentsData.map(p => p.person_id)).size;
+        setStats({ totalRaised, donorCount: uniqueDonors });
+      }
+    } catch (error: any) {
+      console.error('Error fetching campaign:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleShare = async () => {
+    const url = window.location.href;
+    
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: campaign?.name || 'Campaign',
+          text: campaign?.description || `Support ${shul?.name}`,
+          url,
+        });
+      } catch (err) {
+        // User cancelled or error
+        copyToClipboard(url);
+      }
+    } else {
+      copyToClipboard(url);
+    }
+  };
+
+  const copyToClipboard = (text: string) => {
+    navigator.clipboard.writeText(text);
+    toast.success('Link copied to clipboard!');
+  };
+
+  const handleDonate = () => {
+    // Navigate to donate page with campaign pre-selected
+    window.location.href = `donate?campaign=${campaignId}`;
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (!campaign) {
+    return (
+      <div className="min-h-[60vh] flex flex-col items-center justify-center text-center px-4">
+        <Target className="h-16 w-16 text-muted-foreground mb-4" />
+        <h2 className="text-2xl font-bold mb-2">Campaign Not Found</h2>
+        <p className="text-muted-foreground">This campaign may have ended or is not available.</p>
+      </div>
+    );
+  }
+
+  const goalAmount = campaign.goal_amount || 0;
+  const progressPercent = goalAmount > 0 ? Math.min((stats.totalRaised / goalAmount) * 100, 100) : 0;
+  const hasDeadline = !!campaign.end_date && timeRemaining !== null;
+
+  return (
+    <div className="min-h-screen bg-gradient-to-b from-background to-muted/20">
+      {/* Hero Section */}
+      <div className="bg-gradient-to-br from-primary via-primary/90 to-primary/80 text-primary-foreground">
+        <div className="container mx-auto px-4 py-12 md:py-20">
+          <div className="max-w-3xl mx-auto text-center">
+            <p className="text-sm uppercase tracking-wider opacity-80 mb-2">
+              {shul?.name}
+            </p>
+            <h1 className="text-3xl md:text-5xl font-bold mb-4">
+              {campaign.name}
+            </h1>
+            {campaign.description && (
+              <p className="text-lg opacity-90 max-w-2xl mx-auto">
+                {campaign.description}
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Stats Section */}
+      <div className="container mx-auto px-4 -mt-8 relative z-10">
+        <div className="max-w-2xl mx-auto">
+          <div className="bg-card rounded-2xl shadow-xl border p-6 md:p-8">
+            {/* Amount Raised */}
+            <div className="text-center mb-6">
+              <p className="text-xs uppercase tracking-wider text-muted-foreground mb-1">
+                Funds Raised
+              </p>
+              <div className="flex items-center justify-center gap-2">
+                <TrendingUp className="h-6 w-6 text-primary" />
+                <span className="text-4xl md:text-5xl font-bold text-primary">
+                  ${stats.totalRaised.toLocaleString()}
+                </span>
+              </div>
+              {goalAmount > 0 && (
+                <p className="text-sm text-muted-foreground mt-2">
+                  {progressPercent.toFixed(0)}% of ${goalAmount.toLocaleString()} goal
+                </p>
+              )}
+            </div>
+
+            {/* Progress Bar */}
+            {goalAmount > 0 && (
+              <div className="mb-8">
+                <Progress value={progressPercent} className="h-3" />
+              </div>
+            )}
+
+            {/* Stats Row */}
+            <div className="grid grid-cols-2 gap-4 mb-6">
+              <div className="text-center p-4 bg-muted/50 rounded-xl">
+                <Heart className="h-5 w-5 mx-auto text-rose-500 mb-1" />
+                <p className="text-2xl font-bold">{stats.donorCount}</p>
+                <p className="text-xs text-muted-foreground">Donors</p>
+              </div>
+              {goalAmount > 0 && (
+                <div className="text-center p-4 bg-muted/50 rounded-xl">
+                  <Target className="h-5 w-5 mx-auto text-primary mb-1" />
+                  <p className="text-2xl font-bold">${goalAmount.toLocaleString()}</p>
+                  <p className="text-xs text-muted-foreground">Goal</p>
+                </div>
+              )}
+            </div>
+
+            {/* Countdown Timer - Only show if has deadline */}
+            {hasDeadline && timeRemaining && (
+              <div className="mb-8">
+                <div className="flex items-center justify-center gap-2 text-muted-foreground mb-3">
+                  <Clock className="h-5 w-5" />
+                  <span className="text-sm font-medium uppercase tracking-wider">Time Remaining</span>
+                </div>
+                
+                <div className="flex justify-center gap-3 md:gap-6">
+                  {timeRemaining.days > 0 && (
+                    <div className="text-center">
+                      <div className="text-3xl md:text-4xl font-bold text-primary">
+                        {timeRemaining.days}
+                      </div>
+                      <div className="text-xs uppercase tracking-wider text-muted-foreground">
+                        Days
+                      </div>
+                    </div>
+                  )}
+                  <div className="text-center">
+                    <div className="text-3xl md:text-4xl font-bold text-primary">
+                      {timeRemaining.hours.toString().padStart(2, '0')}
+                    </div>
+                    <div className="text-xs uppercase tracking-wider text-muted-foreground">
+                      Hours
+                    </div>
+                  </div>
+                  <div className="text-center">
+                    <div className="text-3xl md:text-4xl font-bold text-primary">
+                      {timeRemaining.minutes.toString().padStart(2, '0')}
+                    </div>
+                    <div className="text-xs uppercase tracking-wider text-muted-foreground">
+                      Minutes
+                    </div>
+                  </div>
+                  <div className="text-center">
+                    <div className="text-3xl md:text-4xl font-bold text-primary">
+                      {timeRemaining.seconds.toString().padStart(2, '0')}
+                    </div>
+                    <div className="text-xs uppercase tracking-wider text-muted-foreground">
+                      Seconds
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Action Buttons */}
+            <div className="flex flex-col sm:flex-row gap-3">
+              <Button 
+                size="lg" 
+                className="flex-1 h-14 text-lg font-semibold bg-gradient-to-r from-primary to-primary/80 hover:from-primary/90 hover:to-primary/70"
+                onClick={handleDonate}
+              >
+                <Heart className="h-5 w-5 mr-2" />
+                Donate Now
+              </Button>
+              <Button 
+                size="lg" 
+                variant="outline" 
+                className="flex-1 h-14 text-lg"
+                onClick={handleShare}
+              >
+                <Share2 className="h-5 w-5 mr-2" />
+                Share
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Additional Info */}
+      <div className="container mx-auto px-4 py-12">
+        <div className="max-w-2xl mx-auto text-center text-muted-foreground">
+          <p className="text-sm">
+            All donations are tax-deductible. A receipt will be sent to your email.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default ShulCampaignPage;
