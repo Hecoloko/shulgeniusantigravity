@@ -6,8 +6,9 @@ import {
   PopoverTrigger 
 } from "@/components/ui/popover";
 import { Input } from "@/components/ui/input";
-import { Link2, Copy, ExternalLink, Check } from "lucide-react";
+import { Link2, Copy, ExternalLink, Check, QrCode, Download } from "lucide-react";
 import { toast } from "sonner";
+import { QRCodeSVG } from "qrcode.react";
 
 interface CampaignLinkButtonProps {
   campaignId: string;
@@ -17,6 +18,7 @@ interface CampaignLinkButtonProps {
 
 export function CampaignLinkButton({ campaignId, campaignName, shulSlug }: CampaignLinkButtonProps) {
   const [copied, setCopied] = useState(false);
+  const [showQR, setShowQR] = useState(false);
 
   // Build the public campaign URL
   const baseUrl = window.location.origin;
@@ -37,12 +39,34 @@ export function CampaignLinkButton({ campaignId, campaignName, shulSlug }: Campa
     window.open(campaignUrl, '_blank');
   };
 
+  const handleDownloadQR = () => {
+    const svg = document.getElementById(`qr-${campaignId}`);
+    if (!svg) return;
+
+    const svgData = new XMLSerializer().serializeToString(svg);
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    const img = new Image();
+
+    img.onload = () => {
+      canvas.width = img.width;
+      canvas.height = img.height;
+      ctx?.drawImage(img, 0, 0);
+      const pngFile = canvas.toDataURL("image/png");
+      const downloadLink = document.createElement("a");
+      downloadLink.download = `${campaignName.replace(/\s+/g, '-')}-qr.png`;
+      downloadLink.href = pngFile;
+      downloadLink.click();
+    };
+
+    img.src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svgData)));
+  };
+
   return (
     <Popover>
       <PopoverTrigger asChild>
         <Button variant="ghost" size="sm">
-          <Link2 className="h-4 w-4 mr-2" />
-          Link
+          <Link2 className="h-4 w-4" />
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-80" align="start">
@@ -81,7 +105,7 @@ export function CampaignLinkButton({ campaignId, campaignName, shulSlug }: Campa
               onClick={handleCopy}
             >
               <Copy className="h-4 w-4 mr-2" />
-              Copy Link
+              Copy
             </Button>
             <Button 
               size="sm" 
@@ -89,9 +113,41 @@ export function CampaignLinkButton({ campaignId, campaignName, shulSlug }: Campa
               onClick={handleOpen}
             >
               <ExternalLink className="h-4 w-4 mr-2" />
-              Preview
+              Open
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setShowQR(!showQR)}
+            >
+              <QrCode className="h-4 w-4" />
             </Button>
           </div>
+
+          {showQR && (
+            <div className="border-t pt-3 mt-3">
+              <div className="flex flex-col items-center gap-3">
+                <div className="bg-white p-3 rounded-lg">
+                  <QRCodeSVG
+                    id={`qr-${campaignId}`}
+                    value={campaignUrl}
+                    size={150}
+                    level="H"
+                    includeMargin
+                  />
+                </div>
+                <Button 
+                  size="sm" 
+                  variant="outline" 
+                  onClick={handleDownloadQR}
+                  className="w-full"
+                >
+                  <Download className="h-4 w-4 mr-2" />
+                  Download QR Code
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       </PopoverContent>
     </Popover>
