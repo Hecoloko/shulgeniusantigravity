@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { LogOut, Loader2, Plus, DollarSign, Calendar, Settings as SettingsIcon, Trash2 } from "lucide-react";
+import { LogOut, Loader2, Plus, DollarSign, Calendar, Settings as SettingsIcon, Trash2, Pencil } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
 import { ManageProcessorsDialog } from "@/components/campaigns/ManageProcessorsDialog";
 import { CreateCampaignDialog } from "@/components/campaigns/CreateCampaignDialog";
+import { EditCampaignDialog } from "@/components/campaigns/EditCampaignDialog";
 import { CampaignLinkButton } from "@/components/campaigns/CampaignLinkButton";
 import { useShulContext } from "@/contexts/ShulContext";
 import { ShulSwitcher } from "@/components/ShulSwitcher";
@@ -23,9 +24,10 @@ const Campaigns = () => {
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
   const [campaigns, setCampaigns] = useState<any[]>([]);
-  const [selectedCampaign, setSelectedCampaign] = useState<{ id: string; name: string } | null>(null);
+  const [selectedCampaign, setSelectedCampaign] = useState<any>(null);
   const [showProcessorsDialog, setShowProcessorsDialog] = useState(false);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [showEditDialog, setShowEditDialog] = useState(false);
 
   useEffect(() => {
     checkAuth();
@@ -91,9 +93,14 @@ const Campaigns = () => {
     }
   };
 
-  const openProcessorsDialog = (campaignId: string, campaignName: string) => {
-    setSelectedCampaign({ id: campaignId, name: campaignName });
+  const openProcessorsDialog = (campaign: any) => {
+    setSelectedCampaign(campaign);
     setShowProcessorsDialog(true);
+  };
+
+  const openEditDialog = (campaign: any) => {
+    setSelectedCampaign(campaign);
+    setShowEditDialog(true);
   };
 
   const deleteCampaign = async (campaignId: string) => {
@@ -284,6 +291,13 @@ const Campaigns = () => {
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => openEditDialog(campaign)}
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
                           {activeShul?.slug && (
                             <CampaignLinkButton 
                               campaignId={campaign.id}
@@ -294,10 +308,9 @@ const Campaigns = () => {
                           <Button
                             variant="ghost"
                             size="sm"
-                            onClick={() => openProcessorsDialog(campaign.id, campaign.name)}
+                            onClick={() => openProcessorsDialog(campaign)}
                           >
-                            <SettingsIcon className="h-4 w-4 mr-2" />
-                            Processors
+                            <SettingsIcon className="h-4 w-4" />
                           </Button>
                           <AlertDialog>
                             <AlertDialogTrigger asChild>
@@ -390,6 +403,14 @@ const Campaigns = () => {
         open={showCreateDialog}
         onOpenChange={setShowCreateDialog}
         onCampaignCreated={fetchCampaigns}
+      />
+
+      {/* Edit Campaign Dialog */}
+      <EditCampaignDialog
+        open={showEditDialog}
+        onOpenChange={setShowEditDialog}
+        campaign={selectedCampaign}
+        onCampaignUpdated={fetchCampaigns}
       />
 
       {/* Manage Processors Dialog */}
