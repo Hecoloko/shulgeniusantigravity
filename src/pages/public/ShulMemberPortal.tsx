@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
 import { useOutletContext, useNavigate, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -217,122 +216,102 @@ export default function ShulMemberPortal() {
   }
 
   return (
-    <div className="container mx-auto px-4 py-8">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
-        <div>
-          <h1 className="text-3xl font-bold">Welcome, {member.first_name}!</h1>
-          <p className="text-muted-foreground">Manage your account at {shul.name}</p>
+    <div className="container mx-auto px-4 py-6 pt-20">
+      {/* Header - simplified, no duplicate buttons */}
+      <div className="mb-6">
+        <h1 className="text-2xl font-semibold text-foreground">Welcome, {member.first_name}!</h1>
+        <p className="text-sm text-muted-foreground">Manage your account at {shul.name}</p>
+      </div>
+
+      {/* Balance Summary - tighter, lighter cards */}
+      <div className="grid grid-cols-3 gap-3 mb-6">
+        <div className="bg-card/50 border border-border/50 rounded-lg p-4">
+          <p className="text-xs text-muted-foreground mb-1">Current Balance</p>
+          <p className={`text-xl font-semibold ${(member.balance || 0) > 0 ? 'text-destructive' : (member.balance || 0) < 0 ? 'text-green-500' : 'text-foreground'}`}>
+            ${Math.abs(member.balance || 0).toFixed(2)}
+            {(member.balance || 0) < 0 && <span className="text-xs font-normal ml-1">(Credit)</span>}
+          </p>
         </div>
-        <div className="flex gap-2">
-          {isAdmin && (
-            <Button onClick={() => navigate('/dashboard')} variant="default">
-              <Settings className="h-4 w-4 mr-2" />
-              Admin Dashboard
-            </Button>
-          )}
-          <Button onClick={handleSignOut} variant="outline">
-            <LogOut className="h-4 w-4 mr-2" />
-            Sign Out
-          </Button>
+        
+        <div className="bg-card/50 border border-border/50 rounded-lg p-4">
+          <p className="text-xs text-muted-foreground mb-1">Open Invoices</p>
+          <p className="text-xl font-semibold text-foreground">
+            {invoices.filter(i => i.status !== 'paid' && i.status !== 'cancelled').length}
+          </p>
+        </div>
+        
+        <div className="bg-card/50 border border-border/50 rounded-lg p-4">
+          <p className="text-xs text-muted-foreground mb-1">Active Subscriptions</p>
+          <p className="text-xl font-semibold text-foreground">
+            {subscriptions.filter(s => s.status === 'active').length}
+          </p>
         </div>
       </div>
 
-      {/* Balance Summary */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-        <Card className="border-l-4 border-l-primary">
-          <CardHeader className="pb-2">
-            <CardDescription>Current Balance</CardDescription>
-            <CardTitle className={`text-3xl ${(member.balance || 0) > 0 ? 'text-red-600' : (member.balance || 0) < 0 ? 'text-green-600' : ''}`}>
-              ${Math.abs(member.balance || 0).toFixed(2)}
-              {(member.balance || 0) < 0 && <span className="text-sm font-normal ml-1">(Credit)</span>}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        
-        <Card className="border-l-4 border-l-blue-500">
-          <CardHeader className="pb-2">
-            <CardDescription>Open Invoices</CardDescription>
-            <CardTitle className="text-3xl">
-              {invoices.filter(i => i.status !== 'paid' && i.status !== 'cancelled').length}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        
-        <Card className="border-l-4 border-l-green-500">
-          <CardHeader className="pb-2">
-            <CardDescription>Active Subscriptions</CardDescription>
-            <CardTitle className="text-3xl">
-              {subscriptions.filter(s => s.status === 'active').length}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-      </div>
-
-      {/* Tabs for different sections */}
-      <Tabs defaultValue="invoices" className="space-y-6">
-        <TabsList className="grid w-full grid-cols-5 max-w-lg">
-          <TabsTrigger value="invoices" className="flex items-center gap-2">
-            <FileText className="h-4 w-4" />
-            <span className="hidden sm:inline">Invoices</span>
+      {/* Tabs - tighter styling */}
+      <Tabs defaultValue="invoices" className="space-y-4">
+        <TabsList className="h-9 p-1 bg-secondary/50">
+          <TabsTrigger value="invoices" className="text-xs px-3 h-7 data-[state=active]:bg-background">
+            <FileText className="h-3.5 w-3.5 mr-1.5" />
+            Invoices
           </TabsTrigger>
-          <TabsTrigger value="payments" className="flex items-center gap-2">
-            <CreditCard className="h-4 w-4" />
-            <span className="hidden sm:inline">Payments</span>
+          <TabsTrigger value="payments" className="text-xs px-3 h-7 data-[state=active]:bg-background">
+            <CreditCard className="h-3.5 w-3.5 mr-1.5" />
+            Payments
           </TabsTrigger>
-          <TabsTrigger value="subscriptions" className="flex items-center gap-2">
-            <DollarSign className="h-4 w-4" />
-            <span className="hidden sm:inline">Plans</span>
+          <TabsTrigger value="subscriptions" className="text-xs px-3 h-7 data-[state=active]:bg-background">
+            <DollarSign className="h-3.5 w-3.5 mr-1.5" />
+            Plans
           </TabsTrigger>
-          <TabsTrigger value="cards" className="flex items-center gap-2">
-            <Wallet className="h-4 w-4" />
-            <span className="hidden sm:inline">Cards</span>
+          <TabsTrigger value="cards" className="text-xs px-3 h-7 data-[state=active]:bg-background">
+            <Wallet className="h-3.5 w-3.5 mr-1.5" />
+            Cards
           </TabsTrigger>
-          <TabsTrigger value="profile" className="flex items-center gap-2">
-            <User className="h-4 w-4" />
-            <span className="hidden sm:inline">Profile</span>
+          <TabsTrigger value="profile" className="text-xs px-3 h-7 data-[state=active]:bg-background">
+            <User className="h-3.5 w-3.5 mr-1.5" />
+            Profile
           </TabsTrigger>
         </TabsList>
 
         {/* Invoices Tab */}
         <TabsContent value="invoices">
-          <Card>
-            <CardHeader>
-              <CardTitle>My Invoices</CardTitle>
-              <CardDescription>View and pay your invoices</CardDescription>
-            </CardHeader>
-            <CardContent>
+          <div className="bg-card/30 border border-border/50 rounded-lg">
+            <div className="p-4 border-b border-border/50">
+              <h3 className="font-medium text-sm">My Invoices</h3>
+              <p className="text-xs text-muted-foreground">View and pay your invoices</p>
+            </div>
+            <div className="p-4">
               {invoices.length === 0 ? (
-                <p className="text-center text-muted-foreground py-8">No invoices found</p>
+                <p className="text-center text-muted-foreground py-6 text-sm">No invoices found</p>
               ) : (
                 <div className="overflow-x-auto">
                   <Table>
                     <TableHeader>
-                      <TableRow>
-                        <TableHead>Invoice #</TableHead>
-                        <TableHead>Date</TableHead>
-                        <TableHead>Amount</TableHead>
-                        <TableHead>Balance</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead>Action</TableHead>
+                      <TableRow className="border-border/50">
+                        <TableHead className="text-xs">Invoice #</TableHead>
+                        <TableHead className="text-xs">Date</TableHead>
+                        <TableHead className="text-xs">Amount</TableHead>
+                        <TableHead className="text-xs">Balance</TableHead>
+                        <TableHead className="text-xs">Status</TableHead>
+                        <TableHead className="text-xs">Action</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {invoices.map((invoice) => (
-                        <TableRow key={invoice.id}>
-                          <TableCell className="font-medium">{invoice.invoice_number}</TableCell>
-                          <TableCell>{format(new Date(invoice.invoice_date), 'MMM d, yyyy')}</TableCell>
-                          <TableCell>${(invoice.total_amount || 0).toFixed(2)}</TableCell>
-                          <TableCell>${(invoice.balance_due || 0).toFixed(2)}</TableCell>
-                          <TableCell>
-                            <Badge className={getStatusColor(invoice.status || 'draft')}>
+                        <TableRow key={invoice.id} className="border-border/30">
+                          <TableCell className="font-medium text-sm py-2">{invoice.invoice_number}</TableCell>
+                          <TableCell className="text-sm py-2">{format(new Date(invoice.invoice_date), 'MMM d, yyyy')}</TableCell>
+                          <TableCell className="text-sm py-2">${(invoice.total_amount || 0).toFixed(2)}</TableCell>
+                          <TableCell className="text-sm py-2">${(invoice.balance_due || 0).toFixed(2)}</TableCell>
+                          <TableCell className="py-2">
+                            <Badge variant="outline" className={`text-xs ${getStatusColor(invoice.status || 'draft')}`}>
                               {invoice.status || 'draft'}
                             </Badge>
                           </TableCell>
-                          <TableCell>
+                          <TableCell className="py-2">
                             {invoice.status !== 'paid' && invoice.status !== 'cancelled' && (invoice.balance_due || 0) > 0 && (
                               <Link to={`/s/${shul.slug}/pay/${invoice.id}`}>
-                                <Button size="sm" variant="outline">
+                                <Button size="sm" variant="outline" className="h-7 text-xs">
                                   Pay Now
                                 </Button>
                               </Link>
@@ -344,44 +323,44 @@ export default function ShulMemberPortal() {
                   </Table>
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         </TabsContent>
 
         {/* Payments Tab */}
         <TabsContent value="payments">
-          <Card>
-            <CardHeader>
-              <CardTitle>My Payments</CardTitle>
-              <CardDescription>View your payment history</CardDescription>
-            </CardHeader>
-            <CardContent>
+          <div className="bg-card/30 border border-border/50 rounded-lg">
+            <div className="p-4 border-b border-border/50">
+              <h3 className="font-medium text-sm">My Payments</h3>
+              <p className="text-xs text-muted-foreground">View your payment history</p>
+            </div>
+            <div className="p-4">
               {payments.length === 0 ? (
-                <p className="text-center text-muted-foreground py-8">No payments found</p>
+                <p className="text-center text-muted-foreground py-6 text-sm">No payments found</p>
               ) : (
                 <div className="overflow-x-auto">
                   <Table>
                     <TableHeader>
-                      <TableRow>
-                        <TableHead>Date</TableHead>
-                        <TableHead>Amount</TableHead>
-                        <TableHead>Method</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead>Reference</TableHead>
+                      <TableRow className="border-border/50">
+                        <TableHead className="text-xs">Date</TableHead>
+                        <TableHead className="text-xs">Amount</TableHead>
+                        <TableHead className="text-xs">Method</TableHead>
+                        <TableHead className="text-xs">Status</TableHead>
+                        <TableHead className="text-xs">Reference</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {payments.map((payment) => (
-                        <TableRow key={payment.id}>
-                          <TableCell>{format(new Date(payment.payment_date), 'MMM d, yyyy')}</TableCell>
-                          <TableCell className="font-medium">${(payment.amount || 0).toFixed(2)}</TableCell>
-                          <TableCell>{payment.payment_method || 'N/A'}</TableCell>
-                          <TableCell>
-                            <Badge variant={payment.status === 'completed' ? 'default' : 'secondary'}>
+                        <TableRow key={payment.id} className="border-border/30">
+                          <TableCell className="text-sm py-2">{format(new Date(payment.payment_date), 'MMM d, yyyy')}</TableCell>
+                          <TableCell className="font-medium text-sm py-2">${(payment.amount || 0).toFixed(2)}</TableCell>
+                          <TableCell className="text-sm py-2">{payment.payment_method || 'N/A'}</TableCell>
+                          <TableCell className="py-2">
+                            <Badge variant="outline" className={`text-xs ${payment.status === 'completed' ? 'border-green-500/50 text-green-500' : ''}`}>
                               {payment.status || 'pending'}
                             </Badge>
                           </TableCell>
-                          <TableCell className="text-muted-foreground">
+                          <TableCell className="text-sm text-muted-foreground py-2">
                             {payment.reference_number || payment.processor_transaction_id || '-'}
                           </TableCell>
                         </TableRow>
@@ -390,45 +369,45 @@ export default function ShulMemberPortal() {
                   </Table>
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         </TabsContent>
 
         {/* Subscriptions Tab */}
         <TabsContent value="subscriptions">
-          <Card>
-            <CardHeader>
-              <CardTitle>My Payment Plans</CardTitle>
-              <CardDescription>View your recurring subscriptions and payment plans</CardDescription>
-            </CardHeader>
-            <CardContent>
+          <div className="bg-card/30 border border-border/50 rounded-lg">
+            <div className="p-4 border-b border-border/50">
+              <h3 className="font-medium text-sm">My Payment Plans</h3>
+              <p className="text-xs text-muted-foreground">Your recurring subscriptions and payment plans</p>
+            </div>
+            <div className="p-4">
               {subscriptions.length === 0 ? (
-                <p className="text-center text-muted-foreground py-8">No active payment plans</p>
+                <p className="text-center text-muted-foreground py-6 text-sm">No active payment plans</p>
               ) : (
                 <div className="overflow-x-auto">
                   <Table>
                     <TableHeader>
-                      <TableRow>
-                        <TableHead>Plan</TableHead>
-                        <TableHead>Amount</TableHead>
-                        <TableHead>Frequency</TableHead>
-                        <TableHead>Next Billing</TableHead>
-                        <TableHead>Status</TableHead>
+                      <TableRow className="border-border/50">
+                        <TableHead className="text-xs">Plan</TableHead>
+                        <TableHead className="text-xs">Amount</TableHead>
+                        <TableHead className="text-xs">Frequency</TableHead>
+                        <TableHead className="text-xs">Next Billing</TableHead>
+                        <TableHead className="text-xs">Status</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {subscriptions.map((sub) => (
-                        <TableRow key={sub.id}>
-                          <TableCell className="font-medium">{sub.subscription_name}</TableCell>
-                          <TableCell>${(sub.amount || 0).toFixed(2)}</TableCell>
-                          <TableCell className="capitalize">{sub.frequency}</TableCell>
-                          <TableCell>
+                        <TableRow key={sub.id} className="border-border/30">
+                          <TableCell className="font-medium text-sm py-2">{sub.subscription_name}</TableCell>
+                          <TableCell className="text-sm py-2">${(sub.amount || 0).toFixed(2)}</TableCell>
+                          <TableCell className="capitalize text-sm py-2">{sub.frequency}</TableCell>
+                          <TableCell className="text-sm py-2">
                             {sub.next_billing_date 
                               ? format(new Date(sub.next_billing_date), 'MMM d, yyyy')
                               : '-'}
                           </TableCell>
-                          <TableCell>
-                            <Badge variant={sub.status === 'active' ? 'default' : 'secondary'}>
+                          <TableCell className="py-2">
+                            <Badge variant="outline" className={`text-xs ${sub.status === 'active' ? 'border-green-500/50 text-green-500' : ''}`}>
                               {sub.status || 'active'}
                             </Badge>
                           </TableCell>
@@ -438,44 +417,44 @@ export default function ShulMemberPortal() {
                   </Table>
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         </TabsContent>
 
         {/* Cards Tab */}
         <TabsContent value="cards">
-          <Card>
-            <CardHeader>
-              <CardTitle>My Saved Cards</CardTitle>
-              <CardDescription>Payment methods saved for recurring billing</CardDescription>
-            </CardHeader>
-            <CardContent>
+          <div className="bg-card/30 border border-border/50 rounded-lg">
+            <div className="p-4 border-b border-border/50">
+              <h3 className="font-medium text-sm">My Saved Cards</h3>
+              <p className="text-xs text-muted-foreground">Payment methods saved for recurring billing</p>
+            </div>
+            <div className="p-4">
               {paymentMethods.length === 0 ? (
-                <p className="text-center text-muted-foreground py-8">No saved payment methods</p>
+                <p className="text-center text-muted-foreground py-6 text-sm">No saved payment methods</p>
               ) : (
                 <div className="overflow-x-auto">
                   <Table>
                     <TableHeader>
-                      <TableRow>
-                        <TableHead>Card</TableHead>
-                        <TableHead>Last 4</TableHead>
-                        <TableHead>Expires</TableHead>
-                        <TableHead>Default</TableHead>
+                      <TableRow className="border-border/50">
+                        <TableHead className="text-xs">Card</TableHead>
+                        <TableHead className="text-xs">Last 4</TableHead>
+                        <TableHead className="text-xs">Expires</TableHead>
+                        <TableHead className="text-xs">Default</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {paymentMethods.map((method) => (
-                        <TableRow key={method.id}>
-                          <TableCell className="font-medium capitalize">{method.brand || 'Card'}</TableCell>
-                          <TableCell className="font-mono">•••• {method.last4}</TableCell>
-                          <TableCell>
+                        <TableRow key={method.id} className="border-border/30">
+                          <TableCell className="font-medium capitalize text-sm py-2">{method.brand || 'Card'}</TableCell>
+                          <TableCell className="font-mono text-sm py-2">•••• {method.last4}</TableCell>
+                          <TableCell className="text-sm py-2">
                             {method.exp_month && method.exp_year
                               ? `${method.exp_month.toString().padStart(2, '0')}/${method.exp_year}`
                               : '-'}
                           </TableCell>
-                          <TableCell>
+                          <TableCell className="py-2">
                             {method.is_default && (
-                              <Badge variant="default">Default</Badge>
+                              <Badge variant="outline" className="text-xs border-primary/50 text-primary">Default</Badge>
                             )}
                           </TableCell>
                         </TableRow>
@@ -484,41 +463,41 @@ export default function ShulMemberPortal() {
                   </Table>
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         </TabsContent>
 
         {/* Profile Tab */}
         <TabsContent value="profile">
-          <Card>
-            <CardHeader>
-              <CardTitle>My Profile</CardTitle>
-              <CardDescription>Your account information (contact the shul to update)</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="bg-card/30 border border-border/50 rounded-lg">
+            <div className="p-4 border-b border-border/50">
+              <h3 className="font-medium text-sm">My Profile</h3>
+              <p className="text-xs text-muted-foreground">Your account information (contact the shul to update)</p>
+            </div>
+            <div className="p-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <h3 className="font-medium text-sm text-muted-foreground mb-1">Name</h3>
-                  <p className="text-lg">{member.first_name} {member.last_name}</p>
+                  <p className="text-xs text-muted-foreground mb-0.5">Name</p>
+                  <p className="text-sm font-medium">{member.first_name} {member.last_name}</p>
                 </div>
                 {member.hebrew_name && (
                   <div>
-                    <h3 className="font-medium text-sm text-muted-foreground mb-1">Hebrew Name</h3>
-                    <p className="text-lg">{member.hebrew_name}</p>
+                    <p className="text-xs text-muted-foreground mb-0.5">Hebrew Name</p>
+                    <p className="text-sm font-medium">{member.hebrew_name}</p>
                   </div>
                 )}
                 <div>
-                  <h3 className="font-medium text-sm text-muted-foreground mb-1">Email</h3>
-                  <p className="text-lg">{member.email || 'Not provided'}</p>
+                  <p className="text-xs text-muted-foreground mb-0.5">Email</p>
+                  <p className="text-sm font-medium">{member.email || 'Not provided'}</p>
                 </div>
                 <div>
-                  <h3 className="font-medium text-sm text-muted-foreground mb-1">Phone</h3>
-                  <p className="text-lg">{member.mobile || member.phone || 'Not provided'}</p>
+                  <p className="text-xs text-muted-foreground mb-0.5">Phone</p>
+                  <p className="text-sm font-medium">{member.mobile || member.phone || 'Not provided'}</p>
                 </div>
                 {(member.address || member.city) && (
                   <div className="md:col-span-2">
-                    <h3 className="font-medium text-sm text-muted-foreground mb-1">Address</h3>
-                    <p className="text-lg">
+                    <p className="text-xs text-muted-foreground mb-0.5">Address</p>
+                    <p className="text-sm font-medium">
                       {[member.address, member.address_line_2, member.city, member.state, member.zip]
                         .filter(Boolean)
                         .join(', ')}
@@ -526,8 +505,8 @@ export default function ShulMemberPortal() {
                   </div>
                 )}
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         </TabsContent>
       </Tabs>
     </div>
