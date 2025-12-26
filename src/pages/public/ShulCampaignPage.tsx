@@ -139,7 +139,7 @@ const ShulCampaignPage = () => {
 
   const handleDonate = () => {
     // Navigate to donate page with campaign pre-selected
-    window.location.href = `donate?campaign=${campaignId}`;
+    window.location.href = `/s/${shul.slug}/donate?campaign=${campaignId}`;
   };
 
   if (loading) {
