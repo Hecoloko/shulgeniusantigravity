@@ -169,13 +169,16 @@ export default function ShulDonatePage() {
     autoFormatSeparator: " ",
     iFieldstyle: {
       width: "100%",
-      height: "40px",
-      border: "1px solid #e5e7eb",
-      borderRadius: "6px",
-      padding: "8px 12px",
-      fontSize: "14px",
+      height: "42px",
+      border: "1px solid #e2e8f0",
+      borderRadius: "8px",
+      padding: "0 14px",
+      fontSize: "15px",
       fontFamily: "inherit",
+      backgroundColor: "#ffffff",
+      color: "#1a202c",
       boxSizing: "border-box",
+      outline: "none",
     },
   };
 
@@ -553,32 +556,28 @@ export default function ShulDonatePage() {
               </div>
 
               {/* Credit Card Section */}
-              <div className="space-y-3 pt-4 border-t">
-                <div className="flex items-center justify-center gap-2">
+              <div className="space-y-4 pt-6 border-t">
+                <div className="flex items-center justify-center gap-2 pb-2">
                   <CreditCard className="h-4 w-4 text-primary" />
-                  <h3 className="font-semibold text-sm tracking-wider">PAYMENT DETAILS</h3>
+                  <h3 className="font-semibold text-sm tracking-wider">PAYMENT METHOD</h3>
                 </div>
 
-                <Alert className="py-2">
-                  <Lock className="h-3 w-3" />
-                  <AlertDescription className="text-xs">
-                    Your payment is secure. Card details are encrypted and never stored.
-                  </AlertDescription>
-                </Alert>
-
                 {solaConfig && account ? (
-                  <div className="space-y-3">
-                    <Input
-                      placeholder="Cardholder Name *"
-                      value={cardholderName}
-                      onChange={(e) => setCardholderName(e.target.value)}
-                      className="h-10"
-                      required
-                    />
+                  <div className="space-y-4">
+                    <div className="space-y-1.5">
+                      <Label className="text-sm font-medium text-muted-foreground">Cardholder Name</Label>
+                      <Input
+                        placeholder="Name on card"
+                        value={cardholderName}
+                        onChange={(e) => setCardholderName(e.target.value)}
+                        className="h-11 bg-muted/30 border-border/50 focus:border-primary/50"
+                        required
+                      />
+                    </div>
 
-                    <div className="space-y-1">
-                      <Label className="text-sm">Card Number</Label>
-                      <div className="h-10 [&_iframe]:!h-10">
+                    <div className="space-y-1.5">
+                      <Label className="text-sm font-medium text-muted-foreground">Card Number</Label>
+                      <div className="rounded-lg overflow-hidden border border-border/50 bg-muted/30">
                         <IField
                           ref={cardFieldRef}
                           type="card"
@@ -590,14 +589,14 @@ export default function ShulDonatePage() {
                         />
                       </div>
                       {cardIssuer && (
-                        <p className="text-xs text-muted-foreground">{cardIssuer}</p>
+                        <p className="text-xs text-muted-foreground capitalize mt-1">{cardIssuer}</p>
                       )}
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <Label className="text-sm">CVV</Label>
-                        <div className="h-10 [&_iframe]:!h-10">
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <Label className="text-sm font-medium text-muted-foreground">CVV</Label>
+                        <div className="rounded-lg overflow-hidden border border-border/50 bg-muted/30">
                           <IField
                             ref={cvvFieldRef}
                             type="cvv"
@@ -608,17 +607,22 @@ export default function ShulDonatePage() {
                           />
                         </div>
                       </div>
-                      <div className="space-y-1">
-                        <Label className="text-sm">ZIP Code *</Label>
+                      <div className="space-y-1.5">
+                        <Label className="text-sm font-medium text-muted-foreground">ZIP Code</Label>
                         <Input
                           value={zip}
                           onChange={(e) => setZip(e.target.value)}
                           placeholder="12345"
-                          className="h-10"
+                          className="h-11 bg-muted/30 border-border/50 focus:border-primary/50"
                           required
                         />
                       </div>
                     </div>
+                    
+                    <p className="text-xs text-center text-muted-foreground flex items-center justify-center gap-1 pt-2">
+                      <Lock className="h-3 w-3" />
+                      Secure payment processed by Cardknox
+                    </p>
                   </div>
                 ) : (
                   <Alert>

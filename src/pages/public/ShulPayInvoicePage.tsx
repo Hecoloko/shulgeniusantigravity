@@ -329,13 +329,16 @@ export default function ShulPayInvoicePage() {
     autoFormatSeparator: " ",
     iFieldstyle: {
       width: "100%",
-      height: "44px",
-      border: "1px solid hsl(var(--input))",
-      borderRadius: "6px",
-      padding: "10px 12px",
-      fontSize: "16px",
-      backgroundColor: "hsl(var(--background))",
-      color: "hsl(var(--foreground))",
+      height: "42px",
+      border: "1px solid #e2e8f0",
+      borderRadius: "8px",
+      padding: "0 14px",
+      fontSize: "15px",
+      fontFamily: "inherit",
+      backgroundColor: "#ffffff",
+      color: "#1a202c",
+      boxSizing: "border-box",
+      outline: "none",
     },
   };
 
@@ -689,55 +692,61 @@ export default function ShulPayInvoicePage() {
                 </TabsList>
               </Tabs>
 
-              <form onSubmit={handleSubmit} className="space-y-3">
-                <div className="space-y-1">
-                  <Label className="text-xs">Cardholder Name</Label>
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div className="space-y-1.5">
+                  <Label className="text-sm font-medium text-muted-foreground">Cardholder Name</Label>
                   <Input
                     value={cardholderName}
                     onChange={(e) => setCardholderName(e.target.value)}
                     placeholder="Name on card"
+                    className="h-11 bg-muted/30 border-border/50 focus:border-primary/50"
                     required
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <Label className="text-xs">Card Number</Label>
+                <div className="space-y-1.5">
+                  <Label className="text-sm font-medium text-muted-foreground">Card Number</Label>
                   {account && (
-                    <IField
-                      ref={cardFieldRef}
-                      type="card"
-                      account={account}
-                      options={iFieldOptions}
-                      onToken={handleCardToken}
-                      onUpdate={handleCardUpdate}
-                      onLoad={() => setCardFieldReady(true)}
-                    />
+                    <div className="rounded-lg overflow-hidden border border-border/50 bg-muted/30">
+                      <IField
+                        ref={cardFieldRef}
+                        type="card"
+                        account={account}
+                        options={iFieldOptions}
+                        onToken={handleCardToken}
+                        onUpdate={handleCardUpdate}
+                        onLoad={() => setCardFieldReady(true)}
+                      />
+                    </div>
                   )}
                   {cardIssuer && (
-                    <p className="text-xs text-muted-foreground capitalize">{cardIssuer}</p>
+                    <p className="text-xs text-muted-foreground capitalize mt-1">{cardIssuer}</p>
                   )}
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <Label className="text-xs">CVV</Label>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label className="text-sm font-medium text-muted-foreground">CVV</Label>
                     {account && (
-                      <IField
-                        ref={cvvFieldRef}
-                        type="cvv"
-                        account={account}
-                        options={iFieldOptions}
-                        onToken={handleCvvToken}
-                        onLoad={() => setCvvFieldReady(true)}
-                      />
+                      <div className="rounded-lg overflow-hidden border border-border/50 bg-muted/30">
+                        <IField
+                          ref={cvvFieldRef}
+                          type="cvv"
+                          account={account}
+                          options={iFieldOptions}
+                          onToken={handleCvvToken}
+                          onLoad={() => setCvvFieldReady(true)}
+                        />
+                      </div>
                     )}
                   </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">ZIP Code</Label>
+                  <div className="space-y-1.5">
+                    <Label className="text-sm font-medium text-muted-foreground">ZIP Code</Label>
                     <Input
                       value={zip}
                       onChange={(e) => setZip(e.target.value)}
                       placeholder="12345"
+                      className="h-11 bg-muted/30 border-border/50 focus:border-primary/50"
                       maxLength={10}
                       required
                     />
@@ -752,7 +761,7 @@ export default function ShulPayInvoicePage() {
                       checked={saveCard}
                       onCheckedChange={(checked) => setSaveCard(checked === true)}
                     />
-                    <label htmlFor="save-card" className="text-sm">
+                    <label htmlFor="save-card" className="text-sm text-muted-foreground">
                       Save card for future payments
                     </label>
                   </div>
@@ -760,7 +769,7 @@ export default function ShulPayInvoicePage() {
 
                 <Button
                   type="submit"
-                  className="w-full h-12 text-lg mt-4"
+                  className="w-full h-12 text-lg font-semibold mt-4"
                   disabled={submitting || !cardFieldReady || !cvvFieldReady}
                 >
                   {submitting ? (
@@ -778,8 +787,8 @@ export default function ShulPayInvoicePage() {
                   )}
                 </Button>
 
-                <p className="text-xs text-center text-muted-foreground">
-                  <Lock className="inline h-3 w-3 mr-1" />
+                <p className="text-xs text-center text-muted-foreground flex items-center justify-center gap-1">
+                  <Lock className="h-3 w-3" />
                   Secure payment processed by Cardknox
                 </p>
               </form>
