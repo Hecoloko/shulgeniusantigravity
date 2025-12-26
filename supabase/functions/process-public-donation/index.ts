@@ -57,35 +57,61 @@ serve(async (req) => {
     // Find or create person record using service role (bypasses RLS)
     let personId: string;
     
-    const { data: existingPerson } = await supabase
+    // Use ilike for case-insensitive email matching to handle the unique constraint
+    const { data: existingPerson, error: findError } = await supabase
       .from('people')
       .select('id')
       .eq('shul_id', shul_id)
-      .eq('email', email.toLowerCase())
-      .single();
+      .ilike('email', email.trim())
+      .maybeSingle();
+
+    if (findError) {
+      console.error("Error finding person:", findError);
+    }
 
     if (existingPerson) {
       personId = existingPerson.id;
       console.log("Found existing person:", personId);
     } else {
+      // Try to insert, but handle duplicate key gracefully
       const { data: newPerson, error: personError } = await supabase
         .from('people')
         .insert({
           shul_id: shul_id,
           first_name: first_name,
           last_name: last_name,
-          email: email.toLowerCase(),
+          email: email.toLowerCase().trim(),
           phone: phone || null,
         })
         .select('id')
         .single();
 
       if (personError) {
-        console.error("Person creation error:", personError);
-        throw new Error("Failed to create donor record");
+        // If duplicate key error, try to find the existing person again
+        if (personError.code === '23505') {
+          console.log("Duplicate detected, fetching existing person...");
+          const { data: retryPerson } = await supabase
+            .from('people')
+            .select('id')
+            .eq('shul_id', shul_id)
+            .ilike('email', email.trim())
+            .maybeSingle();
+          
+          if (retryPerson) {
+            personId = retryPerson.id;
+            console.log("Found existing person on retry:", personId);
+          } else {
+            console.error("Person creation error:", personError);
+            throw new Error("Failed to create donor record");
+          }
+        } else {
+          console.error("Person creation error:", personError);
+          throw new Error("Failed to create donor record");
+        }
+      } else {
+        personId = newPerson.id;
+        console.log("Created new person:", personId);
       }
-      personId = newPerson.id;
-      console.log("Created new person:", personId);
     }
 
     // Create invoice
