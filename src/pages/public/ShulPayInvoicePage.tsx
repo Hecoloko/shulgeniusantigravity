@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useOutletContext, useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import IField from "@cardknox/react-ifields";
@@ -78,8 +78,6 @@ export default function ShulPayInvoicePage() {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("credit_card");
 
   // Payment form
-  const [cardToken, setCardToken] = useState("");
-  const [cvvToken, setCvvToken] = useState("");
   const [cardIssuer, setCardIssuer] = useState("");
   const [cardFieldReady, setCardFieldReady] = useState(false);
   const [cvvFieldReady, setCvvFieldReady] = useState(false);
@@ -95,6 +93,10 @@ export default function ShulPayInvoicePage() {
 
   const cardFieldRef = useRef<any>(null);
   const cvvFieldRef = useRef<any>(null);
+  
+  // Token resolver refs for promise-based flow
+  const cardTokenResolverRef = useRef<((token: string) => void) | null>(null);
+  const cvvTokenResolverRef = useRef<((token: string) => void) | null>(null);
 
   useEffect(() => {
     if (invoiceId && shul?.id) {
@@ -327,33 +329,95 @@ export default function ShulPayInvoicePage() {
     enableLogging: false,
     autoFormat: true,
     autoFormatSeparator: " ",
+    placeholder: "",
     iFieldstyle: {
       width: "100%",
-      height: "42px",
-      border: "1px solid #e2e8f0",
-      borderRadius: "8px",
-      padding: "0 14px",
+      height: "44px",
+      maxHeight: "44px",
+      boxSizing: "border-box" as const,
+      border: "none",
+      borderRadius: "0",
+      padding: "10px 14px",
       fontSize: "15px",
       fontFamily: "inherit",
-      backgroundColor: "#ffffff",
-      color: "#1a202c",
-      boxSizing: "border-box",
+      backgroundColor: "transparent",
+      color: "inherit",
       outline: "none",
+      overflow: "hidden",
+      resize: "none",
+      whiteSpace: "nowrap",
+      lineHeight: "24px",
     },
   };
 
-  const handleCardToken = (data: TokenData) => {
-    setCardToken(data.xToken);
-  };
+  const handleCardToken = useCallback((data: TokenData) => {
+    console.log("Card token received:", data.xToken ? "yes" : "no");
+    if (cardTokenResolverRef.current && data.xToken) {
+      cardTokenResolverRef.current(data.xToken);
+      cardTokenResolverRef.current = null;
+    }
+  }, []);
 
-  const handleCvvToken = (data: TokenData) => {
-    setCvvToken(data.xToken);
-  };
+  const handleCvvToken = useCallback((data: TokenData) => {
+    console.log("CVV token received:", data.xToken ? "yes" : "no");
+    if (cvvTokenResolverRef.current && data.xToken) {
+      cvvTokenResolverRef.current(data.xToken);
+      cvvTokenResolverRef.current = null;
+    }
+  }, []);
 
-  const handleCardUpdate = (data: any) => {
+  const handleCardUpdate = useCallback((data: any) => {
     if (data.issuer) {
       setCardIssuer(data.issuer);
     }
+  }, []);
+
+  const getCardToken = (): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      if (!cardFieldRef.current) {
+        reject(new Error("Card field not ready"));
+        return;
+      }
+
+      cardTokenResolverRef.current = resolve;
+
+      const timeout = setTimeout(() => {
+        cardTokenResolverRef.current = null;
+        reject(new Error("Card tokenization timed out"));
+      }, 10000);
+
+      const originalResolver = cardTokenResolverRef.current;
+      cardTokenResolverRef.current = (token: string) => {
+        clearTimeout(timeout);
+        if (originalResolver) originalResolver(token);
+      };
+
+      cardFieldRef.current.getToken();
+    });
+  };
+
+  const getCvvToken = (): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      if (!cvvFieldRef.current) {
+        reject(new Error("CVV field not ready"));
+        return;
+      }
+
+      cvvTokenResolverRef.current = resolve;
+
+      const timeout = setTimeout(() => {
+        cvvTokenResolverRef.current = null;
+        reject(new Error("CVV tokenization timed out"));
+      }, 10000);
+
+      const originalResolver = cvvTokenResolverRef.current;
+      cvvTokenResolverRef.current = (token: string) => {
+        clearTimeout(timeout);
+        if (originalResolver) originalResolver(token);
+      };
+
+      cvvFieldRef.current.getToken();
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -376,28 +440,28 @@ export default function ShulPayInvoicePage() {
       return;
     }
 
-    if (!cardholderName || !zip) {
-      toast.error("Please fill in cardholder name and ZIP code");
+    if (!cardholderName.trim()) {
+      toast.error("Please enter cardholder name");
+      return;
+    }
+
+    if (!zip.trim()) {
+      toast.error("Please enter ZIP code");
       return;
     }
 
     setSubmitting(true);
 
     try {
-      // Get tokens
-      if (cardFieldRef.current) {
-        cardFieldRef.current.getToken();
-      }
-      if (cvvFieldRef.current) {
-        cvvFieldRef.current.getToken();
-      }
+      console.log("Starting tokenization...");
 
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+      // Get tokens using promise-based approach
+      const [cardToken, cvvToken] = await Promise.all([getCardToken(), getCvvToken()]);
+
+      console.log("Tokens received, processing payment...");
 
       if (!cardToken) {
-        toast.error("Unable to process card. Please try again.");
-        setSubmitting(false);
-        return;
+        throw new Error("Failed to tokenize card");
       }
 
       const paymentAmount = customAmount ?? (invoice.balance_due || invoice.total_amount || 0);
@@ -411,9 +475,9 @@ export default function ShulPayInvoicePage() {
             amount: paymentAmount,
             processor_account_id: processorInfo.id,
             payment_token: cardToken,
-            cvv_token: cvvToken,
-            name: cardholderName,
-            zip: zip,
+            cvv_token: cvvToken || "",
+            name: cardholderName.trim(),
+            zip: zip.trim(),
             campaign_id: invoice.items[0]?.campaign_id || null,
             save_card: saveCard,
             notes: notes || undefined,
@@ -707,7 +771,7 @@ export default function ShulPayInvoicePage() {
                 <div className="space-y-1.5">
                   <Label className="text-sm font-medium text-muted-foreground">Card Number</Label>
                   {account && (
-                    <div className="rounded-lg overflow-hidden border border-border/50 bg-muted/30">
+                    <div className="rounded-md overflow-hidden border border-border bg-background h-11">
                       <IField
                         ref={cardFieldRef}
                         type="card"
@@ -715,12 +779,18 @@ export default function ShulPayInvoicePage() {
                         options={iFieldOptions}
                         onToken={handleCardToken}
                         onUpdate={handleCardUpdate}
-                        onLoad={() => setCardFieldReady(true)}
+                        onLoad={() => {
+                          console.log("Card field loaded");
+                          setCardFieldReady(true);
+                        }}
+                        onError={(error: any) => {
+                          console.error("Card iField error:", error);
+                        }}
                       />
                     </div>
                   )}
                   {cardIssuer && (
-                    <p className="text-xs text-muted-foreground capitalize mt-1">{cardIssuer}</p>
+                    <p className="text-xs text-muted-foreground capitalize mt-1">Card type: {cardIssuer}</p>
                   )}
                 </div>
 
@@ -728,14 +798,21 @@ export default function ShulPayInvoicePage() {
                   <div className="space-y-1.5">
                     <Label className="text-sm font-medium text-muted-foreground">CVV</Label>
                     {account && (
-                      <div className="rounded-lg overflow-hidden border border-border/50 bg-muted/30">
+                      <div className="rounded-md overflow-hidden border border-border bg-background h-11">
                         <IField
                           ref={cvvFieldRef}
                           type="cvv"
                           account={account}
                           options={iFieldOptions}
+                          issuer={cardIssuer}
                           onToken={handleCvvToken}
-                          onLoad={() => setCvvFieldReady(true)}
+                          onLoad={() => {
+                            console.log("CVV field loaded");
+                            setCvvFieldReady(true);
+                          }}
+                          onError={(error: any) => {
+                            console.error("CVV iField error:", error);
+                          }}
                         />
                       </div>
                     )}
@@ -746,7 +823,7 @@ export default function ShulPayInvoicePage() {
                       value={zip}
                       onChange={(e) => setZip(e.target.value)}
                       placeholder="12345"
-                      className="h-11 bg-muted/30 border-border/50 focus:border-primary/50"
+                      className="h-11"
                       maxLength={10}
                       required
                     />
