@@ -1,12 +1,12 @@
 import { useState, useEffect } from "react";
-import { useParams, Link, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useParams, Link, Outlet, useLocation } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Menu, X, Calendar, MapPin, LogIn, Heart, FileText, Home, LogOut, LayoutDashboard } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import type { User } from "@supabase/supabase-js";
-import { getTenantSlugFromUrl, buildTenantUrl } from "@/hooks/useTenantRouting";
+import { getTenantSlugFromUrl } from "@/hooks/useTenantRouting";
 
 interface ShulData {
   id: string;
@@ -25,20 +25,27 @@ interface ShulData {
 export default function ShulPublicLayout() {
   const { slug: pathSlug } = useParams<{ slug: string }>();
   const location = useLocation();
-  const navigate = useNavigate();
   const [shul, setShul] = useState<ShulData | null>(null);
   const [loading, setLoading] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   
-  // Get slug from subdomain or path
   const slug = getTenantSlugFromUrl() || pathSlug;
+
+  // Track scroll for header background
+  useEffect(() => {
+    const handleScroll = () => {
+      setScrolled(window.scrollY > 50);
+    };
+    window.addEventListener('scroll', handleScroll);
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
 
   useEffect(() => {
     fetchShul();
     
-    // Set up auth state listener
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (event, session) => {
         setUser(session?.user ?? null);
@@ -52,7 +59,6 @@ export default function ShulPublicLayout() {
       }
     );
     
-    // Check existing session
     supabase.auth.getSession().then(({ data: { session } }) => {
       setUser(session?.user ?? null);
     });
@@ -60,7 +66,6 @@ export default function ShulPublicLayout() {
     return () => subscription.unsubscribe();
   }, [slug]);
   
-  // Check admin role when shul is loaded
   useEffect(() => {
     if (user && shul?.id) {
       checkAdminRole(user.id, shul.id);
@@ -104,7 +109,7 @@ export default function ShulPublicLayout() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
+      <div className="min-h-screen flex items-center justify-center bg-background shul-public-theme">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
       </div>
     );
@@ -112,9 +117,9 @@ export default function ShulPublicLayout() {
 
   if (!shul) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
+      <div className="min-h-screen flex items-center justify-center bg-background shul-public-theme">
         <div className="text-center">
-          <h1 className="text-2xl font-bold mb-2">Shul Not Found</h1>
+          <h1 className="text-2xl font-bold mb-2 text-foreground">Shul Not Found</h1>
           <p className="text-muted-foreground">The shul you're looking for doesn't exist.</p>
           <Link to="/" className="text-primary hover:underline mt-4 inline-block">
             Go to Homepage
@@ -124,16 +129,13 @@ export default function ShulPublicLayout() {
     );
   }
 
-  // Get public pages settings
   const publicPages = shul?.settings?.publicPages || {};
-  const donationsEnabled = publicPages.enableDonations !== false; // Default to true for donations
+  const donationsEnabled = publicPages.enableDonations !== false;
   const membershipEnabled = publicPages.enableMembership === true;
 
   const navItems = [
     { to: `/s/${slug}`, label: "Home", icon: Home, show: true },
     { to: `/s/${slug}/schedule`, label: "Schedule", icon: Calendar, show: true },
-    { to: `/s/${slug}#location`, label: "Location", icon: MapPin, show: true },
-    { to: `/s/${slug}/login`, label: "My Account", icon: LogIn, show: membershipEnabled },
     { to: `/s/${slug}/donate`, label: "Donate", icon: Heart, show: donationsEnabled },
     { to: `/s/${slug}/forms`, label: "Forms", icon: FileText, show: true },
   ].filter(item => item.show);
@@ -141,21 +143,31 @@ export default function ShulPublicLayout() {
   const isActive = (path: string) => location.pathname === path;
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="min-h-screen bg-background flex flex-col shul-public-theme">
       {/* Header */}
-      <header className="bg-primary text-primary-foreground sticky top-0 z-50 shadow-lg">
+      <header 
+        className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
+          scrolled 
+            ? 'bg-background/80 backdrop-blur-lg border-b border-border/50 shadow-lg shadow-black/5' 
+            : 'bg-transparent'
+        }`}
+      >
         <div className="container mx-auto px-4">
           <div className="flex items-center justify-between h-16">
             {/* Logo & Name */}
-            <Link to={`/s/${slug}`} className="flex items-center gap-3">
+            <Link to={`/s/${slug}`} className="flex items-center gap-3 group">
               {shul.logo_url ? (
-                <img src={shul.logo_url} alt={shul.name} className="h-10 w-10 rounded-full object-cover" />
+                <img 
+                  src={shul.logo_url} 
+                  alt={shul.name} 
+                  className="h-10 w-10 rounded-full object-cover ring-2 ring-border/50 group-hover:ring-primary/50 transition-all" 
+                />
               ) : (
-                <div className="h-10 w-10 rounded-full bg-primary-foreground/20 flex items-center justify-center">
-                  <span className="text-lg font-bold">{shul.name.charAt(0)}</span>
+                <div className="h-10 w-10 rounded-full bg-primary/20 flex items-center justify-center ring-2 ring-border/50 group-hover:ring-primary/50 transition-all">
+                  <span className="text-lg font-bold text-primary">{shul.name.charAt(0)}</span>
                 </div>
               )}
-              <span className="font-bold text-lg hidden sm:block">{shul.name}</span>
+              <span className="font-semibold text-lg text-foreground hidden sm:block">{shul.name}</span>
             </Link>
 
             {/* Desktop Navigation */}
@@ -164,10 +176,10 @@ export default function ShulPublicLayout() {
                 <Link
                   key={item.to}
                   to={item.to}
-                  className={`px-4 py-2 rounded-md transition-colors flex items-center gap-2 ${
+                  className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${
                     isActive(item.to)
-                      ? "bg-primary-foreground/20 font-medium"
-                      : "hover:bg-primary-foreground/10"
+                      ? "bg-primary/10 text-primary"
+                      : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
                   }`}
                 >
                   <item.icon className="h-4 w-4" />
@@ -176,43 +188,43 @@ export default function ShulPublicLayout() {
               ))}
               
               {/* Auth buttons */}
-              {user ? (
-                <div className="flex items-center gap-1 ml-2 pl-2 border-l border-primary-foreground/20">
-                  {isAdmin && (
-                    <Link
-                      to="/dashboard"
-                      className="px-4 py-2 rounded-md transition-colors flex items-center gap-2 hover:bg-primary-foreground/10"
+              <div className="flex items-center gap-2 ml-4 pl-4 border-l border-border/50">
+                {user ? (
+                  <>
+                    {isAdmin && (
+                      <Link to="/dashboard">
+                        <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
+                          <LayoutDashboard className="h-4 w-4 mr-2" />
+                          Admin
+                        </Button>
+                      </Link>
+                    )}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={handleLogout}
+                      className="text-muted-foreground hover:text-foreground"
                     >
-                      <LayoutDashboard className="h-4 w-4" />
-                      Admin
-                    </Link>
-                  )}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleLogout}
-                    className="text-primary-foreground hover:bg-primary-foreground/10"
-                  >
-                    <LogOut className="h-4 w-4 mr-2" />
-                    Logout
-                  </Button>
-                </div>
-              ) : (
-                <Link
-                  to={`/s/${slug}/login`}
-                  className="px-4 py-2 rounded-md transition-colors flex items-center gap-2 hover:bg-primary-foreground/10 ml-2 pl-2 border-l border-primary-foreground/20"
-                >
-                  <LogIn className="h-4 w-4" />
-                  Login
-                </Link>
-              )}
+                      <LogOut className="h-4 w-4 mr-2" />
+                      Logout
+                    </Button>
+                  </>
+                ) : (
+                  <Link to={`/s/${slug}/login`}>
+                    <Button variant="outline" size="sm" className="border-border/50 hover:border-primary/50 hover:bg-primary/10">
+                      <LogIn className="h-4 w-4 mr-2" />
+                      Sign In
+                    </Button>
+                  </Link>
+                )}
+              </div>
             </nav>
 
             {/* Mobile Menu Button */}
             <Button
               variant="ghost"
               size="icon"
-              className="md:hidden text-primary-foreground hover:bg-primary-foreground/10"
+              className="md:hidden text-foreground"
               onClick={() => setMenuOpen(!menuOpen)}
             >
               {menuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
@@ -223,14 +235,12 @@ export default function ShulPublicLayout() {
         {/* Mobile Navigation Overlay */}
         {menuOpen && (
           <div className="fixed inset-0 z-50 md:hidden">
-            {/* Backdrop */}
             <div 
-              className="absolute inset-0 bg-black/50" 
+              className="absolute inset-0 bg-black/60 backdrop-blur-sm" 
               onClick={() => setMenuOpen(false)}
             />
-            {/* Menu Panel */}
-            <nav className="absolute top-0 left-0 right-0 bg-background shadow-lg">
-              <div className="flex items-center justify-between p-4 border-b">
+            <nav className="absolute top-0 left-0 right-0 bg-background border-b border-border shadow-xl">
+              <div className="flex items-center justify-between p-4 border-b border-border">
                 <span className="font-semibold text-foreground">{shul?.name}</span>
                 <Button
                   variant="ghost"
@@ -245,27 +255,26 @@ export default function ShulPublicLayout() {
                   key={item.to}
                   to={item.to}
                   onClick={() => setMenuOpen(false)}
-                  className={`flex items-center gap-3 px-4 py-4 text-foreground transition-colors border-b border-border ${
+                  className={`flex items-center gap-3 px-4 py-4 text-foreground transition-colors border-b border-border/50 ${
                     isActive(item.to)
-                      ? "bg-muted font-medium"
-                      : "hover:bg-muted"
+                      ? "bg-primary/10 text-primary"
+                      : "hover:bg-secondary/50"
                   }`}
                 >
-                  <item.icon className="h-5 w-5 text-muted-foreground" />
+                  <item.icon className="h-5 w-5" />
                   {item.label}
                 </Link>
               ))}
               
-              {/* Mobile Auth buttons */}
               {user ? (
                 <>
                   {isAdmin && (
                     <Link
                       to="/dashboard"
                       onClick={() => setMenuOpen(false)}
-                      className="flex items-center gap-3 px-4 py-4 text-foreground transition-colors border-b border-border hover:bg-muted"
+                      className="flex items-center gap-3 px-4 py-4 text-foreground transition-colors border-b border-border/50 hover:bg-secondary/50"
                     >
-                      <LayoutDashboard className="h-5 w-5 text-muted-foreground" />
+                      <LayoutDashboard className="h-5 w-5" />
                       Admin Dashboard
                     </Link>
                   )}
@@ -274,9 +283,9 @@ export default function ShulPublicLayout() {
                       handleLogout();
                       setMenuOpen(false);
                     }}
-                    className="flex items-center gap-3 px-4 py-4 text-foreground transition-colors border-b border-border hover:bg-muted w-full text-left"
+                    className="flex items-center gap-3 px-4 py-4 text-foreground transition-colors border-b border-border/50 hover:bg-secondary/50 w-full text-left"
                   >
-                    <LogOut className="h-5 w-5 text-muted-foreground" />
+                    <LogOut className="h-5 w-5" />
                     Logout
                   </button>
                 </>
@@ -284,10 +293,10 @@ export default function ShulPublicLayout() {
                 <Link
                   to={`/s/${slug}/login`}
                   onClick={() => setMenuOpen(false)}
-                  className="flex items-center gap-3 px-4 py-4 text-foreground transition-colors border-b border-border hover:bg-muted"
+                  className="flex items-center gap-3 px-4 py-4 text-foreground transition-colors border-b border-border/50 hover:bg-secondary/50"
                 >
-                  <LogIn className="h-5 w-5 text-muted-foreground" />
-                  Login
+                  <LogIn className="h-5 w-5" />
+                  Sign In
                 </Link>
               )}
             </nav>
@@ -301,31 +310,28 @@ export default function ShulPublicLayout() {
       </main>
 
       {/* Footer */}
-      <footer className="bg-muted border-t py-8">
+      <footer className="border-t border-border/50 py-12 bg-secondary/30">
         <div className="container mx-auto px-4">
-          <div className="flex flex-col md:flex-row justify-between items-center gap-4">
+          <div className="flex flex-col md:flex-row justify-between items-center gap-6">
             <div className="text-center md:text-left">
-              <h3 className="font-bold text-lg">{shul.name}</h3>
+              <h3 className="font-semibold text-lg text-foreground">{shul.name}</h3>
               {shul.address && (
-                <p className="text-sm text-muted-foreground flex items-center gap-1 justify-center md:justify-start">
+                <p className="text-sm text-muted-foreground flex items-center gap-2 justify-center md:justify-start mt-1">
                   <MapPin className="h-4 w-4" />
                   {shul.address}, {shul.city}, {shul.state} {shul.zip}
                 </p>
               )}
-              {shul.phone && (
-                <p className="text-sm text-muted-foreground">{shul.phone}</p>
-              )}
             </div>
-            <div className="flex gap-4">
+            {donationsEnabled && (
               <Link to={`/s/${slug}/donate`}>
-                <Button variant="default" className="bg-accent hover:bg-accent/90">
+                <Button className="bg-primary hover:bg-primary/90 text-primary-foreground">
                   <Heart className="h-4 w-4 mr-2" />
-                  Donate
+                  Support Us
                 </Button>
               </Link>
-            </div>
+            )}
           </div>
-          <div className="mt-6 pt-6 border-t text-center text-sm text-muted-foreground">
+          <div className="mt-8 pt-6 border-t border-border/50 text-center text-sm text-muted-foreground">
             Powered by ShulGenius
           </div>
         </div>
