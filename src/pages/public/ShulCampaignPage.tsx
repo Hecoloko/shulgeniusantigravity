@@ -39,6 +39,7 @@ const ShulCampaignPage = () => {
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [stats, setStats] = useState<CampaignStats>({ totalRaised: 0, donorCount: 0 });
   const [loading, setLoading] = useState(true);
+  const [campaignStatus, setCampaignStatus] = useState<'not_started' | 'active' | 'ended'>('active');
   const [timeRemaining, setTimeRemaining] = useState<{
     days: number;
     hours: number;
@@ -52,34 +53,67 @@ const ShulCampaignPage = () => {
     }
   }, [shul?.id, campaignId]);
 
-  // Countdown timer effect
+  // Countdown timer effect - handles start and end dates
   useEffect(() => {
-    if (!campaign?.end_date) return;
+    if (!campaign) return;
 
-    const endDate = new Date(campaign.end_date);
-    
+    const now = new Date();
+    const startDate = campaign.start_date ? new Date(campaign.start_date + 'T00:00:00') : null;
+    const endDate = campaign.end_date ? new Date(campaign.end_date + 'T23:59:59') : null;
+
     const updateCountdown = () => {
-      const now = new Date();
-      const diff = endDate.getTime() - now.getTime();
-      
-      if (diff <= 0) {
+      const currentTime = new Date();
+
+      // Check if campaign hasn't started yet
+      if (startDate && currentTime < startDate) {
+        setCampaignStatus('not_started');
+        const diff = startDate.getTime() - currentTime.getTime();
+        
+        const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+        const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+        const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+        const seconds = Math.floor((diff % (1000 * 60)) / 1000);
+        
+        setTimeRemaining({ days, hours, minutes, seconds });
+        return;
+      }
+
+      // Check if campaign has ended
+      if (endDate && currentTime > endDate) {
+        setCampaignStatus('ended');
         setTimeRemaining(null);
         return;
       }
 
-      const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-      const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-      const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-      const seconds = Math.floor((diff % (1000 * 60)) / 1000);
+      // Campaign is active - countdown to end
+      setCampaignStatus('active');
+      
+      if (endDate) {
+        const diff = endDate.getTime() - currentTime.getTime();
+        
+        if (diff <= 0) {
+          setCampaignStatus('ended');
+          setTimeRemaining(null);
+          return;
+        }
 
-      setTimeRemaining({ days, hours, minutes, seconds });
+        const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+        const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+        const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+        const seconds = Math.floor((diff % (1000 * 60)) / 1000);
+
+        setTimeRemaining({ days, hours, minutes, seconds });
+      } else {
+        // No end date - campaign runs indefinitely
+        setTimeRemaining(null);
+      }
     };
 
     updateCountdown();
     const interval = setInterval(updateCountdown, 1000);
 
     return () => clearInterval(interval);
-  }, [campaign?.end_date]);
+  }, [campaign?.start_date, campaign?.end_date]);
 
   const fetchCampaign = async () => {
     try {
@@ -173,7 +207,7 @@ const ShulCampaignPage = () => {
 
   const goalAmount = campaign.goal_amount || 0;
   const progressPercent = goalAmount > 0 ? Math.min((stats.totalRaised / goalAmount) * 100, 100) : 0;
-  const hasDeadline = !!campaign.end_date && timeRemaining !== null;
+  const hasCountdown = timeRemaining !== null;
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-background to-muted/20">
@@ -241,8 +275,54 @@ const ShulCampaignPage = () => {
               )}
             </div>
 
-            {/* Countdown Timer - Only show if has deadline */}
-            {hasDeadline && timeRemaining && (
+            {/* Campaign Status & Countdown */}
+            {campaignStatus === 'not_started' && hasCountdown && timeRemaining && (
+              <div className="mb-8">
+                <div className="flex items-center justify-center gap-2 text-amber-600 mb-3">
+                  <Clock className="h-5 w-5" />
+                  <span className="text-sm font-medium uppercase tracking-wider">Starts In</span>
+                </div>
+                
+                <div className="flex justify-center gap-3 md:gap-6">
+                  {timeRemaining.days > 0 && (
+                    <div className="text-center">
+                      <div className="text-3xl md:text-4xl font-bold text-amber-600">
+                        {timeRemaining.days}
+                      </div>
+                      <div className="text-xs uppercase tracking-wider text-muted-foreground">
+                        Days
+                      </div>
+                    </div>
+                  )}
+                  <div className="text-center">
+                    <div className="text-3xl md:text-4xl font-bold text-amber-600">
+                      {timeRemaining.hours.toString().padStart(2, '0')}
+                    </div>
+                    <div className="text-xs uppercase tracking-wider text-muted-foreground">
+                      Hours
+                    </div>
+                  </div>
+                  <div className="text-center">
+                    <div className="text-3xl md:text-4xl font-bold text-amber-600">
+                      {timeRemaining.minutes.toString().padStart(2, '0')}
+                    </div>
+                    <div className="text-xs uppercase tracking-wider text-muted-foreground">
+                      Minutes
+                    </div>
+                  </div>
+                  <div className="text-center">
+                    <div className="text-3xl md:text-4xl font-bold text-amber-600">
+                      {timeRemaining.seconds.toString().padStart(2, '0')}
+                    </div>
+                    <div className="text-xs uppercase tracking-wider text-muted-foreground">
+                      Seconds
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {campaignStatus === 'active' && hasCountdown && timeRemaining && (
               <div className="mb-8">
                 <div className="flex items-center justify-center gap-2 text-muted-foreground mb-3">
                   <Clock className="h-5 w-5" />
@@ -285,6 +365,14 @@ const ShulCampaignPage = () => {
                     </div>
                   </div>
                 </div>
+              </div>
+            )}
+
+            {campaignStatus === 'ended' && (
+              <div className="mb-8 text-center p-6 bg-muted/30 rounded-xl border border-border">
+                <Heart className="h-8 w-8 mx-auto text-primary mb-2" />
+                <p className="text-lg font-semibold text-foreground">Campaign Ended</p>
+                <p className="text-muted-foreground">All donations are welcome!</p>
               </div>
             )}
 
