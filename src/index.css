@@ -95,6 +95,47 @@ All colors MUST be HSL.
     --sidebar-border: 220 25% 18%;
     --sidebar-ring: 40 85% 55%;
   }
+
+  /* Shul Public Pages - Dark Theme Override */
+  .shul-public-theme {
+    --background: 240 10% 4%;
+    --foreground: 0 0% 95%;
+
+    --card: 240 10% 7%;
+    --card-foreground: 0 0% 95%;
+
+    --popover: 240 10% 7%;
+    --popover-foreground: 0 0% 95%;
+
+    --primary: 270 65% 55%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 240 10% 12%;
+    --secondary-foreground: 0 0% 90%;
+
+    --muted: 240 10% 15%;
+    --muted-foreground: 240 5% 60%;
+
+    --accent: 270 65% 55%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 62.8% 50%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 240 10% 15%;
+    --input: 240 10% 15%;
+    --ring: 270 65% 55%;
+
+    /* Purple gradients for Linkify-style */
+    --gradient-primary: linear-gradient(135deg, hsl(270 65% 45%), hsl(270 65% 60%));
+    --gradient-accent: linear-gradient(135deg, hsl(270 65% 55%), hsl(290 60% 50%));
+    --gradient-hero: linear-gradient(180deg, hsl(240 10% 6%), hsl(240 10% 4%));
+    --gradient-text: linear-gradient(90deg, hsl(270 65% 55%), hsl(300 60% 60%));
+    
+    --shadow-elegant: 0 10px 40px -10px hsl(270 65% 55% / 0.25);
+    --shadow-glow: 0 0 40px hsl(270 65% 55% / 0.3);
+    --shadow-card: 0 0 0 1px hsl(240 10% 15%), 0 4px 20px hsl(0 0% 0% / 0.3);
+  }
 }
 
 @layer base {
@@ -104,5 +145,48 @@ All colors MUST be HSL.
 
   body {
     @apply bg-background text-foreground;
+  }
+}
+
+/* Grid pattern background for Shul public pages */
+@layer utilities {
+  .bg-grid-pattern {
+    background-image: 
+      linear-gradient(hsl(240 10% 15% / 0.5) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(240 10% 15% / 0.5) 1px, transparent 1px);
+    background-size: 80px 80px;
+  }
+
+  .bg-grid-pattern-subtle {
+    background-image: 
+      linear-gradient(hsl(240 10% 15% / 0.3) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(240 10% 15% / 0.3) 1px, transparent 1px);
+    background-size: 60px 60px;
+  }
+
+  .text-gradient-purple {
+    background: linear-gradient(90deg, hsl(270 65% 55%), hsl(300 60% 60%));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .glow-purple {
+    box-shadow: 0 0 40px hsl(270 65% 55% / 0.4), 0 0 80px hsl(270 65% 55% / 0.2);
+  }
+
+  .glow-border {
+    position: relative;
+  }
+
+  .glow-border::before {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    background: linear-gradient(135deg, hsl(270 65% 55%), hsl(290 60% 50%));
+    border-radius: inherit;
+    z-index: -1;
+    opacity: 0.5;
+    filter: blur(8px);
   }
 }
