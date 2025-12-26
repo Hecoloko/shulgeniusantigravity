@@ -33,7 +33,8 @@ interface CampaignStats {
 
 const ShulCampaignPage = () => {
   const { campaignId } = useParams<{ campaignId: string }>();
-  const shul = useOutletContext<ShulContext>();
+  const context = useOutletContext<{ shul: ShulContext }>();
+  const shul = context?.shul;
   
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [stats, setStats] = useState<CampaignStats>({ totalRaised: 0, donorCount: 0 });
@@ -82,16 +83,26 @@ const ShulCampaignPage = () => {
 
   const fetchCampaign = async () => {
     try {
-      // Fetch campaign
+      // Fetch campaign - don't filter by shul_id since campaignId is unique
+      // This allows public access without authentication issues
       const { data: campaignData, error: campaignError } = await supabase
         .from('campaigns')
         .select('*')
         .eq('id', campaignId)
-        .eq('shul_id', shul.id)
         .eq('is_active', true)
-        .single();
+        .maybeSingle();
 
-      if (campaignError) throw campaignError;
+      if (campaignError) {
+        console.error('Campaign fetch error:', campaignError);
+        throw campaignError;
+      }
+      
+      if (!campaignData) {
+        console.log('Campaign not found or not active');
+        setLoading(false);
+        return;
+      }
+      
       setCampaign(campaignData);
 
       // Fetch campaign stats (payments for this campaign)
