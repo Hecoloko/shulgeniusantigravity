@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useOutletContext } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import IField from "@cardknox/react-ifields";
@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Loader2, Heart, CreditCard, Lock, CheckCircle } from "lucide-react";
+import { Loader2, CreditCard, Lock, CheckCircle } from "lucide-react";
 import { toast } from "sonner";
 
 interface ShulContext {
@@ -74,13 +74,13 @@ export default function ShulDonatePage() {
   const [selectedCampaign, setSelectedCampaign] = useState("");
   const [amount, setAmount] = useState("");
   const [paymentType, setPaymentType] = useState("one_time");
-  
+
   // Recurring options
   const [frequency, setFrequency] = useState("monthly");
   const [duration, setDuration] = useState("indefinitely");
   const [customDuration, setCustomDuration] = useState("12");
   const [customDurationFrequency, setCustomDurationFrequency] = useState("monthly");
-  
+
   // Installment options
   const [installmentDuration, setInstallmentDuration] = useState("3");
   const [customInstallments, setCustomInstallments] = useState("6");
@@ -105,24 +105,33 @@ export default function ShulDonatePage() {
   const cardFieldRef = useRef<any>(null);
   const cvvFieldRef = useRef<any>(null);
 
+  // Promise-based token retrieval to avoid timing bugs
+  const cardTokenResolverRef = useRef<((token: string) => void) | null>(null);
+  const cvvTokenResolverRef = useRef<((token: string) => void) | null>(null);
+
   useEffect(() => {
     if (shul?.id) {
       fetchData();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shul?.id]);
+
+  useEffect(() => {
+    // defensive cleanup
+    return () => {
+      cardTokenResolverRef.current = null;
+      cvvTokenResolverRef.current = null;
+    };
+  }, []);
 
   const fetchData = async () => {
     const [campaignsRes, processorsRes] = await Promise.all([
+      supabase.from("campaigns").select("id, name, description").eq("shul_id", shul.id).eq("is_active", true),
       supabase
-        .from('campaigns')
-        .select('id, name, description')
-        .eq('shul_id', shul.id)
-        .eq('is_active', true),
-      supabase
-        .from('processor_accounts')
-        .select('id, account_name, processor_id')
-        .eq('shul_id', shul.id)
-        .eq('is_active', true),
+        .from("processor_accounts")
+        .select("id, account_name, processor_id")
+        .eq("shul_id", shul.id)
+        .eq("is_active", true),
     ]);
 
     if (campaignsRes.data) {
@@ -131,10 +140,12 @@ export default function ShulDonatePage() {
         setSelectedCampaign(campaignsRes.data[0].id);
       }
     }
+
     if (processorsRes.data && processorsRes.data.length > 0) {
       setProcessors(processorsRes.data);
       fetchSolaConfig(processorsRes.data[0].id);
     }
+
     setLoading(false);
   };
 
@@ -142,71 +153,129 @@ export default function ShulDonatePage() {
     try {
       // SECURITY: Use sola-config edge function which only returns iFields key
       // This ensures the Transaction Key (xKey) never reaches the browser
-      const { data, error } = await supabase.functions.invoke('sola-config', {
-        body: { processor_account_id: processorId }
+      const { data, error } = await supabase.functions.invoke("sola-config", {
+        body: { processor_account_id: processorId },
       });
 
       if (error) throw error;
-      
+
       if (data?.ifieldsKey) {
         setSolaConfig(data);
       }
     } catch (error: any) {
-      console.error('Error fetching Sola config:', error);
+      console.error("Error fetching Sola config:", error);
     }
   };
 
   // Account configuration for iFields - uses only the iFields key
-  const account = solaConfig ? {
-    xKey: solaConfig.ifieldsKey,
-    xSoftwareName: solaConfig.softwareName,
-    xSoftwareVersion: solaConfig.softwareVersion,
-  } : null;
+  const account = solaConfig
+    ? {
+        xKey: solaConfig.ifieldsKey,
+        xSoftwareName: solaConfig.softwareName,
+        xSoftwareVersion: solaConfig.softwareVersion,
+      }
+    : null;
 
+  /**
+   * Make iFields look like shadcn Input:
+   * - wrapper provides border/padding/ring
+   * - iField itself is transparent and fills wrapper
+   */
   const iFieldOptions = {
     enableLogging: false,
     autoFormat: true,
     autoFormatSeparator: " ",
+    placeholder: "",
     iFieldstyle: {
       width: "100%",
-      height: "42px",
-      border: "1px solid #e2e8f0",
-      borderRadius: "8px",
-      padding: "0 14px",
-      fontSize: "15px",
+      height: "100%",
+      maxHeight: "100%",
+      boxSizing: "border-box" as const,
+      border: "none",
+      borderRadius: "0",
+      padding: "0",
+      fontSize: "14px",
       fontFamily: "inherit",
-      backgroundColor: "#ffffff",
-      color: "#1a202c",
-      boxSizing: "border-box",
+      backgroundColor: "transparent",
+      color: "inherit",
       outline: "none",
+      overflow: "hidden",
+      resize: "none",
+      whiteSpace: "nowrap",
+      lineHeight: "20px",
     },
   };
 
-  const handleCardToken = (data: TokenData) => {
-    setCardToken(data.xToken);
-  };
-
-  const handleCvvToken = (data: TokenData) => {
-    setCvvToken(data.xToken);
-  };
-
-  const handleCardUpdate = (data: any) => {
-    if (data.issuer) {
-      setCardIssuer(data.issuer);
+  const handleCardToken = useCallback((data: TokenData) => {
+    if (data?.xToken) {
+      setCardToken(data.xToken);
+      if (cardTokenResolverRef.current) {
+        cardTokenResolverRef.current(data.xToken);
+        cardTokenResolverRef.current = null;
+      }
     }
+  }, []);
+
+  const handleCvvToken = useCallback((data: TokenData) => {
+    if (data?.xToken) {
+      setCvvToken(data.xToken);
+      if (cvvTokenResolverRef.current) {
+        cvvTokenResolverRef.current(data.xToken);
+        cvvTokenResolverRef.current = null;
+      }
+    }
+  }, []);
+
+  const handleCardUpdate = useCallback((data: any) => {
+    if (data?.issuer) setCardIssuer(data.issuer);
+  }, []);
+
+  const getCardToken = (): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      if (!cardFieldRef.current) return reject(new Error("Card field not ready"));
+
+      const timeout = setTimeout(() => {
+        cardTokenResolverRef.current = null;
+        reject(new Error("Card tokenization timed out"));
+      }, 10000);
+
+      cardTokenResolverRef.current = (token: string) => {
+        clearTimeout(timeout);
+        resolve(token);
+      };
+
+      cardFieldRef.current.getToken();
+    });
+  };
+
+  const getCvvToken = (): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      if (!cvvFieldRef.current) return reject(new Error("CVV field not ready"));
+
+      const timeout = setTimeout(() => {
+        cvvTokenResolverRef.current = null;
+        reject(new Error("CVV tokenization timed out"));
+      }, 10000);
+
+      cvvTokenResolverRef.current = (token: string) => {
+        clearTimeout(timeout);
+        resolve(token);
+      };
+
+      cvvFieldRef.current.getToken();
+    });
   };
 
   const getPaymentPerInstallment = () => {
     if (!amount) return "0.00";
-    const numInstallments = installmentDuration === "custom" 
-      ? parseInt(customInstallments) || 1 
-      : parseInt(installmentDuration);
+    const numInstallments =
+      installmentDuration === "custom" ? parseInt(customInstallments) || 1 : parseInt(installmentDuration);
     return (parseFloat(amount) / numInstallments).toFixed(2);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (!selectedCampaign || !amount || !firstName || !lastName || !email) {
       toast.error("Please fill in all required fields");
       return;
@@ -222,64 +291,58 @@ export default function ShulDonatePage() {
       return;
     }
 
+    // prevent "timing" issues with old tokens
+    setCardToken("");
+    setCvvToken("");
+
     setSubmitting(true);
 
     try {
-      if (cardFieldRef.current) {
-        cardFieldRef.current.getToken();
-      }
-      if (cvvFieldRef.current) {
-        cvvFieldRef.current.getToken();
-      }
+      // tokenization (reliable)
+      const [cardTok, cvvTok] = await Promise.all([getCardToken(), getCvvToken()]);
 
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-
-      if (!cardToken) {
+      if (!cardTok) {
         toast.error("Unable to process card. Please try again.");
-        setSubmitting(false);
         return;
       }
 
-      const campaignName = campaigns.find(c => c.id === selectedCampaign)?.name || 'General';
+      const campaignName = campaigns.find((c) => c.id === selectedCampaign)?.name || "General";
       const donationAmount = parseFloat(amount);
 
-      // Process donation via public edge function (handles person/invoice creation with service role)
-      const { data: paymentResult, error: paymentError } = await supabase.functions.invoke(
-        "process-public-donation",
-        {
-          body: {
-            shul_id: shul.id,
-            first_name: firstName,
-            last_name: lastName,
-            email: email.toLowerCase(),
-            phone: phone || null,
-            amount: donationAmount,
-            campaign_id: selectedCampaign,
-            campaign_name: campaignName,
-            processor_account_id: processors[0].id,
-            payment_token: cardToken,
-            cvv_token: cvvToken,
-            cardholder_name: cardholderName,
-            zip: zip,
-            payment_type: paymentType,
-            frequency: paymentType === 'recurring' ? frequency : null,
-            duration: paymentType === 'recurring' ? (duration === 'custom' ? customDuration : duration) : null,
-            installments: paymentType === 'installments' ? (installmentDuration === 'custom' ? customInstallments : installmentDuration) : null,
-          },
-        }
-      );
+      const { data: paymentResult, error: paymentError } = await supabase.functions.invoke("process-public-donation", {
+        body: {
+          shul_id: shul.id,
+          first_name: firstName,
+          last_name: lastName,
+          email: email.toLowerCase(),
+          phone: phone || null,
+          amount: donationAmount,
+          campaign_id: selectedCampaign,
+          campaign_name: campaignName,
+          processor_account_id: processors[0].id,
+          payment_token: cardTok,
+          cvv_token: cvvTok,
+          cardholder_name: cardholderName,
+          zip: zip,
+          payment_type: paymentType,
+          frequency: paymentType === "recurring" ? frequency : null,
+          duration: paymentType === "recurring" ? (duration === "custom" ? customDuration : duration) : null,
+          installments:
+            paymentType === "installments"
+              ? installmentDuration === "custom"
+                ? customInstallments
+                : installmentDuration
+              : null,
+        },
+      });
 
       if (paymentError) throw paymentError;
-
-      if (!paymentResult?.success) {
-        throw new Error(paymentResult?.error || "Payment failed");
-      }
+      if (!paymentResult?.success) throw new Error(paymentResult?.error || "Payment failed");
 
       setPaymentSuccess(true);
       toast.success("Thank you for your donation!");
-
     } catch (error: any) {
-      console.error('Donation error:', error);
+      console.error("Donation error:", error);
       toast.error(error.message || "Failed to process donation");
     } finally {
       setSubmitting(false);
@@ -305,21 +368,21 @@ export default function ShulDonatePage() {
               <p className="text-muted-foreground mb-2">
                 Your donation of ${parseFloat(amount).toFixed(2)} has been processed successfully.
               </p>
-              <p className="text-sm text-muted-foreground mb-6">
-                A receipt has been sent to {email}
-              </p>
-              <Button onClick={() => {
-                setPaymentSuccess(false);
-                setAmount("");
-                setFirstName("");
-                setLastName("");
-                setEmail("");
-                setPhone("");
-                setCardholderName("");
-                setZip("");
-                setCardToken("");
-                setCvvToken("");
-              }}>
+              <p className="text-sm text-muted-foreground mb-6">A receipt has been sent to {email}</p>
+              <Button
+                onClick={() => {
+                  setPaymentSuccess(false);
+                  setAmount("");
+                  setFirstName("");
+                  setLastName("");
+                  setEmail("");
+                  setPhone("");
+                  setCardholderName("");
+                  setZip("");
+                  setCardToken("");
+                  setCvvToken("");
+                }}
+              >
                 Make Another Donation
               </Button>
             </CardContent>
@@ -329,7 +392,18 @@ export default function ShulDonatePage() {
     );
   }
 
-  const selectedCampaignData = campaigns.find(c => c.id === selectedCampaign);
+  const FieldShell = ({ children, disabled }: { children: React.ReactNode; disabled?: boolean }) => (
+    <div
+      className={[
+        "h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm transition-colors",
+        "focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 ring-offset-background",
+        "bg-muted/30 border-border/50",
+        disabled ? "opacity-60 pointer-events-none" : "",
+      ].join(" ")}
+    >
+      <div className="h-full w-full">{children}</div>
+    </div>
+  );
 
   return (
     <div className="py-12">
@@ -412,7 +486,7 @@ export default function ShulDonatePage() {
                       </Button>
                     ))}
                   </div>
-                  
+
                   <Label className="text-sm font-semibold text-center block">FOR</Label>
                   <div className="grid grid-cols-4 gap-2">
                     {DURATION_OPTIONS.map((opt) => (
@@ -427,7 +501,7 @@ export default function ShulDonatePage() {
                       </Button>
                     ))}
                   </div>
-                  
+
                   {duration === "custom" && (
                     <div className="grid grid-cols-2 gap-4 pt-2">
                       <div className="space-y-1">
@@ -438,7 +512,9 @@ export default function ShulDonatePage() {
                           </SelectTrigger>
                           <SelectContent className="bg-background">
                             {Array.from({ length: 36 }, (_, i) => i + 1).map((n) => (
-                              <SelectItem key={n} value={n.toString()}>{n}</SelectItem>
+                              <SelectItem key={n} value={n.toString()}>
+                                {n}
+                              </SelectItem>
                             ))}
                           </SelectContent>
                         </Select>
@@ -479,7 +555,7 @@ export default function ShulDonatePage() {
                       </Button>
                     ))}
                   </div>
-                  
+
                   {installmentDuration === "custom" && (
                     <div className="grid grid-cols-2 gap-4 pt-2">
                       <div className="space-y-1">
@@ -490,7 +566,9 @@ export default function ShulDonatePage() {
                           </SelectTrigger>
                           <SelectContent className="bg-background">
                             {Array.from({ length: 36 }, (_, i) => i + 1).map((n) => (
-                              <SelectItem key={n} value={n.toString()}>{n}</SelectItem>
+                              <SelectItem key={n} value={n.toString()}>
+                                {n}
+                              </SelectItem>
                             ))}
                           </SelectContent>
                         </Select>
@@ -510,7 +588,7 @@ export default function ShulDonatePage() {
                       </div>
                     </div>
                   )}
-                  
+
                   {amount && (
                     <p className="text-sm text-muted-foreground text-center">
                       ${getPaymentPerInstallment()} per payment
@@ -572,12 +650,13 @@ export default function ShulDonatePage() {
                         onChange={(e) => setCardholderName(e.target.value)}
                         className="h-11 bg-muted/30 border-border/50 focus:border-primary/50"
                         required
+                        autoComplete="cc-name"
                       />
                     </div>
 
                     <div className="space-y-1.5">
                       <Label className="text-sm font-medium text-muted-foreground">Card Number</Label>
-                      <div className="rounded-lg overflow-hidden border border-border/50 bg-muted/30">
+                      <FieldShell disabled={submitting}>
                         <IField
                           ref={cardFieldRef}
                           type="card"
@@ -587,16 +666,14 @@ export default function ShulDonatePage() {
                           onUpdate={handleCardUpdate}
                           onLoad={() => setCardFieldReady(true)}
                         />
-                      </div>
-                      {cardIssuer && (
-                        <p className="text-xs text-muted-foreground capitalize mt-1">{cardIssuer}</p>
-                      )}
+                      </FieldShell>
+                      {cardIssuer && <p className="text-xs text-muted-foreground capitalize mt-1">{cardIssuer}</p>}
                     </div>
 
                     <div className="grid grid-cols-2 gap-4">
                       <div className="space-y-1.5">
                         <Label className="text-sm font-medium text-muted-foreground">CVV</Label>
-                        <div className="rounded-lg overflow-hidden border border-border/50 bg-muted/30">
+                        <FieldShell disabled={submitting}>
                           <IField
                             ref={cvvFieldRef}
                             type="cvv"
@@ -605,8 +682,9 @@ export default function ShulDonatePage() {
                             onToken={handleCvvToken}
                             onLoad={() => setCvvFieldReady(true)}
                           />
-                        </div>
+                        </FieldShell>
                       </div>
+
                       <div className="space-y-1.5">
                         <Label className="text-sm font-medium text-muted-foreground">ZIP Code</Label>
                         <Input
@@ -615,10 +693,11 @@ export default function ShulDonatePage() {
                           placeholder="12345"
                           className="h-11 bg-muted/30 border-border/50 focus:border-primary/50"
                           required
+                          autoComplete="postal-code"
                         />
                       </div>
                     </div>
-                    
+
                     <p className="text-xs text-center text-muted-foreground flex items-center justify-center gap-1 pt-2">
                       <Lock className="h-3 w-3" />
                       Secure payment processed by Cardknox
@@ -626,9 +705,7 @@ export default function ShulDonatePage() {
                   </div>
                 ) : (
                   <Alert>
-                    <AlertDescription>
-                      Online payments are being configured. Please check back later.
-                    </AlertDescription>
+                    <AlertDescription>Online payments are being configured. Please check back later.</AlertDescription>
                   </Alert>
                 )}
               </div>
@@ -637,7 +714,7 @@ export default function ShulDonatePage() {
               <Button
                 type="submit"
                 className="w-full h-14 text-lg font-semibold bg-primary"
-                disabled={submitting || !solaConfig}
+                disabled={submitting || !solaConfig || !cardFieldReady || !cvvFieldReady}
               >
                 {submitting ? (
                   <>
