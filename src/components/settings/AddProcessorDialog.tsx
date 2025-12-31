@@ -27,7 +27,9 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
     account_name: "",
     processor_id: "",
     is_active: true,
+    is_active: true,
     api_key_encrypted: "",
+    stripe_webhook_secret: "",
   });
 
   // Cardknox-specific fields
@@ -64,6 +66,7 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
           is_active: true,
           api_key_encrypted: "",
         });
+        setSelectedProcessorType("");
         setSelectedProcessorType("");
         setCardknoxIFieldsKey("");
         setCardknoxApiKey("");
@@ -278,8 +281,10 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
         }
       } else if (formData.api_key_encrypted) {
         // For Stripe, PayPal, etc.
+        const keyName = selectedProcessorType === 'stripe' ? 'stripe_secret_key' : 'api_key';
         credentials = {
-          api_key: formData.api_key_encrypted
+          [keyName]: formData.api_key_encrypted,
+          ...(formData.stripe_webhook_secret ? { stripe_webhook_secret: formData.stripe_webhook_secret } : {})
         };
       }
 
@@ -500,6 +505,26 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
                   : "Leave empty if not required or to keep existing key"}
               </p>
             </div>
+          )}
+
+          {selectedProcessorType === 'stripe' && (
+            <div className="space-y-2">
+              <Label htmlFor="stripe_webhook_secret">
+                Stripe Webhook Signing Secret (whsec_...)
+              </Label>
+              <Input
+                id="stripe_webhook_secret"
+                type="password"
+                value={formData.stripe_webhook_secret}
+                onChange={(e) => setFormData({ ...formData, stripe_webhook_secret: e.target.value })}
+                placeholder="whsec_..."
+                disabled={loading}
+              />
+              <p className="text-xs text-muted-foreground">
+                Required to verify automated donation updates. Get this from Stripe Dashboard &gt; Developers &gt; Webhooks.
+              </p>
+            </div>
+          )}
           )}
 
           <div className="flex items-center space-x-2">
