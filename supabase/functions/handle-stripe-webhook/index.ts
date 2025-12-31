@@ -115,6 +115,38 @@ serve(async (req) => {
             }
         }
 
+        // Handle Recurring Payments (Invoice Paid)
+        if (event.type === 'invoice.payment_succeeded') {
+            const invoice = event.data.object;
+            // For recurring payments, metadata usually comes from the Subscription
+            const shulId = invoice.metadata?.shul_id || invoice.subscription_details?.metadata?.shul_id;
+            const campaignId = invoice.metadata?.campaign_id;
+            const personId = invoice.metadata?.person_id;
+            const amountPaid = invoice.amount_paid ? invoice.amount_paid / 100 : 0;
+
+            console.log(`Processing recurring payment of $${amountPaid}`);
+
+            if (shulId && campaignId && personId) {
+                // Create a new Payment record for this recurring instance
+                const { error: paymentError } = await supabase
+                    .from('payments')
+                    .insert({
+                        shul_id: shulId,
+                        person_id: personId,
+                        campaign_id: campaignId,
+                        amount: amountPaid,
+                        currency: invoice.currency || 'usd',
+                        payment_method: 'credit_card',
+                        status: 'completed',
+                        processor_transaction_id: invoice.payment_intent || invoice.id,
+                        payment_date: new Date().toISOString(),
+                        notes: 'Recurring Donation'
+                    });
+
+                if (paymentError) console.error("Error creating recurring payment record:", paymentError);
+            }
+        }
+
         return new Response(JSON.stringify({ received: true }), {
             headers: { ...corsHeaders, "Content-Type": "application/json" },
             status: 200,

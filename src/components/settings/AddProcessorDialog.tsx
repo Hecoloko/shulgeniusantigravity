@@ -223,6 +223,36 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
       }
     }
 
+    // Auto-configure Stripe Webhooks
+    let autoWebhookSecret = "";
+    if (selectedProcessorType === 'stripe' && formData.api_key_encrypted && !formData.stripe_webhook_secret) {
+      try {
+        setLoading(true);
+        toast.info("Auto-configuring Stripe Webhook...");
+
+        const { data: configData, error: configError } = await supabase.functions.invoke('configure-stripe-processor', {
+          body: {
+            stripe_secret_key: formData.api_key_encrypted,
+            webhook_url: 'https://rxtnhicgdzsszhahcdvt.supabase.co/functions/v1/handle-stripe-webhook'
+          }
+        });
+
+        if (configError) throw configError;
+
+        if (configData.success && configData.webhook_secret) {
+          autoWebhookSecret = configData.webhook_secret;
+          toast.success("Webhook configured automatically!");
+        } else {
+          console.warn("Webhook auto-config failed:", configData.error);
+          toast.warning("Could not auto-configure webhook. Please check credentials.");
+        }
+      } catch (err) {
+        console.error("Stripe config error:", err);
+        // Don't block saving, but warn
+        toast.warning("Manual webhook setup might be required.");
+      }
+    }
+
     try {
       setLoading(true);
 
@@ -282,9 +312,10 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
       } else if (formData.api_key_encrypted) {
         // For Stripe, PayPal, etc.
         const keyName = selectedProcessorType === 'stripe' ? 'stripe_secret_key' : 'api_key';
+        const webhookSecret = autoWebhookSecret || formData.stripe_webhook_secret;
         credentials = {
           [keyName]: formData.api_key_encrypted,
-          ...(formData.stripe_webhook_secret ? { stripe_webhook_secret: formData.stripe_webhook_secret } : {})
+          ...(webhookSecret ? { stripe_webhook_secret: webhookSecret } : {})
         };
       }
 
