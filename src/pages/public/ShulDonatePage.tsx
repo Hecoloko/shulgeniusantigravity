@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { useOutletContext } from "react-router-dom";
+import { useOutletContext, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import IField from "@cardknox/react-ifields";
 import { Card, CardContent } from "@/components/ui/card";
@@ -65,6 +65,7 @@ const INSTALLMENT_OPTIONS = [
 
 export default function ShulDonatePage() {
   const { shul } = useOutletContext<ShulContext>();
+  const [searchParams] = useSearchParams();
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [processors, setProcessors] = useState<ProcessorAccount[]>([]);
   const [loading, setLoading] = useState(true);
@@ -129,21 +130,41 @@ export default function ShulDonatePage() {
       supabase.from("campaigns").select("id, name, description").eq("shul_id", shul.id).eq("is_active", true),
       supabase
         .from("processor_accounts")
-        .select("id, account_name, processor_id")
+        .select(`
+          id, 
+          account_name, 
+          processor_id,
+          payment_processors (
+            name,
+            processor_type
+          )
+        `)
         .eq("shul_id", shul.id)
         .eq("is_active", true),
     ]);
 
     if (campaignsRes.data) {
       setCampaigns(campaignsRes.data);
-      if (campaignsRes.data.length > 0) {
+
+      const paramId = searchParams.get('campaignId') || searchParams.get('campaign') || searchParams.get('campaign_id');
+      // If URL param exists and is valid, use it. Otherwise default to first active campaign.
+      if (paramId && campaignsRes.data.find(c => c.id === paramId)) {
+        setSelectedCampaign(paramId);
+      } else if (campaignsRes.data.length > 0) {
         setSelectedCampaign(campaignsRes.data[0].id);
       }
     }
 
     if (processorsRes.data && processorsRes.data.length > 0) {
+      // @ts-ignore - Supabase types might imply array but we know the structure
       setProcessors(processorsRes.data);
-      fetchSolaConfig(processorsRes.data[0].id);
+      const firstProcessor = processorsRes.data[0];
+      // @ts-ignore
+      const type = firstProcessor.payment_processors?.processor_type;
+
+      if (type === 'cardknox') {
+        fetchSolaConfig(firstProcessor.id);
+      }
     }
 
     setLoading(false);
@@ -170,11 +191,13 @@ export default function ShulDonatePage() {
   // Account configuration for iFields - uses only the iFields key
   const account = solaConfig
     ? {
-        xKey: solaConfig.ifieldsKey,
-        xSoftwareName: solaConfig.softwareName,
-        xSoftwareVersion: solaConfig.softwareVersion,
-      }
+      xKey: solaConfig.ifieldsKey,
+      xSoftwareName: solaConfig.softwareName,
+      xSoftwareVersion: solaConfig.softwareVersion,
+    }
     : null;
+
+
 
   /**
    * Make iFields look like shadcn Input:
@@ -277,12 +300,14 @@ export default function ShulDonatePage() {
       return;
     }
 
-    if (!cardholderName || !zip) {
+    const isStripe = processors.length > 0 && (processors[0] as any).payment_processors?.processor_type === 'stripe';
+
+    if (!isStripe && (!cardholderName || !zip)) {
       toast.error("Please fill in cardholder name and ZIP code");
       return;
     }
 
-    if (processors.length === 0 || !solaConfig) {
+    if (processors.length === 0 || (!isStripe && !solaConfig)) {
       toast.error("Online donations are not currently available");
       return;
     }
@@ -294,12 +319,19 @@ export default function ShulDonatePage() {
     setSubmitting(true);
 
     try {
-      // tokenization (reliable)
-      const [cardTok, cvvTok] = await Promise.all([getCardToken(), getCvvToken()]);
+      let cardTok = "";
+      let cvvTok = "";
 
-      if (!cardTok) {
-        toast.error("Unable to process card. Please try again.");
-        return;
+      if (!isStripe) {
+        // tokenization (reliable)
+        const [cTok, vTok] = await Promise.all([getCardToken(), getCvvToken()]);
+        if (!cTok) {
+          toast.error("Unable to process card. Please try again.");
+          setSubmitting(false);
+          return;
+        }
+        cardTok = cTok;
+        cvvTok = vTok;
       }
 
       const campaignName = campaigns.find((c) => c.id === selectedCampaign)?.name || "General";
@@ -332,7 +364,29 @@ export default function ShulDonatePage() {
         },
       });
 
-      if (paymentError) throw paymentError;
+      if (paymentError) {
+        console.error("Payment Error Object:", paymentError);
+        // Try to parse detailed error from context if available
+        let errorMessage = paymentError.message;
+        try {
+          if (paymentError.context && typeof paymentError.context.json === 'function') {
+            const errData = await paymentError.context.json();
+            console.error("Parsed Error Data:", errData);
+            if (errData && errData.error) {
+              errorMessage = errData.error;
+            }
+          }
+        } catch (e) {
+          console.log("Could not parse detailed error", e);
+        }
+        throw new Error(errorMessage || "Donation failed");
+      }
+
+      if (paymentResult?.checkout_url) {
+        window.location.href = paymentResult.checkout_url;
+        return;
+      }
+
       if (!paymentResult?.success) throw new Error(paymentResult?.error || "Payment failed");
 
       setPaymentSuccess(true);
@@ -413,8 +467,15 @@ export default function ShulDonatePage() {
             <form onSubmit={handleSubmit} className="space-y-6">
               {/* Campaign Selection */}
               <div className="space-y-2">
-                <Select value={selectedCampaign} onValueChange={setSelectedCampaign}>
-                  <SelectTrigger className="h-12 border-primary/30">
+                <Select
+                  value={selectedCampaign}
+                  onValueChange={setSelectedCampaign}
+                  disabled={campaigns.length === 1 || !!(searchParams.get('campaignId') || searchParams.get('campaign') || searchParams.get('campaign_id'))}
+                >
+                  <SelectTrigger
+                    className={`h-12 border-primary/30 ${(campaigns.length === 1 || searchParams.get('campaignId') || searchParams.get('campaign') || searchParams.get('campaign_id')) ? 'bg-muted/50 cursor-not-allowed opacity-80' : ''}`}
+                    disabled={campaigns.length === 1 || !!(searchParams.get('campaignId') || searchParams.get('campaign') || searchParams.get('campaign_id'))}
+                  >
                     <span className="text-muted-foreground mr-2">Donation for:</span>
                     <SelectValue placeholder="Choose a campaign" />
                   </SelectTrigger>
@@ -636,7 +697,15 @@ export default function ShulDonatePage() {
                   <h3 className="font-semibold text-sm tracking-wider">PAYMENT METHOD</h3>
                 </div>
 
-                {solaConfig && account ? (
+                {processors.length > 0 && (processors[0] as any).payment_processors?.processor_type === 'stripe' ? (
+                  <div className="space-y-4">
+                    <Alert className="bg-blue-50 border-blue-200">
+                      <AlertDescription className="text-blue-800">
+                        You will be redirected to Stripe to securely complete your donation.
+                      </AlertDescription>
+                    </Alert>
+                  </div>
+                ) : solaConfig && account ? (
                   <div className="space-y-4">
                     <div className="space-y-1.5">
                       <Label className="text-sm font-medium text-muted-foreground">Cardholder Name</Label>
@@ -701,7 +770,9 @@ export default function ShulDonatePage() {
                   </div>
                 ) : (
                   <Alert>
-                    <AlertDescription>Online payments are being configured. Please check back later.</AlertDescription>
+                    <AlertDescription>
+                      Online payments are being configured. Please check back later.
+                    </AlertDescription>
                   </Alert>
                 )}
               </div>
@@ -710,7 +781,13 @@ export default function ShulDonatePage() {
               <Button
                 type="submit"
                 className="w-full h-14 text-lg font-semibold bg-primary"
-                disabled={submitting || !solaConfig || !cardFieldReady || !cvvFieldReady}
+                disabled={submitting || (
+                  // Disabled if:
+                  // 1. Submitting
+                  // 2. OR (Cardknox selected AND (config missing OR fields not ready))
+                  // 3. OR (Stripe NOT selected AND Cardknox NOT selected - covering "no processor" case)
+                  !((processors.length > 0 && (processors[0] as any).payment_processors?.processor_type === 'stripe') || (solaConfig && cardFieldReady && cvvFieldReady))
+                )}
               >
                 {submitting ? (
                   <>
@@ -718,7 +795,9 @@ export default function ShulDonatePage() {
                     Processing...
                   </>
                 ) : (
-                  `Donate ${amount ? `$${parseFloat(amount).toFixed(2)}` : ""}`
+                  processors.length > 0 && (processors[0] as any).payment_processors?.processor_type === 'stripe'
+                    ? `Proceed to Payment ${amount ? `($${parseFloat(amount).toFixed(2)})` : ""}`
+                    : `Donate ${amount ? `$${parseFloat(amount).toFixed(2)}` : ""}`
                 )}
               </Button>
             </form>

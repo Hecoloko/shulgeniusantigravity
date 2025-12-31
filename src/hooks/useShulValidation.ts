@@ -78,76 +78,83 @@ export function useShulValidation(
       const currentUserId = session.user.id;
       setUserId(currentUserId);
 
+      // 1. Get ALL roles for this user first
+      const { data: allRoles, error: rolesError } = await supabase
+        .from("user_roles")
+        .select("role, shul_id")
+        .eq("user_id", currentUserId);
+
+      if (rolesError) {
+        console.error("Error fetching user roles:", rolesError);
+        throw rolesError;
+      }
+
+      const globalRoles = allRoles?.filter(r => !r.shul_id).map(r => r.role) || [];
+      const isPlatformAdmin = globalRoles.includes("platform_admin");
+
+      // 2. Get User's Shul Association
       const { data: userData, error: userError } = await supabase
         .from("users")
         .select("shul_id")
         .eq("id", currentUserId)
         .maybeSingle();
 
-      if (userError) {
-        console.error("Error fetching user:", userError);
-        setError("Failed to load user data. Please try again.");
-        toast.error("Failed to load user data. Please sign in again.");
+      let targetShulId = userData?.shul_id;
+
+      // If no shul association but is Platform Admin, pick the first available shul to use as context
+      if (!targetShulId && isPlatformAdmin) {
+        const { data: anyShul } = await supabase
+          .from("shuls")
+          .select("id")
+          .limit(1)
+          .maybeSingle();
+        targetShulId = anyShul?.id;
+      }
+
+      if (!targetShulId) {
+        console.error("User has no shul_id and no fallback found");
+        setError("Your account is not properly configured.");
         await supabase.auth.signOut();
         navigate("/auth");
         return;
       }
 
-      if (!userData?.shul_id) {
-        console.error("User record missing or has no shul_id");
-        setError("Your account is not properly configured. Please sign up again.");
-        toast.error("Account setup incomplete. Please sign up again or contact support.");
-        await supabase.auth.signOut();
-        navigate("/auth");
-        return;
-      }
-
+      // 3. Fetch Shul Data
       const { data: shulData, error: shulError } = await supabase
         .from("shuls")
         .select("id, name, slug, logo_url")
-        .eq("id", userData.shul_id)
+        .eq("id", targetShulId)
         .maybeSingle();
 
-      if (shulError) {
+      if (shulError || !shulData) {
         console.error("Error fetching shul:", shulError);
-        setError("Failed to load shul data. Please try again.");
-        toast.error("Failed to load your shul. Please sign in again.");
+        setError("Failed to load shul data.");
         await supabase.auth.signOut();
         navigate("/auth");
         return;
       }
 
-      if (!shulData) {
-        console.error("Shul does not exist for user's shul_id:", userData.shul_id);
-        setError("Your shul no longer exists. Please contact support.");
-        toast.error("Shul not found. Your account may need to be reconfigured.");
-        await supabase.auth.signOut();
-        navigate("/auth");
-        return;
-      }
+      // 4. Construct effective roles for this context
+      // Filter roles that are either Global (null shul_id) or match the target shul
+      const effectiveRoles = allRoles
+        ?.filter(r => r.shul_id === null || r.shul_id === targetShulId)
+        .map(r => r.role as AppRole) || [];
 
-      const { data: rolesData, error: roleError } = await supabase
-        .from("user_roles")
-        .select("role")
-        .eq("user_id", currentUserId)
-        .eq("shul_id", shulData.id);
+      const userRoles = effectiveRoles;
 
-      if (roleError) {
-        console.error("Error fetching user roles:", roleError);
-      }
-
-      if (!rolesData || rolesData.length === 0) {
+      if (userRoles.length === 0 && !isPlatformAdmin) {
         console.error("User has no roles in shul:", shulData.id);
         setError("You don't have access to this shul.");
-        toast.error("Access denied. You don't have permission for this shul.");
         await supabase.auth.signOut();
         navigate("/auth");
         return;
       }
 
-      const userRoles = rolesData.map((r) => r.role) as AppRole[];
+      console.log("[useShulValidation] Effective roles:", userRoles, "Is Platform Admin:", isPlatformAdmin);
       const userIsAdmin =
-        userRoles.includes("shul_admin") || userRoles.includes("super_admin");
+        userRoles.includes("shul_admin") ||
+        userRoles.includes("super_admin") ||
+        userRoles.includes("platform_admin");
 
       const requiredRoles = requiredRolesKey
         ? (requiredRolesKey.split("|") as AppRole[])

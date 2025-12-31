@@ -51,7 +51,7 @@ export function FeatureCards({ slug, donationsEnabled, membershipEnabled }: Feat
   return (
     <section className="py-20 px-4 relative">
       <div className="absolute inset-0 bg-grid-pattern-subtle opacity-30" />
-      
+
       <div className="container mx-auto relative z-10">
         {/* Section header */}
         <div className="text-center mb-12">
@@ -62,14 +62,14 @@ export function FeatureCards({ slug, donationsEnabled, membershipEnabled }: Feat
             Everything You Need
           </h2>
         </div>
-        
-        {/* Feature grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 max-w-6xl mx-auto">
+
+        {/* Feature cards - centered flex layout */}
+        <div className="flex flex-wrap justify-center gap-6 max-w-6xl mx-auto">
           {features.map((feature, index) => (
-            <Link 
-              key={feature.to} 
+            <Link
+              key={feature.to}
               to={feature.to}
-              className="group"
+              className="group flex-1 min-w-[280px] max-w-[350px]"
               style={{ animationDelay: `${index * 0.1}s` }}
             >
               <Card className="h-full bg-card/50 backdrop-blur-sm border-border/50 hover:border-primary/50 transition-all duration-300 hover:shadow-lg hover:shadow-primary/10 group-hover:-translate-y-1">

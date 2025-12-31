@@ -14,15 +14,12 @@ import { CreateCampaignDialog } from "@/components/campaigns/CreateCampaignDialo
 import { EditCampaignDialog } from "@/components/campaigns/EditCampaignDialog";
 import { CampaignLinkButton } from "@/components/campaigns/CampaignLinkButton";
 import { useShulContext } from "@/contexts/ShulContext";
-import { ShulSwitcher } from "@/components/ShulSwitcher";
-import { AdminNav } from "@/components/AdminNav";
 
 const Campaigns = () => {
   const navigate = useNavigate();
   const { activeShul, activeShulId, userId, roles } = useShulContext();
 
   const [loading, setLoading] = useState(true);
-  const [user, setUser] = useState<any>(null);
   const [campaigns, setCampaigns] = useState<any[]>([]);
   const [selectedCampaign, setSelectedCampaign] = useState<any>(null);
   const [showProcessorsDialog, setShowProcessorsDialog] = useState(false);
@@ -30,26 +27,10 @@ const Campaigns = () => {
   const [showEditDialog, setShowEditDialog] = useState(false);
 
   useEffect(() => {
-    checkAuth();
-  }, []);
-
-  useEffect(() => {
-    if (user && activeShulId) {
+    if (activeShulId) {
       fetchCampaigns();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, activeShulId]);
-
-  const checkAuth = async () => {
-    const { data: { session } } = await supabase.auth.getSession();
-
-    if (!session) {
-      navigate("/auth");
-      return;
-    }
-
-    setUser(session.user);
-  };
+  }, [activeShulId]);
 
   const fetchCampaigns = async () => {
     if (!activeShulId) return;
@@ -74,15 +55,6 @@ const Campaigns = () => {
         .order('created_at', { ascending: false });
 
       if (error) throw error;
-
-      const returnedShulIds = [...new Set((data || []).map((c: any) => c.shul_id).filter(Boolean))];
-      console.log('[Campaigns] Loaded campaigns:', {
-        userId,
-        roles,
-        activeShulId,
-        returnedShulIds,
-        count: data?.length || 0,
-      });
 
       setCampaigns(data || []);
     } catch (error: any) {
@@ -119,47 +91,23 @@ const Campaigns = () => {
     }
   };
 
-  const handleSignOut = async () => {
-    await supabase.auth.signOut();
-    toast.success("Signed out successfully");
-    navigate("/auth");
-  };
-
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="min-h-[400px] flex items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
       </div>
     );
   }
 
-  const shulName = user?.user_metadata?.shul_name || "Your Shul";
-  const userName = user?.user_metadata?.full_name || user?.email;
+
 
   const activeCampaigns = campaigns.filter(c => c.is_active);
   const totalGoals = activeCampaigns.reduce((sum, c) => sum + (Number(c.goal_amount) || 0), 0);
 
   return (
-    <div className="min-h-screen bg-gradient-hero">
+    <div className="">
       {/* Header */}
-      <header className="border-b border-border bg-background/80 backdrop-blur-sm sticky top-0 z-50">
-        <div className="container mx-auto px-4 py-4">
-          <div className="flex items-center justify-between mb-4">
-            <ShulSwitcher currentShulName={activeShul?.name || shulName} />
-            <div className="flex items-center gap-4">
-              <div className="text-right hidden md:block">
-                <p className="text-sm font-medium">{userName}</p>
-                <p className="text-xs text-muted-foreground">{user?.email}</p>
-              </div>
-              <Button variant="outline" onClick={handleSignOut}>
-                <LogOut className="h-4 w-4 mr-2" />
-                Sign Out
-              </Button>
-            </div>
-          </div>
-          <AdminNav />
-        </div>
-      </header>
+
 
       {/* Main Content */}
       <main className="container mx-auto px-4 py-8">
@@ -261,12 +209,12 @@ const Campaigns = () => {
                         {campaign.campaign_processors && campaign.campaign_processors.length > 0 ? (
                           <div className="flex flex-col gap-1">
                             {campaign.campaign_processors.map((cp: any) => (
-                              <Badge 
-                                key={cp.id} 
+                              <Badge
+                                key={cp.id}
                                 variant={cp.is_primary ? "default" : "outline"}
                                 className="text-xs"
                               >
-                                {cp.processor_account?.account_name} 
+                                {cp.processor_account?.account_name}
                                 {cp.is_primary && " (Primary)"}
                               </Badge>
                             ))}
@@ -299,7 +247,7 @@ const Campaigns = () => {
                             <Pencil className="h-4 w-4" />
                           </Button>
                           {activeShul?.slug && (
-                            <CampaignLinkButton 
+                            <CampaignLinkButton
                               campaignId={campaign.id}
                               campaignName={campaign.name}
                               shulSlug={activeShul.slug}

@@ -10,8 +10,6 @@ import { LogOut, Search, Loader2, X, Download, Filter, Eye, Mail, MessageSquare,
 import { toast } from "sonner";
 import { ColumnVisibilityDropdown, ColumnConfig } from "@/components/ui/column-visibility-dropdown";
 import { exportToCSV } from "@/lib/export-utils";
-import { ShulSwitcher } from "@/components/ShulSwitcher";
-import { AdminNav } from "@/components/AdminNav";
 import { useShulContext } from "@/contexts/ShulContext";
 import { Badge } from "@/components/ui/badge";
 
@@ -32,7 +30,7 @@ interface ActivityItem {
 
 const ActivityLog = () => {
   const navigate = useNavigate();
-  const { activeShul, activeShulId, loading: shulLoading } = useShulContext();
+  const { activeShul, activeShulId } = useShulContext();
   const [loading, setLoading] = useState(true);
   const [activities, setActivities] = useState<ActivityItem[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
@@ -52,7 +50,7 @@ const ActivityLog = () => {
 
   const fetchActivities = async () => {
     if (!activeShulId) return;
-    
+
     try {
       setLoading(true);
       const { data, error } = await supabase
@@ -72,14 +70,10 @@ const ActivityLog = () => {
     }
   };
 
-  const handleSignOut = async () => {
-    await supabase.auth.signOut();
-    toast.success("Signed out successfully");
-    navigate("/auth");
-  };
+
 
   const toggleColumn = (key: string) => {
-    setColumnConfig(prev => 
+    setColumnConfig(prev =>
       prev.map(col => col.key === key ? { ...col, visible: !col.visible } : col)
     );
   };
@@ -91,7 +85,7 @@ const ActivityLog = () => {
         key: col.key === 'to' ? 'to_name' : col.key,
         label: col.label
       }));
-    
+
     const dataToExport = filteredActivities.map(activity => ({
       status: activity.status,
       to_name: `${activity.to_name || ''} (${activity.to_email || activity.to_phone || ''})`,
@@ -99,7 +93,7 @@ const ActivityLog = () => {
       timestamp: formatDateTime(activity.created_at),
       type: activity.type
     }));
-    
+
     exportToCSV(dataToExport, `activity-log-${new Date().toISOString().split('T')[0]}`, exportColumns);
     toast.success('Activity log exported');
   };
@@ -109,12 +103,12 @@ const ActivityLog = () => {
     const now = new Date();
     const yesterday = new Date(now);
     yesterday.setDate(yesterday.getDate() - 1);
-    
+
     const isToday = date.toDateString() === now.toDateString();
     const isYesterday = date.toDateString() === yesterday.toDateString();
-    
+
     const timeStr = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
-    
+
     if (isToday) return `Today - ${timeStr}`;
     if (isYesterday) return `Yesterday - ${timeStr}`;
     return `${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${timeStr}`;
@@ -159,9 +153,9 @@ const ActivityLog = () => {
   const smsActivities = filteredActivities.filter(a => a.type === 'sms');
   const allActivities = filteredActivities;
 
-  if (shulLoading || loading) {
+  if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="min-h-[400px] flex items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
       </div>
     );
@@ -233,44 +227,33 @@ const ActivityLog = () => {
   );
 
   return (
-    <div className="min-h-screen bg-gradient-hero">
+    <div className="">
       {/* Header */}
-      <header className="border-b border-border bg-background/80 backdrop-blur-sm sticky top-0 z-50">
-        <div className="container mx-auto px-4 py-4">
-          <div className="flex items-center justify-between mb-4">
-            <ShulSwitcher currentShulName={activeShul?.name || "Your Shul"} />
-            <Button variant="outline" onClick={handleSignOut}>
-              <LogOut className="h-4 w-4 mr-2" />
-              Sign Out
-            </Button>
-          </div>
-          <AdminNav />
-        </div>
-      </header>
+
 
       {/* Main Content */}
       <main className="container mx-auto px-4 py-6">
-        <div className="animate-fade-in">
+        <div className="">
           <h2 className="text-3xl font-bold mb-6 text-primary">Activity Log</h2>
 
           <Tabs defaultValue="all" className="w-full">
             <TabsList className="mb-6 bg-transparent border-b rounded-none w-full justify-start h-auto p-0">
-              <TabsTrigger 
-                value="all" 
+              <TabsTrigger
+                value="all"
                 className="data-[state=active]:border-b-2 data-[state=active]:border-primary data-[state=active]:bg-transparent rounded-none px-6 py-3"
               >
                 <Activity className="h-4 w-4 mr-2" />
                 ALL ({allActivities.length})
               </TabsTrigger>
-              <TabsTrigger 
-                value="email" 
+              <TabsTrigger
+                value="email"
                 className="data-[state=active]:border-b-2 data-[state=active]:border-primary data-[state=active]:bg-transparent rounded-none px-6 py-3"
               >
                 <Mail className="h-4 w-4 mr-2" />
                 EMAIL ({emailActivities.length})
               </TabsTrigger>
-              <TabsTrigger 
-                value="texts" 
+              <TabsTrigger
+                value="texts"
                 className="data-[state=active]:border-b-2 data-[state=active]:border-primary data-[state=active]:bg-transparent rounded-none px-6 py-3"
               >
                 <MessageSquare className="h-4 w-4 mr-2" />
@@ -289,9 +272,9 @@ const ActivityLog = () => {
                   className="pl-10"
                 />
                 {searchQuery && (
-                  <Button 
-                    variant="ghost" 
-                    size="sm" 
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     className="absolute right-1 top-1/2 transform -translate-y-1/2 h-6 w-6 p-0"
                     onClick={() => setSearchQuery('')}
                   >

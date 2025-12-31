@@ -9,8 +9,7 @@ import { toast } from "sonner";
 import { AddMemberDialog } from "@/components/members/AddMemberDialog";
 import { MembersTable } from "@/components/members/MembersTable";
 import { BulkInviteDialog } from "@/components/members/BulkInviteDialog";
-import { ShulSwitcher } from "@/components/ShulSwitcher";
-import { AdminNav } from "@/components/AdminNav";
+import { useShulContext } from "@/contexts/ShulContext";
 
 const Members = () => {
   const navigate = useNavigate();
@@ -23,7 +22,7 @@ const Members = () => {
 
   useEffect(() => {
     checkAuth();
-    
+
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!session) {
         navigate("/auth");
@@ -35,7 +34,7 @@ const Members = () => {
 
   const checkAuth = async () => {
     const { data: { session } } = await supabase.auth.getSession();
-    
+
     if (!session) {
       navigate("/auth");
       return;
@@ -62,11 +61,7 @@ const Members = () => {
     }
   };
 
-  const handleSignOut = async () => {
-    await supabase.auth.signOut();
-    toast.success("Signed out successfully");
-    navigate("/auth");
-  };
+
 
   const filteredMembers = members.filter(member => {
     const query = searchQuery.toLowerCase();
@@ -91,36 +86,25 @@ const Members = () => {
   return (
     <div className="min-h-screen bg-gradient-hero">
       {/* Header */}
-      <header className="border-b border-border bg-background/80 backdrop-blur-sm sticky top-0 z-50">
-        <div className="container mx-auto px-4 py-4">
-          <div className="flex items-center justify-between mb-4">
-            <ShulSwitcher currentShulName={shulName} />
-            <Button variant="outline" onClick={handleSignOut}>
-              <LogOut className="h-4 w-4 mr-2" />
-              Sign Out
-            </Button>
-          </div>
-          <AdminNav />
-        </div>
-      </header>
+
 
       {/* Main Content */}
       <main className="container mx-auto px-4 py-8">
-        <div className="mb-8 animate-fade-in">
+        <div className="mb-8">
           <div className="flex items-center justify-between mb-6">
             <div>
               <h2 className="text-3xl font-bold mb-2">Members</h2>
               <p className="text-muted-foreground">Manage your congregation members and their information</p>
             </div>
             <div className="flex gap-2">
-              <Button 
+              <Button
                 variant="outline"
                 onClick={() => setShowBulkInviteDialog(true)}
               >
                 <Send className="h-4 w-4 mr-2" />
                 Send Portal Invites
               </Button>
-              <Button 
+              <Button
                 className="bg-gradient-primary shadow-elegant hover:shadow-glow transition-all"
                 onClick={() => setShowAddDialog(true)}
               >
@@ -198,8 +182,8 @@ const Members = () => {
                   {searchQuery ? "No members found" : "No members yet"}
                 </h3>
                 <p className="text-muted-foreground text-center mb-4">
-                  {searchQuery 
-                    ? "Try adjusting your search criteria" 
+                  {searchQuery
+                    ? "Try adjusting your search criteria"
                     : "Get started by adding your first member"}
                 </p>
                 {!searchQuery && (
@@ -214,7 +198,7 @@ const Members = () => {
         </div>
       </main>
 
-      <AddMemberDialog 
+      <AddMemberDialog
         open={showAddDialog}
         onOpenChange={setShowAddDialog}
         onMemberAdded={fetchMembers}

@@ -29,7 +29,7 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
     is_active: true,
     api_key_encrypted: "",
   });
-  
+
   // Cardknox-specific fields
   const [cardknoxIFieldsKey, setCardknoxIFieldsKey] = useState("");
   const [cardknoxApiKey, setCardknoxApiKey] = useState("");
@@ -75,52 +75,52 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
 
   function validateIFieldsKey(key: string): { valid: boolean; warning?: string } {
     if (!key) return { valid: true };
-    
+
     // Check if it looks like a card number (all digits, 13-19 chars)
     const isAllDigits = /^\d+$/.test(key);
     if (isAllDigits && key.length >= 13 && key.length <= 19) {
-      return { 
-        valid: false, 
-        warning: "This looks like a credit card number, not an iFields key. The iFields key should start with 'ifields_'" 
+      return {
+        valid: false,
+        warning: "This looks like a credit card number, not an iFields key. The iFields key should start with 'ifields_'"
       };
     }
-    
+
     // Check if it starts with ifields_
     if (!key.startsWith('ifields_')) {
-      return { 
-        valid: false, 
-        warning: "iFields key should start with 'ifields_'. Please check your Cardknox portal for the correct key." 
+      return {
+        valid: false,
+        warning: "iFields key should start with 'ifields_'. Please check your Cardknox portal for the correct key."
       };
     }
-    
+
     return { valid: true };
   }
 
   function validateKeyMatch(ifieldsKey: string, apiKey: string): { valid: boolean; warning?: string } {
     if (!ifieldsKey || !apiKey) return { valid: true };
-    
+
     // Extract account name from iFields key (after 'ifields_' prefix)
     // The account name ends when we hit digits (hex IDs can start with a-f letters)
     // Format: ifields_ACCOUNTNAME + hex identifier
     const ifieldsMatch = ifieldsKey.match(/^ifields_([a-zA-Z]+)/);
-    
+
     if (!ifieldsMatch) return { valid: true }; // Can't validate format
-    
+
     const ifieldsAccountName = ifieldsMatch[1].toLowerCase();
-    
+
     // The API key should START with the same account name
     // We don't use regex here because hex can start with letters (a-f)
     if (!apiKey.toLowerCase().startsWith(ifieldsAccountName)) {
       // Extract what we think is the API account name for the error message
       const apiMatch = apiKey.match(/^([a-zA-Z]+)/);
       const apiAccountName = apiMatch ? apiMatch[1].toLowerCase() : 'unknown';
-      
+
       return {
         valid: false,
         warning: `Account name mismatch! iFields key is for "${ifieldsAccountName}" but API key appears to start with "${apiAccountName}". Both keys must be from the SAME Cardknox account.`
       };
     }
-    
+
     return { valid: true };
   }
 
@@ -180,7 +180,7 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
       // If the ping endpoint doesn't exist or CORS blocks it, 
       // we'll do a basic format validation instead
       console.log('Cardknox ping not available, using format validation');
-      
+
       // Basic format validation
       if (cardknoxIFieldsKey.startsWith('ifields_') && cardknoxApiKey.length > 10) {
         setTestResult('success');
@@ -196,7 +196,7 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (!formData.account_name || !formData.processor_id) {
       toast.error("Account name and processor type are required");
       return;
@@ -208,12 +208,12 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
         toast.error("Both Cardknox iFields key and API key are required");
         return;
       }
-      
+
       if (!iFieldsKeyValidation.valid) {
         toast.error("Please fix the iFields key validation errors before saving");
         return;
       }
-      
+
       if (!keyMatchValidation.valid) {
         toast.error("The iFields key and API key appear to be from different accounts. Both must be from the same Cardknox merchant account.");
         return;
@@ -264,29 +264,42 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
         toast.success('Payment processor added successfully');
       }
 
-      // Store encrypted credentials for Cardknox
-      if (selectedProcessorType === 'cardknox' && (cardknoxIFieldsKey || cardknoxApiKey)) {
-        const credentials = {
-          xKey: cardknoxApiKey || undefined, // Transaction key for backend
-          xIFieldsKey: cardknoxIFieldsKey || undefined, // Token key for frontend
-          xSoftwareName: cardknoxSoftwareName,
-          xSoftwareVersion: cardknoxSoftwareVersion
-        };
+      // Store encrypted credentials for any processor if keys are provided
+      let credentials: Record<string, string> | null = null;
 
-        const { error: credError } = await supabase.functions.invoke('add-processor-credentials', {
-          body: {
-            processor_account_id: processorAccountId,
-            credentials: credentials
-          }
+      if (selectedProcessorType === 'cardknox') {
+        if (cardknoxApiKey || cardknoxIFieldsKey) {
+          credentials = {
+            xKey: cardknoxApiKey,
+            xIFieldsKey: cardknoxIFieldsKey,
+            xSoftwareName: cardknoxSoftwareName,
+            xSoftwareVersion: cardknoxSoftwareVersion
+          };
+        }
+      } else if (formData.api_key_encrypted) {
+        // For Stripe, PayPal, etc.
+        credentials = {
+          api_key: formData.api_key_encrypted
+        };
+      }
+
+      if (credentials) {
+        // Use direct RPC call instead of Edge Function to avoid 401/Gateway errors
+        const { data: encryptResult, error: encryptError } = await supabase.rpc('encrypt_processor_credentials', {
+          p_processor_account_id: processorAccountId,
+          p_credentials: credentials
         });
 
-        if (credError) {
-          console.error('Credential storage error:', credError);
-          toast.error('Failed to securely store credentials');
-          throw credError;
+        if (encryptError) {
+          console.error('Encryption RPC error:', encryptError);
+          toast.error('Failed to securely store credentials: ' + encryptError.message);
+          // If encryption fails, we might want to alert the user critically
+        } else if (encryptResult !== true) {
+          console.error('Encryption returned false');
+          toast.error('Encryption failed - check system logs');
+        } else {
+          toast.success("Credentials securely encrypted and stored");
         }
-
-        toast.success("Credentials securely encrypted and stored");
       }
 
       onProcessorSaved();
@@ -361,7 +374,7 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
             <>
               <Alert className="border-amber-500/50 bg-amber-500/10">
                 <AlertDescription className="text-sm">
-                  <strong>Important:</strong> Both keys must be from the <strong>same</strong> Cardknox/Sola merchant account. 
+                  <strong>Important:</strong> Both keys must be from the <strong>same</strong> Cardknox/Sola merchant account.
                   Using keys from different accounts will cause "Signature Invalid" errors.
                 </AlertDescription>
               </Alert>
@@ -470,17 +483,21 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
 
           {selectedProcessorType !== 'cardknox' && (
             <div className="space-y-2">
-              <Label htmlFor="api_key">API Key (Optional)</Label>
+              <Label htmlFor="api_key">
+                {selectedProcessorType === 'stripe' ? 'Secret Key (sk_...)' : 'API Key / Secret'}
+              </Label>
               <Input
                 id="api_key"
                 type="password"
                 value={formData.api_key_encrypted}
                 onChange={(e) => setFormData({ ...formData, api_key_encrypted: e.target.value })}
-                placeholder="Enter API key if needed"
+                placeholder={selectedProcessorType === 'stripe' ? "sk_live_..." : "Enter API key or secret"}
                 disabled={loading}
               />
               <p className="text-xs text-muted-foreground">
-                Leave empty if not required or to keep existing key
+                {selectedProcessorType === 'stripe'
+                  ? "Use the Secret Key (starts with sk_) for backend processing"
+                  : "Leave empty if not required or to keep existing key"}
               </p>
             </div>
           )}

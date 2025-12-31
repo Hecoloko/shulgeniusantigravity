@@ -50,10 +50,10 @@ All colors MUST be HSL.
     --gradient-primary: linear-gradient(135deg, hsl(220 70% 25%), hsl(220 70% 35%));
     --gradient-accent: linear-gradient(135deg, hsl(40 85% 55%), hsl(35 85% 60%));
     --gradient-hero: linear-gradient(180deg, hsl(0 0% 100%), hsl(220 30% 98%));
-    
+
     --shadow-elegant: 0 10px 40px -10px hsl(220 70% 25% / 0.15);
     --shadow-glow: 0 0 30px hsl(40 85% 55% / 0.2);
-    
+
     --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   }
 
@@ -97,44 +97,50 @@ All colors MUST be HSL.
   }
 
   /* Shul Public Pages - Dark Theme Override */
+  /* Shul Public Pages - Religious White Theme Override */
   .shul-public-theme {
-    --background: 240 10% 4%;
-    --foreground: 0 0% 95%;
+    --background: 0 0% 100%;
+    /* Pure White */
+    --foreground: 222 47% 11%;
+    /* Dark Navy */
 
-    --card: 240 10% 7%;
-    --card-foreground: 0 0% 95%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
 
-    --popover: 240 10% 7%;
-    --popover-foreground: 0 0% 95%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 11%;
 
-    --primary: 270 65% 55%;
+    --primary: 222 47% 11%;
+    /* Navy Blue */
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 240 10% 12%;
-    --secondary-foreground: 0 0% 90%;
+    --secondary: 210 40% 96.1%;
+    /* Very light blueish grey */
+    --secondary-foreground: 222 47% 11%;
 
-    --muted: 240 10% 15%;
-    --muted-foreground: 240 5% 60%;
+    --muted: 210 40% 96.1%;
+    --muted-foreground: 215.4 16.3% 46.9%;
 
-    --accent: 270 65% 55%;
-    --accent-foreground: 0 0% 100%;
+    --accent: 43 96% 56%;
+    /* Gold */
+    --accent-foreground: 222 47% 11%;
 
-    --destructive: 0 62.8% 50%;
+    --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 240 10% 15%;
-    --input: 240 10% 15%;
-    --ring: 270 65% 55%;
+    --border: 214.3 31.8% 91.4%;
+    --input: 214.3 31.8% 91.4%;
+    --ring: 222 47% 11%;
 
-    /* Purple gradients for Linkify-style */
-    --gradient-primary: linear-gradient(135deg, hsl(270 65% 45%), hsl(270 65% 60%));
-    --gradient-accent: linear-gradient(135deg, hsl(270 65% 55%), hsl(290 60% 50%));
-    --gradient-hero: linear-gradient(180deg, hsl(240 10% 6%), hsl(240 10% 4%));
-    --gradient-text: linear-gradient(90deg, hsl(270 65% 55%), hsl(300 60% 60%));
-    
-    --shadow-elegant: 0 10px 40px -10px hsl(270 65% 55% / 0.25);
-    --shadow-glow: 0 0 40px hsl(270 65% 55% / 0.3);
-    --shadow-card: 0 0 0 1px hsl(240 10% 15%), 0 4px 20px hsl(0 0% 0% / 0.3);
+    /* Elegant, clean gradients */
+    --gradient-primary: linear-gradient(135deg, hsl(222 47% 11%), hsl(222 47% 20%));
+    --gradient-accent: linear-gradient(135deg, hsl(43 96% 56%), hsl(45 100% 50%));
+    --gradient-hero: linear-gradient(180deg, hsl(0 0% 100%), hsl(210 40% 98%));
+    --gradient-text: linear-gradient(90deg, hsl(222 47% 11%), hsl(222 47% 30%));
+
+    --shadow-elegant: 0 10px 40px -10px hsl(220 70% 25% / 0.1);
+    --shadow-glow: 0 0 40px hsl(43 96% 56% / 0.2);
+    --shadow-card: 0 4px 6px -1px hsl(0 0% 0% / 0.05), 0 2px 4px -1px hsl(0 0% 0% / 0.03);
   }
 }
 
@@ -151,28 +157,30 @@ All colors MUST be HSL.
 /* Grid pattern background for Shul public pages */
 @layer utilities {
   .bg-grid-pattern {
-    background-image: 
-      linear-gradient(hsl(240 10% 15% / 0.5) 1px, transparent 1px),
-      linear-gradient(90deg, hsl(240 10% 15% / 0.5) 1px, transparent 1px);
-    background-size: 80px 80px;
-  }
-
-  .bg-grid-pattern-subtle {
-    background-image: 
-      linear-gradient(hsl(240 10% 15% / 0.3) 1px, transparent 1px),
-      linear-gradient(90deg, hsl(240 10% 15% / 0.3) 1px, transparent 1px);
+    background-image:
+      linear-gradient(hsl(220 15% 90% / 0.6) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(220 15% 90% / 0.6) 1px, transparent 1px);
     background-size: 60px 60px;
   }
 
+  .bg-grid-pattern-subtle {
+    background-image:
+      linear-gradient(hsl(220 15% 90% / 0.3) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(220 15% 90% / 0.3) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+
   .text-gradient-purple {
-    background: linear-gradient(90deg, hsl(270 65% 55%), hsl(300 60% 60%));
+    /* Keeping class name for compatibility but changing to gold/primary */
+    background: linear-gradient(90deg, hsl(222 47% 11%), hsl(43 96% 56%));
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
   }
 
   .glow-purple {
-    box-shadow: 0 0 40px hsl(270 65% 55% / 0.4), 0 0 80px hsl(270 65% 55% / 0.2);
+    /* Updated to gold glow */
+    box-shadow: 0 0 40px hsl(43 96% 56% / 0.3), 0 0 80px hsl(43 96% 56% / 0.15);
   }
 
   .glow-border {
@@ -183,10 +191,10 @@ All colors MUST be HSL.
     content: '';
     position: absolute;
     inset: -1px;
-    background: linear-gradient(135deg, hsl(270 65% 55%), hsl(290 60% 50%));
+    background: linear-gradient(135deg, hsl(43 96% 56%), hsl(222 47% 11%));
     border-radius: inherit;
     z-index: -1;
-    opacity: 0.5;
+    opacity: 0.3;
     filter: blur(8px);
   }
 }

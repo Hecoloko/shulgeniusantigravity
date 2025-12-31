@@ -18,6 +18,7 @@ interface ShulContextType {
   roles: string[];
   isAdmin: boolean;
   isSuperAdmin: boolean;
+  isPlatformAdmin: boolean;
   setActiveShul: (shul: ShulData) => void;
   refetch: () => Promise<void>;
 }
@@ -32,8 +33,9 @@ export function ShulProvider({ children }: { children: React.ReactNode }) {
   const [roles, setRoles] = useState<string[]>([]);
   const navigate = useNavigate();
 
-  const isAdmin = roles.includes('shul_admin') || roles.includes('super_admin');
+  const isAdmin = roles.includes('shul_admin') || roles.includes('super_admin') || roles.includes('platform_admin');
   const isSuperAdmin = roles.includes('super_admin');
+  const isPlatformAdmin = roles.includes('platform_admin');
 
   const loadActiveShul = useCallback(async () => {
     try {
@@ -59,6 +61,31 @@ export function ShulProvider({ children }: { children: React.ReactNode }) {
         .eq('id', currentUserId)
         .single();
 
+      // IF platform_admin, we don't strictly need a shul_id on the user record 
+      // check roles first before shul check
+      const { data: globalRolesData } = await supabase
+        .from('user_roles')
+        .select('role, shul_id')
+        .eq('user_id', currentUserId);
+
+      const globalRoles = globalRolesData?.map(r => r.role) || [];
+      const hasPlatformAdmin = globalRoles.includes('platform_admin');
+
+      if (hasPlatformAdmin) {
+        setRoles(globalRoles);
+        // If they have a shul_id, load it, otherwise don't error
+        if (userData?.shul_id) {
+          const { data: shulData, error: shulError } = await supabase
+            .from('shuls')
+            .select('id, name, slug, settings')
+            .eq('id', userData.shul_id)
+            .single();
+          if (shulData) setActiveShulState(shulData);
+        }
+        setLoading(false);
+        return;
+      }
+
       if (userError || !userData?.shul_id) {
         setError('No shul associated with user account');
         setLoading(false);
@@ -81,13 +108,7 @@ export function ShulProvider({ children }: { children: React.ReactNode }) {
       setActiveShulState(shulData);
 
       // Get user roles for this shul
-      const { data: rolesData } = await supabase
-        .from('user_roles')
-        .select('role')
-        .eq('user_id', currentUserId)
-        .eq('shul_id', userData.shul_id);
-
-      const userRoles = rolesData?.map(r => r.role) || [];
+      const userRoles = globalRolesData?.filter(r => r.shul_id === userData.shul_id).map(r => r.role) || [];
       setRoles(userRoles);
 
       // Log for debugging
@@ -141,6 +162,7 @@ export function ShulProvider({ children }: { children: React.ReactNode }) {
     roles,
     isAdmin,
     isSuperAdmin,
+    isPlatformAdmin,
     setActiveShul,
     refetch: loadActiveShul
   };
@@ -163,11 +185,11 @@ export function useShulContext() {
 // Hook for components that require an active shul
 export function useRequireShul() {
   const context = useShulContext();
-  
+
   if (!context.loading && !context.activeShulId) {
     throw new Error('No active shul - user must be associated with a shul');
   }
-  
+
   return {
     ...context,
     activeShulId: context.activeShulId as string, // Assert non-null when not loading

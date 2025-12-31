@@ -11,73 +11,20 @@ import { FinancialReport } from "@/components/reports/FinancialReport";
 import { ARReport } from "@/components/reports/ARReport";
 import { SubscriptionReport } from "@/components/reports/SubscriptionReport";
 import { IncomeReport } from "@/components/reports/IncomeReport";
-import { ShulSwitcher } from "@/components/ShulSwitcher";
-import { AdminNav } from "@/components/AdminNav";
+import { useShulContext } from "@/contexts/ShulContext";
 
 const Reports = () => {
   const navigate = useNavigate();
-  const [loading, setLoading] = useState(true);
-  const [user, setUser] = useState<any>(null);
-
-  useEffect(() => {
-    checkAuth();
-    
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!session) {
-        navigate("/auth");
-      }
-    });
-
-    return () => subscription.unsubscribe();
-  }, [navigate]);
-
-  const checkAuth = async () => {
-    const { data: { session } } = await supabase.auth.getSession();
-    
-    if (!session) {
-      navigate("/auth");
-      return;
-    }
-
-    setUser(session.user);
-    setLoading(false);
-  };
-
-  const handleSignOut = async () => {
-    await supabase.auth.signOut();
-    toast.success("Signed out successfully");
-    navigate("/auth");
-  };
-
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    );
-  }
-
-  const shulName = user?.user_metadata?.shul_name || "Your Shul";
+  const { activeShulId } = useShulContext();
 
   return (
-    <div className="min-h-screen bg-gradient-hero">
+    <div className="">
       {/* Header */}
-      <header className="border-b border-border bg-background/80 backdrop-blur-sm sticky top-0 z-50">
-        <div className="container mx-auto px-4 py-4">
-          <div className="flex items-center justify-between mb-4">
-            <ShulSwitcher currentShulName={shulName} />
-            <Button variant="outline" onClick={handleSignOut}>
-              <LogOut className="h-4 w-4 mr-2" />
-              Sign Out
-            </Button>
-          </div>
-          <AdminNav />
-        </div>
-      </header>
+
 
       {/* Main Content */}
       <main className="container mx-auto px-4 py-8">
-        <div className="mb-8 animate-fade-in">
+        <div className="mb-8">
           <h2 className="text-3xl font-bold mb-2">Reports & Analytics</h2>
           <p className="text-muted-foreground">View insights and export data for your congregation</p>
         </div>

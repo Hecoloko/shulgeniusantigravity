@@ -32,7 +32,7 @@ const Auth = () => {
   const [password, setPassword] = useState("");
   const [shulName, setShulName] = useState("");
   const [name, setName] = useState("");
-  
+
   // Member shul finder - using shul slug/code
   const [showMemberFinder, setShowMemberFinder] = useState(false);
   const [shulCode, setShulCode] = useState("");
@@ -51,7 +51,7 @@ const Auth = () => {
 
   const findShulByCode = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     const code = shulCode.trim().toLowerCase();
     if (!code) {
       toast.error("Please enter a shul code");
@@ -60,7 +60,7 @@ const Auth = () => {
 
     setSearchingShul(true);
     setShulNotFound(false);
-    
+
     try {
       // Look up shul by slug
       const { data: shul, error } = await supabase
@@ -68,12 +68,12 @@ const Auth = () => {
         .select('id, name, slug')
         .eq('slug', code)
         .single();
-      
+
       if (error || !shul) {
         setShulNotFound(true);
         return;
       }
-      
+
       // Found - redirect to shul auth page
       navigate(`/s/${shul.slug}/login`);
     } catch (error) {
@@ -86,7 +86,7 @@ const Auth = () => {
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     try {
       const validatedData = signupSchema.parse({ email, password, shulName, name });
       setLoading(true);
@@ -157,7 +157,7 @@ const Auth = () => {
               userName: validatedData.name,
             }
           });
-          
+
           if (emailError) {
             console.error("[Auth] Welcome email failed:", emailError);
             // Don't block signup if email fails
@@ -170,7 +170,7 @@ const Auth = () => {
         }
 
         toast.success(`Account created for ${shulData.name}! Check your email for next steps.`);
-        
+
         // Navigate to dashboard - in subdomain mode this would redirect to proper tenant URL
         const dashboardUrl = buildTenantUrl(shulData.slug, '/dashboard');
         if (dashboardUrl.startsWith('http')) {
@@ -193,7 +193,7 @@ const Auth = () => {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     try {
       const validatedData = loginSchema.parse({ email, password });
       setLoading(true);
@@ -208,8 +208,23 @@ const Auth = () => {
         return;
       }
 
-      // CRITICAL: Validate user has a proper shul association before proceeding
+      // CRITICAL: Check user roles first (Platform Admin bypasses shul checks)
       if (data.user) {
+        // Fetch global roles
+        const { data: globalRolesData } = await supabase
+          .from("user_roles")
+          .select("role")
+          .eq("user_id", data.user.id);
+
+        const globalRoles = globalRolesData?.map(r => r.role) || [];
+
+        // Platform admins also go to the main dashboard now, as requested.
+        // The AdminNav component handles showing their special tools.
+        if (globalRoles.includes('platform_admin')) {
+          navigate("/dashboard");
+          return;
+        }
+
         const { data: userData, error: userError } = await supabase
           .from("users")
           .select("shul_id")
@@ -251,7 +266,7 @@ const Auth = () => {
         // Check what roles the user has
         const roles = rolesData.map(r => r.role);
         const isAdmin = roles.includes('shul_admin') || roles.includes('super_admin');
-        
+
         if (isAdmin) {
           // Admins go to admin dashboard
           navigate("/dashboard");
@@ -306,8 +321,8 @@ const Auth = () => {
                   Ask your shul administrator for the code if you don't know it.
                 </p>
               </div>
-              <Button 
-                type="submit" 
+              <Button
+                type="submit"
                 className="w-full bg-gradient-primary"
                 disabled={searchingShul || !shulCode.trim()}
               >
@@ -328,8 +343,8 @@ const Auth = () => {
               </div>
             )}
 
-            <Button 
-              variant="outline" 
+            <Button
+              variant="outline"
               className="w-full"
               onClick={() => {
                 setShowMemberFinder(false);
@@ -358,8 +373,8 @@ const Auth = () => {
             {isSignup ? "Create Your Shul Account" : "Welcome Back"}
           </CardTitle>
           <CardDescription>
-            {isSignup 
-              ? "Start managing your synagogue with ShulGenius" 
+            {isSignup
+              ? "Start your 30-day free trial with ShulGenius"
               : "Sign in to access your dashboard"}
           </CardDescription>
         </CardHeader>
@@ -417,8 +432,8 @@ const Auth = () => {
                 disabled={loading}
               />
             </div>
-            <Button 
-              type="submit" 
+            <Button
+              type="submit"
               className="w-full bg-gradient-primary shadow-elegant hover:shadow-glow transition-all"
               disabled={loading}
             >
@@ -433,8 +448,8 @@ const Auth = () => {
               className="text-primary hover:underline"
               disabled={loading}
             >
-              {isSignup 
-                ? "Already have an account? Sign in" 
+              {isSignup
+                ? "Already have an account? Sign in"
                 : "Need an account? Sign up"}
             </button>
           </div>
@@ -444,8 +459,8 @@ const Auth = () => {
             <p className="text-center text-sm text-muted-foreground mb-3">
               Are you a member looking for your shul's portal?
             </p>
-            <Button 
-              variant="outline" 
+            <Button
+              variant="outline"
               className="w-full"
               onClick={() => setShowMemberFinder(true)}
             >

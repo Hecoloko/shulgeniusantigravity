@@ -1,4 +1,4 @@
-project_id = "pnimbhelorbidmzvxjey"
+project_id = "rxtnhicgdzsszhahcdvt"
 
 [functions.send-welcome-email]
 verify_jwt = false

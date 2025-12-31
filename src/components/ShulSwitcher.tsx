@@ -75,7 +75,7 @@ export const ShulSwitcher = ({ currentShulName, onShulChange }: ShulSwitcherProp
           return;
         }
 
-        const shulIds = [...new Set(userRoles.map((r) => r.shul_id))];
+        const shulIds = [...new Set(userRoles.map((r) => r.shul_id).filter(id => id !== null))];
 
         // Get shul details
         const { data: shulsData, error: shulsError } = await supabase
@@ -127,18 +127,18 @@ export const ShulSwitcher = ({ currentShulName, onShulChange }: ShulSwitcherProp
       }
 
       // Update the context
-      setActiveShul({ 
-        id: shul.id, 
-        name: shul.name, 
-        slug: shul.slug 
+      setActiveShul({
+        id: shul.id,
+        name: shul.name,
+        slug: shul.slug
       });
 
       onShulChange?.(shul);
       toast.success(`Switched to ${shul.name}`);
-      
+
       // Refetch context to ensure roles are updated for new shul
       await refetch();
-      
+
       // Reload page to refresh all data for new shul context
       window.location.reload();
     } catch (error) {

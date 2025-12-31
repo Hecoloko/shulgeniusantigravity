@@ -35,7 +35,7 @@ const MemberDetail = () => {
 
   useEffect(() => {
     checkAuth();
-    
+
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!session) {
         navigate("/auth");
@@ -47,7 +47,7 @@ const MemberDetail = () => {
 
   const checkAuth = async () => {
     const { data: { session } } = await supabase.auth.getSession();
-    
+
     if (!session) {
       navigate("/auth");
       return;
@@ -60,7 +60,7 @@ const MemberDetail = () => {
 
   const fetchMember = async () => {
     if (!id) return;
-    
+
     try {
       // Fetch member, invoices, and payments in parallel
       const [memberRes, invoicesRes, paymentsRes] = await Promise.all([
@@ -141,7 +141,7 @@ const MemberDetail = () => {
 
       {/* Main Content */}
       <main className="container mx-auto px-4 py-8">
-        <div className="mb-8 animate-fade-in">
+        <div className="mb-8">
           {/* Member Header Card */}
           <Card className="shadow-elegant mb-6">
             <CardHeader>
@@ -163,8 +163,8 @@ const MemberDetail = () => {
                     {member.balance > 0 && ' Due'}
                     {member.balance < 0 && ' Credit'}
                   </div>
-                  <Button 
-                    className="mt-2 bg-gradient-primary" 
+                  <Button
+                    className="mt-2 bg-gradient-primary"
                     onClick={() => setPaymentDialogOpen(true)}
                   >
                     <DollarSign className="h-4 w-4 mr-2" />
@@ -194,7 +194,7 @@ const MemberDetail = () => {
                   </div>
                 )}
               </div>
-              
+
               {/* Financial Summary Cards */}
               <div className="grid grid-cols-3 gap-4 pt-4 border-t border-border">
                 <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/50">
@@ -232,42 +232,42 @@ const MemberDetail = () => {
               <TabsTrigger value="payment-methods">Cards</TabsTrigger>
               <TabsTrigger value="family">Family</TabsTrigger>
             </TabsList>
-            
+
             <TabsContent value="profile">
               <MemberProfileTab member={member} onUpdate={fetchMember} />
             </TabsContent>
-            
+
             <TabsContent value="invoices">
-              <MemberInvoicesTab 
-                memberId={member.id} 
+              <MemberInvoicesTab
+                memberId={member.id}
                 memberEmail={member.email}
                 memberPhone={member.mobile || member.phone}
                 memberName={`${member.first_name} ${member.last_name}`}
                 onDataChanged={fetchMember}
               />
             </TabsContent>
-            
+
             <TabsContent value="payments">
-              <MemberPaymentsTab 
+              <MemberPaymentsTab
                 memberId={member.id}
                 memberEmail={member.email}
                 memberPhone={member.mobile || member.phone}
                 onDataChanged={fetchMember}
               />
             </TabsContent>
-            
+
             <TabsContent value="subscriptions">
-              <MemberSubscriptionsTab 
+              <MemberSubscriptionsTab
                 memberId={member.id}
                 memberEmail={member.email}
                 memberPhone={member.mobile || member.phone}
               />
             </TabsContent>
-            
+
             <TabsContent value="payment-methods">
               <MemberPaymentMethodsTab memberId={member.id} />
             </TabsContent>
-            
+
             <TabsContent value="family">
               <MemberFamilyTab member={member} />
             </TabsContent>

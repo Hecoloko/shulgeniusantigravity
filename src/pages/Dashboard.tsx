@@ -7,23 +7,24 @@ import { toast } from "sonner";
 import { useQuery } from "@tanstack/react-query";
 import { ShulSwitcher } from "@/components/ShulSwitcher";
 import { AdminNav } from "@/components/AdminNav";
-import { useShulValidation } from "@/hooks/useShulValidation";
+import { useShulContext } from "@/contexts/ShulContext";
 
 const Dashboard = () => {
   const navigate = useNavigate();
   // Require admin roles to access the dashboard
-  const { shul, loading, error, userId } = useShulValidation({
-    requiredRoles: ['shul_admin', 'super_admin']
-  });
+  // Dashboard consumes context, assuming layout has already validated
+  const { activeShul: shul } = useShulContext();
 
-  // Fetch dashboard stats
   const { data: stats } = useQuery({
     queryKey: ["dashboard-stats", shul?.id],
     queryFn: async () => {
+      // Logic (same as before)
+      if (!shul?.id) return { memberCount: 0, campaignCount: 0, outstandingAmount: 0 };
+
       const [membersResult, campaignsResult, invoicesResult] = await Promise.all([
-        supabase.from("people").select("id", { count: "exact", head: true }),
-        supabase.from("campaigns").select("id", { count: "exact", head: true }),
-        supabase.from("invoices").select("balance_due").neq("status", "paid").neq("status", "cancelled"),
+        supabase.from("people").select("id", { count: "exact", head: true }).eq('shul_id', shul.id),
+        supabase.from("campaigns").select("id", { count: "exact", head: true }).eq('shul_id', shul.id),
+        supabase.from("invoices").select("balance_due").eq('shul_id', shul.id).neq("status", "paid").neq("status", "cancelled"),
       ]);
 
       const totalOutstanding = invoicesResult.data?.reduce((sum, inv) => sum + (inv.balance_due || 0), 0) || 0;
@@ -34,7 +35,7 @@ const Dashboard = () => {
         outstandingAmount: totalOutstanding,
       };
     },
-    enabled: !!shul,
+    enabled: !!shul?.id,
   });
 
   const handleSignOut = async () => {
@@ -43,82 +44,23 @@ const Dashboard = () => {
     navigate("/auth");
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    );
-  }
-
-  // Show error state if shul validation failed
-  if (error || !shul) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-hero p-4">
-        <Card className="w-full max-w-md">
-          <CardHeader className="text-center">
-            <div className="flex justify-center mb-4">
-              <div className="h-12 w-12 rounded-lg bg-destructive/10 flex items-center justify-center">
-                <AlertTriangle className="h-6 w-6 text-destructive" />
-              </div>
-            </div>
-            <CardTitle className="text-xl">Account Configuration Error</CardTitle>
-            <CardDescription>
-              {error || "Your account is not properly configured. Please contact support or try signing up again."}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <Button 
-              variant="outline" 
-              className="w-full"
-              onClick={handleSignOut}
-            >
-              <LogOut className="h-4 w-4 mr-2" />
-              Sign Out & Try Again
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
+  if (!shul) return null; // Should not happen if guarded by layout
 
   return (
     <div className="min-h-screen bg-gradient-hero">
-      {/* Header */}
-      <header className="border-b border-border bg-background/80 backdrop-blur-sm sticky top-0 z-50">
-        <div className="container mx-auto px-4 py-4">
-          <div className="flex items-center justify-between mb-4">
-            <ShulSwitcher currentShulName={shul.name} />
-            <div className="flex items-center gap-4">
-              <Button 
-                variant="outline" 
-                onClick={() => navigate(`/s/${shul.slug}/portal`)}
-              >
-                <Eye className="h-4 w-4 mr-2" />
-                View Member Portal
-              </Button>
-              <Button variant="outline" onClick={handleSignOut}>
-                <LogOut className="h-4 w-4 mr-2" />
-                Sign Out
-              </Button>
-            </div>
-          </div>
-          
-          <AdminNav />
-        </div>
-      </header>
+
 
       {/* Main Content */}
       <main className="container mx-auto px-4 py-8">
-        <div className="mb-8 animate-fade-in">
+        <div className="mb-8">
           <h2 className="text-3xl font-bold mb-2">Welcome back!</h2>
           <p className="text-muted-foreground">Here's what's happening with {shul.name} today.</p>
         </div>
 
         {/* Quick Stats */}
         <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          <Card 
-            className="animate-fade-in shadow-elegant cursor-pointer hover:shadow-lg transition-shadow" 
+          <Card
+            className="animate-fade-in shadow-elegant cursor-pointer hover:shadow-lg transition-shadow"
             style={{ animationDelay: "0.1s" }}
             onClick={() => navigate("/members")}
           >
@@ -136,8 +78,8 @@ const Dashboard = () => {
             </CardContent>
           </Card>
 
-          <Card 
-            className="animate-fade-in shadow-elegant cursor-pointer hover:shadow-lg transition-shadow" 
+          <Card
+            className="animate-fade-in shadow-elegant cursor-pointer hover:shadow-lg transition-shadow"
             style={{ animationDelay: "0.2s" }}
             onClick={() => navigate("/campaigns")}
           >
@@ -155,8 +97,8 @@ const Dashboard = () => {
             </CardContent>
           </Card>
 
-          <Card 
-            className="animate-fade-in shadow-elegant cursor-pointer hover:shadow-lg transition-shadow" 
+          <Card
+            className="animate-fade-in shadow-elegant cursor-pointer hover:shadow-lg transition-shadow"
             style={{ animationDelay: "0.3s" }}
             onClick={() => navigate("/invoices")}
           >
@@ -176,8 +118,8 @@ const Dashboard = () => {
             </CardContent>
           </Card>
 
-          <Card 
-            className="animate-fade-in shadow-elegant cursor-pointer hover:shadow-lg transition-shadow" 
+          <Card
+            className="animate-fade-in shadow-elegant cursor-pointer hover:shadow-lg transition-shadow"
             style={{ animationDelay: "0.4s" }}
             onClick={() => navigate("/reports")}
           >
@@ -201,8 +143,8 @@ const Dashboard = () => {
             <CardDescription>Get started with common tasks</CardDescription>
           </CardHeader>
           <CardContent className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-            <Button 
-              variant="outline" 
+            <Button
+              variant="outline"
               className="justify-start h-auto py-4 px-6"
               onClick={() => navigate("/members")}
             >
@@ -212,8 +154,8 @@ const Dashboard = () => {
                 <div className="text-xs text-muted-foreground">View, add, and edit member profiles</div>
               </div>
             </Button>
-            <Button 
-              variant="outline" 
+            <Button
+              variant="outline"
               className="justify-start h-auto py-4 px-6"
               onClick={() => navigate("/invoices")}
             >
@@ -223,8 +165,8 @@ const Dashboard = () => {
                 <div className="text-xs text-muted-foreground">Bill members and track payments</div>
               </div>
             </Button>
-            <Button 
-              variant="outline" 
+            <Button
+              variant="outline"
               className="justify-start h-auto py-4 px-6"
               onClick={() => navigate("/campaigns")}
             >
@@ -234,8 +176,8 @@ const Dashboard = () => {
                 <div className="text-xs text-muted-foreground">Memberships and fundraising</div>
               </div>
             </Button>
-            <Button 
-              variant="outline" 
+            <Button
+              variant="outline"
               className="justify-start h-auto py-4 px-6"
               onClick={() => navigate("/reports")}
             >
@@ -245,8 +187,8 @@ const Dashboard = () => {
                 <div className="text-xs text-muted-foreground">Analytics and data exports</div>
               </div>
             </Button>
-            <Button 
-              variant="outline" 
+            <Button
+              variant="outline"
               className="justify-start h-auto py-4 px-6"
               onClick={() => navigate("/forms")}
             >
@@ -256,8 +198,8 @@ const Dashboard = () => {
                 <div className="text-xs text-muted-foreground">Create custom forms</div>
               </div>
             </Button>
-            <Button 
-              variant="outline" 
+            <Button
+              variant="outline"
               className="justify-start h-auto py-4 px-6"
               onClick={() => navigate("/seating")}
             >

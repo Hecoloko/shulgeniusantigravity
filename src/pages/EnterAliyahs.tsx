@@ -103,7 +103,7 @@ const EnterAliyahs = () => {
       notes: '',
       price: 0,
     }));
-    
+
     const specialRows = SPECIAL_ALIYAHS.map((a, index) => ({
       id: `special-${index}`,
       type: a.key,
@@ -113,13 +113,13 @@ const EnterAliyahs = () => {
       notes: '',
       price: 0,
     }));
-    
+
     setAliyahRows([...standardRows, ...specialRows]);
   };
 
   const checkAuth = async () => {
     const { data: { session } } = await supabase.auth.getSession();
-    
+
     if (!session) {
       navigate("/auth");
       return;
@@ -151,7 +151,7 @@ const EnterAliyahs = () => {
   };
 
   const updateRow = (rowId: string, field: string, value: any) => {
-    setAliyahRows(prev => 
+    setAliyahRows(prev =>
       prev.map(row => row.id === rowId ? { ...row, [field]: value } : row)
     );
   };
@@ -167,7 +167,7 @@ const EnterAliyahs = () => {
       price: 0,
       isHosafa: true,
     };
-    
+
     // Insert hosafa after Achron (index 7) but before special aliyahs
     const achronIndex = aliyahRows.findIndex(r => r.type === 'achron');
     const newRows = [...aliyahRows];
@@ -197,11 +197,11 @@ const EnterAliyahs = () => {
 
   const handleSaveAndSend = async () => {
     setSaving(true);
-    
+
     try {
       const parsha = PARSHIOS.find(p => p.value === selectedParsha);
       const rowsWithPerson = aliyahRows.filter(row => row.personId);
-      
+
       if (rowsWithPerson.length === 0) {
         toast.error('Please select at least one person');
         setSaving(false);
@@ -223,7 +223,7 @@ const EnterAliyahs = () => {
 
       // Group rows by person to create invoices
       const personInvoices = new Map<string, AliyahRow[]>();
-      
+
       for (const row of rowsWithPerson) {
         if (row.personId) {
           const existing = personInvoices.get(row.personId) || [];
@@ -235,10 +235,10 @@ const EnterAliyahs = () => {
       // Create invoices for each person
       for (const [personId, rows] of personInvoices) {
         const totalAmount = rows.reduce((sum, r) => sum + (r.price || 0), 0);
-        
+
         // Generate invoice number
         const invoiceNumber = `ALY-${Date.now().toString(36).toUpperCase()}`;
-        
+
         // Create invoice
         const { data: invoice, error: invoiceError } = await supabase
           .from('invoices')
@@ -293,12 +293,12 @@ const EnterAliyahs = () => {
       }
 
       toast.success(`Created ${personInvoices.size} invoice(s) for ${parsha?.english}`);
-      
+
       // Reset form
       initializeRows();
       setHosafaCount(0);
       setLineItems([]);
-      
+
     } catch (error: any) {
       console.error('Error saving aliyahs:', error);
       toast.error('Failed to save aliyahs');
@@ -343,7 +343,7 @@ const EnterAliyahs = () => {
               Sign Out
             </Button>
           </div>
-          
+
           {/* Navigation Menu */}
           <nav className="flex gap-2 overflow-x-auto">
             <Button variant="ghost" onClick={() => navigate("/dashboard")}>
@@ -379,7 +379,7 @@ const EnterAliyahs = () => {
 
       {/* Main Content */}
       <main className="container mx-auto px-4 py-6">
-        <div className="animate-fade-in">
+        <div className="">
           {/* Back Button and Title */}
           <div className="flex items-center gap-4 mb-6">
             <Button variant="ghost" size="sm" onClick={() => navigate(-1)}>
@@ -448,7 +448,7 @@ const EnterAliyahs = () => {
                 />
               ))}
             </div>
-            
+
             {/* Add Hosafa Button */}
             <div className="p-4 border-t">
               <Button variant="outline" size="sm" onClick={addHosafa}>
@@ -500,8 +500,8 @@ const EnterAliyahs = () => {
           {/* Options and Save */}
           <div className="space-y-3 mb-6">
             <div className="flex items-center gap-2">
-              <Checkbox 
-                id="email-invoices" 
+              <Checkbox
+                id="email-invoices"
                 checked={emailInvoices}
                 onCheckedChange={(checked) => setEmailInvoices(!!checked)}
               />
@@ -511,8 +511,8 @@ const EnterAliyahs = () => {
               </label>
             </div>
             <div className="flex items-center gap-2">
-              <Checkbox 
-                id="text-notification" 
+              <Checkbox
+                id="text-notification"
                 checked={textNotification}
                 onCheckedChange={(checked) => setTextNotification(!!checked)}
               />
@@ -522,7 +522,7 @@ const EnterAliyahs = () => {
             </div>
           </div>
 
-          <Button 
+          <Button
             className="bg-gradient-primary"
             onClick={handleSaveAndSend}
             disabled={saving}
@@ -561,8 +561,8 @@ function AliyahRowComponent({ row, members, onUpdate, isLineItem }: AliyahRowPro
 
       {/* Person Select */}
       <div className="w-40">
-        <Select 
-          value={row.personId || ''} 
+        <Select
+          value={row.personId || ''}
           onValueChange={(value) => onUpdate(row.id, 'personId', value)}
         >
           <SelectTrigger className="h-9">

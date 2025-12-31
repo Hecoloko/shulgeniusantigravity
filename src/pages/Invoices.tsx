@@ -13,13 +13,12 @@ import { DonationsTable } from "@/components/invoices/DonationsTable";
 import { LineItemsTable } from "@/components/invoices/LineItemsTable";
 import { BulkPaymentDialog } from "@/components/payments/BulkPaymentDialog";
 import { SummaryCard } from "@/components/ui/summary-card";
-import { ShulSwitcher } from "@/components/ShulSwitcher";
-import { AdminNav } from "@/components/AdminNav";
+import { useShulContext } from "@/contexts/ShulContext";
 
 const Invoices = () => {
   const navigate = useNavigate();
+  const { activeShulId } = useShulContext();
   const [loading, setLoading] = useState(true);
-  const [user, setUser] = useState<any>(null);
   const [invoices, setInvoices] = useState<any[]>([]);
   const [subscriptions, setSubscriptions] = useState<any[]>([]);
   const [payments, setPayments] = useState<any[]>([]);
@@ -30,26 +29,13 @@ const Invoices = () => {
   const [showBulkPaymentDialog, setShowBulkPaymentDialog] = useState(false);
 
   useEffect(() => {
-    checkAuth();
-    
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!session) {
-        navigate("/auth");
-      }
-    });
-
-    return () => subscription.unsubscribe();
-  }, [navigate]);
-
-  const checkAuth = async () => {
-    const { data: { session } } = await supabase.auth.getSession();
-    
-    if (!session) {
-      navigate("/auth");
-      return;
+    if (activeShulId) {
+      fetchAllRequests();
     }
+  }, [activeShulId]);
 
-    setUser(session.user);
+  const fetchAllRequests = async () => {
+    setLoading(true);
     await Promise.all([fetchInvoices(), fetchSubscriptions(), fetchPayments(), fetchDonations(), fetchLineItems()]);
     setLoading(false);
   };
@@ -68,6 +54,7 @@ const Invoices = () => {
             mobile
           )
         `)
+        .eq('shul_id', activeShulId)
         .order('invoice_date', { ascending: false });
 
       if (error) throw error;
@@ -87,6 +74,7 @@ const Invoices = () => {
           people:person_id (first_name, last_name, email),
           campaign:campaigns (name)
         `)
+        .eq('shul_id', activeShulId)
         .order('created_at', { ascending: false });
 
       if (error) throw error;
@@ -104,6 +92,7 @@ const Invoices = () => {
           *,
           people:person_id (first_name, last_name, email)
         `)
+        .eq('shul_id', activeShulId)
         .order('payment_date', { ascending: false })
         .limit(100);
 
@@ -116,7 +105,6 @@ const Invoices = () => {
 
   const fetchDonations = async () => {
     try {
-      // Donations are one-time payments (not linked to subscriptions)
       const { data, error } = await supabase
         .from('payments')
         .select(`
@@ -125,6 +113,7 @@ const Invoices = () => {
           campaign:campaign_id (name)
         `)
         .is('legacy_subscription', null)
+        .eq('shul_id', activeShulId)
         .order('payment_date', { ascending: false });
 
       if (error) throw error;
@@ -147,6 +136,7 @@ const Invoices = () => {
           ),
           campaign:campaign_id (name)
         `)
+        .eq('shul_id', activeShulId)
         .order('created_at', { ascending: false })
         .limit(500);
 
@@ -155,12 +145,6 @@ const Invoices = () => {
     } catch (error: any) {
       console.error('Error fetching line items:', error);
     }
-  };
-
-  const handleSignOut = async () => {
-    await supabase.auth.signOut();
-    toast.success("Signed out successfully");
-    navigate("/auth");
   };
 
   const filteredInvoices = invoices.filter(invoice => {
@@ -176,14 +160,11 @@ const Invoices = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="min-h-[400px] flex items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
       </div>
     );
   }
-
-  const shulName = user?.user_metadata?.shul_name || "Your Shul";
-  const shulSlug = user?.user_metadata?.shul_slug || "";
 
   // Calculate stats
   const totalPledged = invoices.reduce((sum, inv) => sum + (inv.total_amount || 0), 0);
@@ -191,73 +172,64 @@ const Invoices = () => {
   const totalBalance = invoices.reduce((sum, inv) => sum + (inv.balance_due || 0), 0);
 
   return (
-    <div className="min-h-screen bg-gradient-hero">
+    <div className="">
       {/* Header */}
-      <header className="border-b border-border bg-background/80 backdrop-blur-sm sticky top-0 z-50">
-        <div className="container mx-auto px-4 py-4">
-          <div className="flex items-center justify-between mb-4">
-            <ShulSwitcher currentShulName={shulName} />
-            <div className="flex items-center gap-2">
-              <Button 
+
+
+      {/* Main Content */}
+      <div className="">
+        <div className="">
+          {/* Page Title */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+            <h2 className="text-3xl font-bold text-primary">Invoices & Donations</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
                 variant="outline"
                 onClick={() => navigate("/enter-aliyahs")}
               >
                 <BookOpen className="h-4 w-4 mr-2" />
                 Enter Aliyahs
               </Button>
-              <Button 
+              <Button
                 variant="outline"
                 onClick={() => setShowBulkPaymentDialog(true)}
               >
                 <Banknote className="h-4 w-4 mr-2" />
                 Record Payment
               </Button>
-              <Button 
+              <Button
                 className="bg-gradient-primary shadow-elegant hover:shadow-glow transition-all"
                 onClick={() => setShowCreateDialog(true)}
               >
                 <Plus className="h-4 w-4 mr-2" />
                 + Invoice
               </Button>
-              <Button variant="outline" onClick={handleSignOut}>
-                <LogOut className="h-4 w-4 mr-2" />
-                Sign Out
-              </Button>
             </div>
           </div>
-          <AdminNav />
-        </div>
-      </header>
-
-      {/* Main Content */}
-      <main className="container mx-auto px-4 py-6">
-        <div className="animate-fade-in">
-          {/* Page Title */}
-          <h2 className="text-3xl font-bold mb-6 text-primary">Invoices & Donations</h2>
 
           {/* Tabs */}
           <Tabs defaultValue="invoices" className="w-full">
             <TabsList className="mb-6 bg-transparent border-b rounded-none w-full justify-start h-auto p-0">
-              <TabsTrigger 
-                value="invoices" 
+              <TabsTrigger
+                value="invoices"
                 className="data-[state=active]:border-b-2 data-[state=active]:border-primary data-[state=active]:bg-transparent rounded-none px-6 py-3"
               >
                 INVOICES
               </TabsTrigger>
-              <TabsTrigger 
-                value="donations" 
+              <TabsTrigger
+                value="donations"
                 className="data-[state=active]:border-b-2 data-[state=active]:border-primary data-[state=active]:bg-transparent rounded-none px-6 py-3"
               >
                 DONATIONS
               </TabsTrigger>
-              <TabsTrigger 
-                value="subscriptions" 
+              <TabsTrigger
+                value="subscriptions"
                 className="data-[state=active]:border-b-2 data-[state=active]:border-primary data-[state=active]:bg-transparent rounded-none px-6 py-3"
               >
                 SUBSCRIPTIONS
               </TabsTrigger>
-              <TabsTrigger 
-                value="line-items" 
+              <TabsTrigger
+                value="line-items"
                 className="data-[state=active]:border-b-2 data-[state=active]:border-primary data-[state=active]:bg-transparent rounded-none px-6 py-3"
               >
                 LINE ITEMS
@@ -267,17 +239,17 @@ const Invoices = () => {
             <TabsContent value="invoices" className="mt-0">
               {/* Stats Cards */}
               <div className="grid md:grid-cols-3 gap-4 mb-6">
-                <SummaryCard 
+                <SummaryCard
                   value={`$${totalPledged.toLocaleString('en-US', { minimumFractionDigits: 2 })}`}
                   label="Total Pledged"
                   variant="primary"
                 />
-                <SummaryCard 
+                <SummaryCard
                   value={`$${totalPayments.toLocaleString('en-US', { minimumFractionDigits: 2 })}`}
                   label="Total Invoice Payments"
                   variant="success"
                 />
-                <SummaryCard 
+                <SummaryCard
                   value={`$${totalBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}`}
                   label="Balance"
                   variant="warning"
@@ -295,9 +267,9 @@ const Invoices = () => {
                     className="pl-10"
                   />
                   {searchQuery && (
-                    <Button 
-                      variant="ghost" 
-                      size="sm" 
+                    <Button
+                      variant="ghost"
+                      size="sm"
                       className="absolute right-1 top-1/2 transform -translate-y-1/2 h-6 w-6 p-0"
                       onClick={() => setSearchQuery('')}
                     >
@@ -318,8 +290,8 @@ const Invoices = () => {
                       {searchQuery ? "No invoices found" : "No invoices yet"}
                     </h3>
                     <p className="text-muted-foreground text-center mb-4">
-                      {searchQuery 
-                        ? "Try adjusting your search criteria" 
+                      {searchQuery
+                        ? "Try adjusting your search criteria"
                         : "Get started by creating your first invoice"}
                     </p>
                     {!searchQuery && (
@@ -362,11 +334,10 @@ const Invoices = () => {
                               <td className="py-3 px-4">${Number(sub.amount).toFixed(2)}</td>
                               <td className="py-3 px-4 capitalize">{sub.frequency}</td>
                               <td className="py-3 px-4">
-                                <span className={`px-2 py-1 rounded text-xs ${
-                                  sub.status === 'active' ? 'bg-green-100 text-green-800' :
+                                <span className={`px-2 py-1 rounded text-xs ${sub.status === 'active' ? 'bg-green-100 text-green-800' :
                                   sub.status === 'paused' ? 'bg-yellow-100 text-yellow-800' :
-                                  'bg-gray-100 text-gray-800'
-                                }`}>
+                                    'bg-gray-100 text-gray-800'
+                                  }`}>
                                   {sub.status}
                                 </span>
                               </td>
@@ -389,9 +360,9 @@ const Invoices = () => {
             </TabsContent>
           </Tabs>
         </div>
-      </main>
+      </div>
 
-      <CreateInvoiceDialog 
+      <CreateInvoiceDialog
         open={showCreateDialog}
         onOpenChange={setShowCreateDialog}
         onInvoiceCreated={fetchInvoices}

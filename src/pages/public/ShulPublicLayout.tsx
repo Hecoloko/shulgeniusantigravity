@@ -31,7 +31,7 @@ export default function ShulPublicLayout() {
   const [user, setUser] = useState<User | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  
+
   const slug = getTenantSlugFromUrl() || pathSlug;
 
   // Track scroll for header background
@@ -45,7 +45,7 @@ export default function ShulPublicLayout() {
 
   useEffect(() => {
     fetchShul();
-    
+
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (event, session) => {
         setUser(session?.user ?? null);
@@ -58,31 +58,35 @@ export default function ShulPublicLayout() {
         }
       }
     );
-    
+
     supabase.auth.getSession().then(({ data: { session } }) => {
       setUser(session?.user ?? null);
     });
-    
+
     return () => subscription.unsubscribe();
   }, [slug]);
-  
+
   useEffect(() => {
     if (user && shul?.id) {
       checkAdminRole(user.id, shul.id);
     }
   }, [user, shul?.id]);
-  
+
   const checkAdminRole = async (userId: string, shulId: string) => {
     const { data: roles } = await supabase
       .from('user_roles')
       .select('role')
       .eq('user_id', userId)
-      .eq('shul_id', shulId);
-    
+      .or(`shul_id.eq.${shulId},shul_id.is.null`);
+
     const userRoles = roles?.map(r => r.role) || [];
-    setIsAdmin(userRoles.includes('shul_admin') || userRoles.includes('super_admin'));
+    setIsAdmin(
+      userRoles.includes('shul_admin') ||
+      userRoles.includes('super_admin') ||
+      userRoles.includes('platform_admin')
+    );
   };
-  
+
   const handleLogout = async () => {
     await supabase.auth.signOut();
     setUser(null);
@@ -92,7 +96,7 @@ export default function ShulPublicLayout() {
 
   const fetchShul = async () => {
     if (!slug) return;
-    
+
     const { data, error } = await supabase
       .from('shuls')
       .select('*')
@@ -133,34 +137,42 @@ export default function ShulPublicLayout() {
   const donationsEnabled = publicPages.enableDonations !== false;
   const membershipEnabled = publicPages.enableMembership === true;
 
+
+
+  const isActive = (path: string) => location.pathname === path;
+
+  // Extract campaign ID if we are on a campaign page
+  const campaignMatch = location.pathname.match(/\/campaign\/([^\/]+)/);
+  const currentCampaignId = campaignMatch ? campaignMatch[1] : null;
+  const donateLink = currentCampaignId
+    ? `/s/${slug}/donate?campaignId=${currentCampaignId}`
+    : `/s/${slug}/donate`;
+
   const navItems = [
     { to: `/s/${slug}`, label: "Home", icon: Home, show: true },
     { to: `/s/${slug}/schedule`, label: "Schedule", icon: Calendar, show: true },
-    { to: `/s/${slug}/donate`, label: "Donate", icon: Heart, show: donationsEnabled },
+    { to: donateLink, label: "Donate", icon: Heart, show: donationsEnabled },
     { to: `/s/${slug}/forms`, label: "Forms", icon: FileText, show: true },
   ].filter(item => item.show);
-
-  const isActive = (path: string) => location.pathname === path;
 
   return (
     <div className="min-h-screen bg-background flex flex-col shul-public-theme">
       {/* Header */}
-      <header 
-        className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
-          scrolled 
-            ? 'bg-background/80 backdrop-blur-lg border-b border-border/50 shadow-lg shadow-black/5' 
-            : 'bg-transparent'
-        }`}
+      <header
+        className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${scrolled
+          ? 'bg-background/80 backdrop-blur-lg border-b border-border/50 shadow-lg shadow-black/5'
+          : 'bg-transparent'
+          }`}
       >
         <div className="container mx-auto px-4">
           <div className="flex items-center justify-between h-16">
             {/* Logo & Name */}
             <Link to={`/s/${slug}`} className="flex items-center gap-3 group">
               {shul.logo_url ? (
-                <img 
-                  src={shul.logo_url} 
-                  alt={shul.name} 
-                  className="h-10 w-10 rounded-full object-cover ring-2 ring-border/50 group-hover:ring-primary/50 transition-all" 
+                <img
+                  src={shul.logo_url}
+                  alt={shul.name}
+                  className="h-10 w-10 rounded-full object-cover ring-2 ring-border/50 group-hover:ring-primary/50 transition-all"
                 />
               ) : (
                 <div className="h-10 w-10 rounded-full bg-primary/20 flex items-center justify-center ring-2 ring-border/50 group-hover:ring-primary/50 transition-all">
@@ -176,17 +188,16 @@ export default function ShulPublicLayout() {
                 <Link
                   key={item.to}
                   to={item.to}
-                  className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${
-                    isActive(item.to)
-                      ? "bg-primary/10 text-primary"
-                      : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
-                  }`}
+                  className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${isActive(item.to)
+                    ? "bg-primary/10 text-primary"
+                    : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
+                    }`}
                 >
                   <item.icon className="h-4 w-4" />
                   {item.label}
                 </Link>
               ))}
-              
+
               {/* Auth buttons */}
               <div className="flex items-center gap-2 ml-4 pl-4 border-l border-border/50">
                 {user ? (
@@ -235,8 +246,8 @@ export default function ShulPublicLayout() {
         {/* Mobile Navigation Overlay */}
         {menuOpen && (
           <div className="fixed inset-0 z-50 md:hidden">
-            <div 
-              className="absolute inset-0 bg-black/60 backdrop-blur-sm" 
+            <div
+              className="absolute inset-0 bg-black/60 backdrop-blur-sm"
               onClick={() => setMenuOpen(false)}
             />
             <nav className="absolute top-0 left-0 right-0 bg-background border-b border-border shadow-xl">
@@ -255,17 +266,16 @@ export default function ShulPublicLayout() {
                   key={item.to}
                   to={item.to}
                   onClick={() => setMenuOpen(false)}
-                  className={`flex items-center gap-3 px-4 py-4 text-foreground transition-colors border-b border-border/50 ${
-                    isActive(item.to)
-                      ? "bg-primary/10 text-primary"
-                      : "hover:bg-secondary/50"
-                  }`}
+                  className={`flex items-center gap-3 px-4 py-4 text-foreground transition-colors border-b border-border/50 ${isActive(item.to)
+                    ? "bg-primary/10 text-primary"
+                    : "hover:bg-secondary/50"
+                    }`}
                 >
                   <item.icon className="h-5 w-5" />
                   {item.label}
                 </Link>
               ))}
-              
+
               {user ? (
                 <>
                   {isAdmin && (
@@ -323,7 +333,7 @@ export default function ShulPublicLayout() {
               )}
             </div>
             {donationsEnabled && (
-              <Link to={`/s/${slug}/donate`}>
+              <Link to={donateLink}>
                 <Button className="bg-primary hover:bg-primary/90 text-primary-foreground">
                   <Heart className="h-4 w-4 mr-2" />
                   Support Us

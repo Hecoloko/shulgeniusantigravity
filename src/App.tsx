@@ -12,6 +12,7 @@ import Reports from "./pages/Reports";
 import Invoices from "./pages/Invoices";
 import Campaigns from "./pages/Campaigns";
 import Settings from "./pages/Settings";
+import Billing from "./pages/admin/Billing";
 import PaymentSuccess from "./pages/PaymentSuccess";
 import Forms from "./pages/Forms";
 import FormBuilder from "./pages/FormBuilder";
@@ -35,15 +36,20 @@ import ShulCampaignPage from "./pages/public/ShulCampaignPage";
 import ShulPayInvoicePage from "./pages/public/ShulPayInvoicePage";
 import ShulMemberPortal from "./pages/public/ShulMemberPortal";
 
+// Platform Admin Pages
+import PlatformLayout from "./pages/platform/PlatformLayout";
+import PlatformDashboard from "./pages/platform/Dashboard";
+import ShulManagement from "./pages/platform/ShulManagement";
+import PlatformUsers from "./pages/platform/PlatformUsers";
+import PlatformAdmins from "./pages/platform/PlatformAdmins";
+
 // Context providers
 import { ShulProvider } from "./contexts/ShulContext";
+import AdminLayout from "./components/AdminLayout";
 
 const queryClient = new QueryClient();
 
-// Wrapper for admin routes that need ShulContext
-function AdminLayout({ children }: { children: React.ReactNode }) {
-  return <ShulProvider>{children}</ShulProvider>;
-}
+// Removed duplicate AdminLayout definition which was conflicting with the import
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
@@ -54,25 +60,32 @@ const App = () => (
         <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/auth" element={<Auth />} />
-          
+
           {/* Admin routes wrapped in ShulProvider */}
-          <Route path="/dashboard" element={<AdminLayout><Dashboard /></AdminLayout>} />
-          <Route path="/members" element={<AdminLayout><Members /></AdminLayout>} />
-          <Route path="/members/:id" element={<AdminLayout><MemberDetail /></AdminLayout>} />
-          <Route path="/invoices" element={<AdminLayout><Invoices /></AdminLayout>} />
-          <Route path="/campaigns" element={<AdminLayout><Campaigns /></AdminLayout>} />
-          <Route path="/settings" element={<AdminLayout><Settings /></AdminLayout>} />
-          <Route path="/reports" element={<AdminLayout><Reports /></AdminLayout>} />
-          <Route path="/forms" element={<AdminLayout><Forms /></AdminLayout>} />
-          <Route path="/forms/:id" element={<AdminLayout><FormBuilder /></AdminLayout>} />
-          <Route path="/seating" element={<AdminLayout><Seating /></AdminLayout>} />
-          <Route path="/seating/:id" element={<AdminLayout><SeatingBuilder /></AdminLayout>} />
-          <Route path="/activity-log" element={<AdminLayout><ActivityLog /></AdminLayout>} />
-          <Route path="/enter-aliyahs" element={<AdminLayout><EnterAliyahs /></AdminLayout>} />
-          
-          <Route path="/payment-success" element={<PaymentSuccess />} />
-          <Route path="/test-payment" element={<TestPayment />} />
-          
+          {/* Admin routes - using Layout to persist Sidebar */}
+          <Route element={<AdminLayout />}>
+            <Route path="/dashboard" element={<Dashboard />} />
+            <Route path="/members" element={<Members />} />
+            <Route path="/members/:id" element={<MemberDetail />} />
+            <Route path="/invoices" element={<Invoices />} />
+            <Route path="/campaigns" element={<Campaigns />} />
+            <Route path="/settings" element={<Settings />} />
+            <Route path="/billing" element={<Billing />} />
+            <Route path="/reports" element={<Reports />} />
+            <Route path="/forms" element={<Forms />} />
+            <Route path="/forms/:id" element={<FormBuilder />} />
+            <Route path="/seating" element={<Seating />} />
+            <Route path="/seating/:id" element={<SeatingBuilder />} />
+            <Route path="/activity-log" element={<ActivityLog />} />
+            <Route path="/enter-aliyahs" element={<EnterAliyahs />} />
+
+            {/* Platform Admin Routes */}
+            <Route path="/platform/shuls" element={<ShulManagement />} />
+            <Route path="/platform/users" element={<PlatformUsers />} />
+            <Route path="/platform/admins" element={<PlatformAdmins />} />
+            <Route path="/platform/settings" element={<div>Platform Settings (Coming Soon)</div>} />
+          </Route>
+
           {/* Public Shul Pages - accessible via /s/shul-slug */}
           <Route path="/s/:slug" element={<ShulPublicLayout />}>
             <Route index element={<ShulPublicHome />} />
@@ -82,11 +95,11 @@ const App = () => (
             <Route path="forms" element={<ShulFormsPage />} />
             <Route path="forms/:formId" element={<ShulFormView />} />
             <Route path="login" element={<ShulAuthPage />} />
-            
+
             <Route path="portal" element={<ShulMemberPortal />} />
             <Route path="pay/:invoiceId" element={<ShulPayInvoicePage />} />
           </Route>
-          
+
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>

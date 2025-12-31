@@ -72,7 +72,7 @@ export function AddItemDialog({ open, onOpenChange, onItemSaved, editingItem }: 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (!name) {
       toast.error("Please enter an item name");
       return;
@@ -92,6 +92,39 @@ export function AddItemDialog({ open, onOpenChange, onItemSaved, editingItem }: 
 
       if (!userData?.shul_id) throw new Error("No shul associated with user");
 
+      let stripeProductId = editingItem?.stripe_product_id;
+      let stripePriceId = editingItem?.stripe_price_id;
+
+      // Sync with Stripe (only if price > 0)
+      if (price && parseFloat(price) > 0) {
+        try {
+          const { data: stripeData, error: stripeError } = await supabase.functions.invoke('manage-stripe-product', {
+            body: {
+              name,
+              description,
+              unit_amount: parseFloat(price),
+              item_id: editingItem?.id
+            }
+          });
+
+          if (stripeError) {
+            console.error('Stripe Sync Error:', stripeError);
+            toast.error("Item saved to DB, but failed to sync with Stripe: " + stripeError.message);
+          } else if (stripeData?.error) {
+            console.error('Stripe Sync Logic Error:', stripeData.error);
+            toast.error("Stripe Error: " + stripeData.error);
+          } else {
+            stripeProductId = stripeData.stripe_product_id;
+            stripePriceId = stripeData.stripe_price_id;
+            toast.success("Synced with Stripe successfully!");
+          }
+        } catch (err) {
+          console.error('Stripe invocation failed', err);
+          // Don't block DB save, just warn
+          toast.warning("Could not connect to Stripe to create product.");
+        }
+      }
+
       const itemData = {
         shul_id: userData.shul_id,
         name,
@@ -100,7 +133,9 @@ export function AddItemDialog({ open, onOpenChange, onItemSaved, editingItem }: 
         price: price ? parseFloat(price) : null,
         campaign_id: campaignId || null,
         is_active: isActive,
-        is_taxable: isTaxable
+        is_taxable: isTaxable,
+        stripe_product_id: stripeProductId,
+        stripe_price_id: stripePriceId
       };
 
       if (editingItem) {
@@ -119,7 +154,7 @@ export function AddItemDialog({ open, onOpenChange, onItemSaved, editingItem }: 
         if (error) throw error;
         toast.success("Item added successfully");
       }
-      
+
       onOpenChange(false);
       onItemSaved();
     } catch (error: any) {

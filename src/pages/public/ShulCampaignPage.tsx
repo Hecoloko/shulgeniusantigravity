@@ -35,7 +35,7 @@ const ShulCampaignPage = () => {
   const { campaignId } = useParams<{ campaignId: string }>();
   const context = useOutletContext<{ shul: ShulContext }>();
   const shul = context?.shul;
-  
+
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [stats, setStats] = useState<CampaignStats>({ totalRaised: 0, donorCount: 0 });
   const [loading, setLoading] = useState(true);
@@ -68,12 +68,12 @@ const ShulCampaignPage = () => {
       if (startDate && currentTime < startDate) {
         setCampaignStatus('not_started');
         const diff = startDate.getTime() - currentTime.getTime();
-        
+
         const days = Math.floor(diff / (1000 * 60 * 60 * 24));
         const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
         const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
         const seconds = Math.floor((diff % (1000 * 60)) / 1000);
-        
+
         setTimeRemaining({ days, hours, minutes, seconds });
         return;
       }
@@ -87,10 +87,10 @@ const ShulCampaignPage = () => {
 
       // Campaign is active - countdown to end
       setCampaignStatus('active');
-      
+
       if (endDate) {
         const diff = endDate.getTime() - currentTime.getTime();
-        
+
         if (diff <= 0) {
           setCampaignStatus('ended');
           setTimeRemaining(null);
@@ -130,13 +130,13 @@ const ShulCampaignPage = () => {
         console.error('Campaign fetch error:', campaignError);
         throw campaignError;
       }
-      
+
       if (!campaignData) {
         console.log('Campaign not found or not active');
         setLoading(false);
         return;
       }
-      
+
       setCampaign(campaignData);
 
       // Fetch campaign stats (payments for this campaign)
@@ -160,7 +160,7 @@ const ShulCampaignPage = () => {
 
   const handleShare = async () => {
     const url = window.location.href;
-    
+
     if (navigator.share) {
       try {
         await navigator.share({
@@ -184,7 +184,7 @@ const ShulCampaignPage = () => {
 
   const handleDonate = () => {
     // Navigate to donate page with campaign pre-selected
-    window.location.href = `/s/${shul.slug}/donate?campaign=${campaignId}`;
+    window.location.href = `/s/${shul.slug}/donate?campaignId=${campaignId}`;
   };
 
   if (loading) {
@@ -282,7 +282,7 @@ const ShulCampaignPage = () => {
                   <Clock className="h-5 w-5" />
                   <span className="text-sm font-medium uppercase tracking-wider">Starts In</span>
                 </div>
-                
+
                 <div className="flex justify-center gap-3 md:gap-6">
                   {timeRemaining.days > 0 && (
                     <div className="text-center">
@@ -328,7 +328,7 @@ const ShulCampaignPage = () => {
                   <Clock className="h-5 w-5" />
                   <span className="text-sm font-medium uppercase tracking-wider">Time Remaining</span>
                 </div>
-                
+
                 <div className="flex justify-center gap-3 md:gap-6">
                   {timeRemaining.days > 0 && (
                     <div className="text-center">
@@ -378,17 +378,17 @@ const ShulCampaignPage = () => {
 
             {/* Action Buttons */}
             <div className="flex flex-col sm:flex-row gap-3">
-              <Button 
-                size="lg" 
+              <Button
+                size="lg"
                 className="flex-1 h-14 text-lg font-semibold bg-gradient-to-r from-primary to-primary/80 hover:from-primary/90 hover:to-primary/70"
                 onClick={handleDonate}
               >
                 <Heart className="h-5 w-5 mr-2" />
                 Donate Now
               </Button>
-              <Button 
-                size="lg" 
-                variant="outline" 
+              <Button
+                size="lg"
+                variant="outline"
                 className="flex-1 h-14 text-lg"
                 onClick={handleShare}
               >
