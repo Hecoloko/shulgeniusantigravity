@@ -180,32 +180,50 @@ serve(async (req) => {
         apiVersion: '2023-10-16',
       });
 
+      const payment_type = (reqData as any).payment_type;
+      const frequency = (reqData as any).frequency; // 'monthly', 'weekly', 'daily', 'quarterly'
+
+      let mode: 'payment' | 'subscription' = 'payment';
+      let priceData: any = {
+        currency: 'usd',
+        product_data: {
+          name: `Donation to ${campaign_name}`,
+        },
+        unit_amount: Math.round(donationAmount * 100),
+      };
+
+      // Handle Recurring Logic
+      if (payment_type === 'recurring' && frequency) {
+        mode = 'subscription';
+
+        let interval: 'day' | 'week' | 'month' | 'year' = 'month';
+        let intervalCount = 1;
+
+        switch (frequency) {
+          case 'daily': interval = 'day'; break;
+          case 'weekly': interval = 'week'; break;
+          case 'quarterly': interval = 'month'; intervalCount = 3; break;
+          case 'monthly':
+          case 'monthly_hebrew': // logic for hebrew not natively supported in simple recurrence, map to monthly for now
+          default: interval = 'month'; break;
+        }
+
+        priceData.recurring = {
+          interval: interval,
+          interval_count: intervalCount,
+        };
+
+        console.log(`Setting up Recurring Donation: ${interval} x ${intervalCount}`);
+      }
+
       const session = await stripe.checkout.sessions.create({
         payment_method_types: ['card'],
         line_items: [{
-          price_data: {
-            currency: 'usd',
-            product_data: {
-              name: `Donation to ${campaign_name}`,
-            },
-            unit_amount: Math.round(donationAmount * 100),
-          },
+          price_data: priceData,
           quantity: 1,
         }],
-        mode: 'payment',
+        mode: mode,
         // Redirect back to the donation page with success flag or a dedicated success page
-        success_url: `${req.headers.get('origin')}/s/${shul_id /* We need slug here, but shul_id is safer if slug unknown */}/donate?success=true&amount=${donationAmount}`,
-        // Note: Ideally we should use the slug, but we only have shul_id here. 
-        // We will trust the frontend to handle the redirect URL if passed, or default to referer.
-        // Actually, let's use the Origin referer if available or just return the URL for frontend to handle.
-        // But Stripe needs an absolute URL.
-        // Let's rely on the Frontend passing the 'success_url' base, or construct it best effort.
-        // Better: Return the URL to frontend, frontend normally handles the redirect.
-        // Wait, Stripe requires success_url in the create call.
-        // We can pass a generic success page or assume the frontend URL structure.
-        // Let's ask frontend to pass 'return_url_base' in body? 
-        // For now, let's look at the Referer header
-
         success_url: `${req.headers.get('origin') || 'http://localhost:8080'}/payment-success?session_id={CHECKOUT_SESSION_ID}&invoice_id=${invoice.id}`,
         cancel_url: `${req.headers.get('origin') || 'http://localhost:8080'}/`,
 
@@ -218,6 +236,19 @@ serve(async (req) => {
           campaign_id: campaign_id,
           source: 'public_donation'
         },
+        // IMPORTANT: For subscriptions, metadata must be on subscription_data for it to propagate to invoices!
+        ...(mode === 'subscription' ? {
+          subscription_data: {
+            metadata: {
+              invoice_id: invoice.id,
+              person_id: personId,
+              shul_id: shul_id,
+              processor_account_id: processor_account_id,
+              campaign_id: campaign_id,
+              source: 'public_donation_recurring'
+            }
+          }
+        } : {})
       });
 
       console.log("Stripe Session Created:", session.id);
