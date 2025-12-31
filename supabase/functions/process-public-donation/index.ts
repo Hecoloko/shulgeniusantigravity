@@ -180,8 +180,8 @@ serve(async (req) => {
         apiVersion: '2023-10-16',
       });
 
-      const payment_type = (reqData as any).payment_type;
-      const frequency = (reqData as any).frequency; // 'monthly', 'weekly', 'daily', 'quarterly'
+      // Variables payment_type, frequency are already available from destructuring above
+
 
       let mode: 'payment' | 'subscription' = 'payment';
       let priceData: any = {
@@ -192,20 +192,58 @@ serve(async (req) => {
         unit_amount: Math.round(donationAmount * 100),
       };
 
-      // Handle Recurring Logic
-      if (payment_type === 'recurring' && frequency) {
+      // Handle Recurring & Installment Logic
+      if ((payment_type === 'recurring' && frequency) || payment_type === 'installments') {
         mode = 'subscription';
 
         let interval: 'day' | 'week' | 'month' | 'year' = 'month';
         let intervalCount = 1;
+        let cancelAt: number | null = null;
 
-        switch (frequency) {
-          case 'daily': interval = 'day'; break;
-          case 'weekly': interval = 'week'; break;
-          case 'quarterly': interval = 'month'; intervalCount = 3; break;
-          case 'monthly':
-          case 'monthly_hebrew': // logic for hebrew not natively supported in simple recurrence, map to monthly for now
-          default: interval = 'month'; break;
+        // Installments Logic
+        if (payment_type === 'installments') {
+          const numInstallments = parseInt(installments || '1');
+          // Recalculate monthly amount
+          priceData.unit_amount = Math.round((donationAmount / numInstallments) * 100);
+
+          // Default frequency for installments is usually monthly
+          // Default frequency for installments is usually monthly
+          // if (frequency) ... (using default frequency if provided)
+
+          // Set auto-cancellation
+          const endDate = new Date();
+          endDate.setMonth(endDate.getMonth() + numInstallments);
+          // Add a buffer of 1 day to ensure the last billing cycle triggers before cancellation
+          // Actually, cancel_at should be slightly AFTER the last one.
+          // But Checkout 'cancel_at' is for the Subscription itself.
+          cancelAt = Math.floor(endDate.getTime() / 1000);
+
+          console.log(`Setting up Installments: ${numInstallments} payments of ${(priceData.unit_amount / 100)}`);
+        }
+
+        // Recurring Logic
+        else {
+          switch (frequency) {
+            case 'daily': interval = 'day'; break;
+            case 'weekly': interval = 'week'; break;
+            case 'quarterly': interval = 'month'; intervalCount = 3; break;
+            case 'monthly':
+            case 'monthly_hebrew':
+            default: interval = 'month'; break;
+          }
+
+          // Duration Logic
+          if (duration && duration !== 'indefinitely') {
+            const durationMonths = parseInt(duration);
+            if (!isNaN(durationMonths)) {
+              const endDate = new Date();
+              // Approximation for months. 
+              // If frequency is 'weekly' and duration is '6 months', it's tricky. 
+              // Frontend 'duration' options are mostly "Months".
+              endDate.setMonth(endDate.getMonth() + durationMonths);
+              cancelAt = Math.floor(endDate.getTime() / 1000);
+            }
+          }
         }
 
         priceData.recurring = {
@@ -213,7 +251,12 @@ serve(async (req) => {
           interval_count: intervalCount,
         };
 
-        console.log(`Setting up Recurring Donation: ${interval} x ${intervalCount}`);
+        console.log(`Subscription Config: ${interval} x ${intervalCount}, CancelAt: ${cancelAt}`);
+
+        if (cancelAt) {
+          // We can't put cancel_at directly on session.create top level for mode=subscription?
+          // Actually 'subscription_data.cancel_at' 
+        }
       }
 
       const session = await stripe.checkout.sessions.create({
@@ -246,7 +289,8 @@ serve(async (req) => {
               processor_account_id: processor_account_id,
               campaign_id: campaign_id,
               source: 'public_donation_recurring'
-            }
+            },
+            ...(cancelAt ? { cancel_at: cancelAt } : {})
           }
         } : {})
       });
