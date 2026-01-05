@@ -12,6 +12,7 @@ DROP POLICY IF EXISTS "Platform admins can view all users" ON "public"."users";
 -- 3. Re-create policies using has_role() (which is SECURITY DEFINER)
 
 -- shuls
+DROP POLICY IF EXISTS "Platform admins can view all shuls" ON public."shuls";
 CREATE POLICY "Platform admins can view all shuls"
 ON "public"."shuls" FOR SELECT TO authenticated
 USING ( 
@@ -19,6 +20,7 @@ USING (
 );
 
 -- users
+DROP POLICY IF EXISTS "Platform admins can view all users" ON public."users";
 CREATE POLICY "Platform admins can view all users"
 ON "public"."users" FOR SELECT TO authenticated
 USING (
@@ -27,6 +29,7 @@ USING (
 
 -- user_roles (The critical one)
 -- View: Access to ALL roles
+DROP POLICY IF EXISTS "Platform admins can view all user_roles" ON public."user_roles";
 CREATE POLICY "Platform admins can view all user_roles"
 ON "public"."user_roles" FOR SELECT TO authenticated
 USING (
@@ -34,6 +37,7 @@ USING (
 );
 
 -- Manage: Insert/Update/Delete roles
+DROP POLICY IF EXISTS "Platform admins can manage all user_roles" ON public."user_roles";
 CREATE POLICY "Platform admins can manage all user_roles"
 ON "public"."user_roles" FOR ALL TO authenticated
 USING (

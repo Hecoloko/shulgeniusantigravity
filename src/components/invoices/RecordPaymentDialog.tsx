@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Loader2, CreditCard, Banknote, Info } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { CardknoxPaymentForm } from "@/components/payments/CardknoxPaymentForm";
+import { CardknoxPaymentForm, CardknoxPaymentFormRef } from "@/components/payments/CardknoxPaymentForm";
 import { getProcessorForInvoice } from "@/lib/processor-utils";
 
 interface RecordPaymentDialogProps {
@@ -39,6 +39,8 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
   const [recommendedProcessor, setRecommendedProcessor] = useState<RecommendedProcessor | null>(null);
   const [selectedProcessorId, setSelectedProcessorId] = useState<string>("");
 
+  const cardknoxFormRef = useRef<CardknoxPaymentFormRef>(null);
+
   useEffect(() => {
     if (open && invoice) {
       fetchProcessorAccounts();
@@ -48,11 +50,11 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
 
   const fetchRecommendedProcessor = async () => {
     if (!invoice) return;
-    
+
     try {
       const result = await getProcessorForInvoice(invoice.id, invoice.shul_id);
       setRecommendedProcessor(result);
-      
+
       // Auto-select recommended processor
       if (result.processorAccountId) {
         setSelectedProcessorId(result.processorAccountId);
@@ -115,75 +117,29 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
       return;
     }
 
-    if (paymentAmount > invoice.balance_due) {
-      toast.error("Payment amount cannot exceed balance due");
+    if (paymentAmount <= 0) {
+      toast.error("Please enter a valid payment amount");
       return;
     }
+
+    // Removed balance check to allow overpayments (donations)
 
     try {
       setLoading(true);
 
-      // Create payment
-      const { data: payment, error: paymentError } = await supabase
-        .from('payments')
-        .insert({
-          shul_id: invoice.shul_id,
-          person_id: invoice.person_id,
-          amount: paymentAmount,
-          payment_date: paymentDate,
-          payment_method: paymentMethod,
-          reference_number: referenceNumber || null,
-          status: 'completed'
-        })
-        .select()
-        .single();
+      // Use Atomic RPC to process payment
+      const { error } = await supabase.rpc('process_payment', {
+        p_shul_id: invoice.shul_id,
+        p_person_id: invoice.person_id,
+        p_invoice_id: invoice.id,
+        p_amount: paymentAmount,
+        p_payment_method: paymentMethod,
+        p_payment_date: paymentDate,
+        p_reference_number: referenceNumber || null,
+        p_notes: null
+      });
 
-      if (paymentError) throw paymentError;
-
-      // Create payment application
-      const { error: applicationError } = await supabase
-        .from('payment_applications')
-        .insert({
-          payment_id: payment.id,
-          invoice_id: invoice.id,
-          amount: paymentAmount
-        });
-
-      if (applicationError) throw applicationError;
-
-      // Update invoice
-      const newAmountPaid = (invoice.amount_paid || 0) + paymentAmount;
-      const newBalanceDue = (invoice.total_amount || 0) - newAmountPaid;
-      const newStatus = newBalanceDue <= 0 ? 'paid' : newBalanceDue < invoice.total_amount ? 'partial' : invoice.status;
-
-      const { error: updateError } = await supabase
-        .from('invoices')
-        .update({
-          amount_paid: newAmountPaid,
-          balance_due: newBalanceDue,
-          status: newStatus
-        })
-        .eq('id', invoice.id);
-
-      if (updateError) throw updateError;
-
-      // Update member balance
-      const { data: currentPerson, error: fetchError } = await supabase
-        .from('people')
-        .select('balance')
-        .eq('id', invoice.person_id)
-        .single();
-
-      if (fetchError) throw fetchError;
-
-      const newBalance = (currentPerson.balance || 0) - paymentAmount;
-      
-      const { error: balanceError } = await supabase
-        .from('people')
-        .update({ balance: newBalance })
-        .eq('id', invoice.person_id);
-
-      if (balanceError) throw balanceError;
+      if (error) throw error;
 
       toast.success("Payment recorded successfully");
       onOpenChange(false);
@@ -208,13 +164,13 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
 
       // Find Stripe processor account
       const stripeProcessor = processorAccounts.find(p => p.payment_processors?.processor_type === 'stripe');
-      
+
       if (!stripeProcessor) {
         throw new Error('No Stripe processor configured. Please add one in Settings.');
       }
 
       const response = await supabase.functions.invoke('create-checkout-session', {
-        body: { 
+        body: {
           invoiceId: invoice.id,
           processorAccountId: stripeProcessor.id
         },
@@ -253,8 +209,8 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
               <span className="font-medium">Recommended processor: </span>
               {recommendedProcessor.accountName}
               <Badge variant="outline" className="ml-2 text-xs">
-                {recommendedProcessor.source === 'campaign' 
-                  ? `Campaign: ${recommendedProcessor.campaignName}` 
+                {recommendedProcessor.source === 'campaign'
+                  ? `Campaign: ${recommendedProcessor.campaignName}`
                   : 'Default'}
               </Badge>
             </AlertDescription>
@@ -288,16 +244,16 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
               <Banknote className="h-4 w-4" />
               Manual
             </TabsTrigger>
-            <TabsTrigger 
-              value="stripe" 
+            <TabsTrigger
+              value="stripe"
               className="flex items-center gap-2"
               disabled={!stripeProcessor}
             >
               <CreditCard className="h-4 w-4" />
               Stripe
             </TabsTrigger>
-            <TabsTrigger 
-              value="cardknox" 
+            <TabsTrigger
+              value="cardknox"
               className="flex items-center gap-2"
               disabled={cardknoxProcessors.length === 0}
             >
@@ -315,7 +271,6 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
                   type="number"
                   step="0.01"
                   min="0.01"
-                  max={invoice?.balance_due}
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
                   placeholder="0.00"
@@ -380,7 +335,7 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
                 <p className="text-center text-muted-foreground">
                   Online payment processing via Stripe
                 </p>
-                <Button 
+                <Button
                   onClick={handleStripePayment}
                   disabled={loading}
                   className="w-full bg-gradient-primary"
@@ -407,16 +362,66 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
 
           <TabsContent value="cardknox">
             {cardknoxProcessors.length > 0 ? (
-              <CardknoxPaymentForm
-                invoiceId={invoice.id}
-                amount={invoice.balance_due}
-                processorAccountId={selectedProcessorId || cardknoxProcessors[0]?.id}
-                onSuccess={() => {
-                  onPaymentRecorded();
-                  onOpenChange(false);
-                }}
-                onCancel={() => setSelectedTab("manual")}
-              />
+              <div className="space-y-4 py-4">
+                <CardknoxPaymentForm
+                  ref={cardknoxFormRef}
+                  processorAccountId={selectedProcessorId || cardknoxProcessors[0]?.id}
+                  disabled={loading}
+                />
+
+                <div className="flex justify-end gap-2 pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setSelectedTab("manual")}
+                    disabled={loading}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    onClick={async () => {
+                      try {
+                        setLoading(true);
+                        if (!cardknoxFormRef.current) return;
+
+                        const tokens = await cardknoxFormRef.current.getTokens();
+
+                        // Process payment
+                        const { data, error } = await supabase.functions.invoke("process-cardknox-payment", {
+                          body: {
+                            invoice_id: invoice.id,
+                            amount: invoice.balance_due,
+                            processor_account_id: selectedProcessorId || cardknoxProcessors[0]?.id,
+                            payment_token: tokens.cardToken,
+                            cvv_token: tokens.cvvToken,
+                            name: tokens.cardholderName,
+                            zip: tokens.zip,
+                            save_card: false,
+                          },
+                        });
+
+                        if (error) throw error;
+                        if (!data?.success) throw new Error(data?.error || "Payment failed");
+
+                        toast.success("Payment processed successfully!");
+                        onPaymentRecorded();
+                        onOpenChange(false);
+
+                      } catch (e: any) {
+                        console.error(e);
+                        toast.error(e.message || "Payment failed");
+                      } finally {
+                        setLoading(false);
+                      }
+                    }}
+                    disabled={loading}
+                    className="bg-gradient-primary"
+                  >
+                    {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    Pay ${invoice.balance_due.toFixed(2)}
+                  </Button>
+                </div>
+              </div>
             ) : (
               <div className="text-center py-8 text-muted-foreground">
                 No Cardknox processor configured. Please add one in Settings.

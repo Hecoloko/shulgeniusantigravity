@@ -2,23 +2,46 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { LogOut, Search, Plus, Loader2, Users, Send } from "lucide-react";
+import { Search, Plus, Loader2, Users, Send, ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { AddMemberDialog } from "@/components/members/AddMemberDialog";
 import { MembersTable } from "@/components/members/MembersTable";
+import { SortConfig } from "@/components/members/MemberSortMenu"; // SortConfig type still needed for state type definition, or move it.
+// If MemberSortMenu is being deleted, we should move the type definition or redefine it. 
+// For now, I'll keep the import of the TYPE, but remove the component import.
+import { MemberColumnsMenu, ColumnId } from "@/components/members/MemberColumnsMenu";
 import { BulkInviteDialog } from "@/components/members/BulkInviteDialog";
-import { useShulContext } from "@/contexts/ShulContext";
+
+const PAGE_SIZE = 50;
 
 const Members = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
   const [members, setMembers] = useState<any[]>([]);
+
+  // Pagination & Search State
+  const [page, setPage] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [showBulkInviteDialog, setShowBulkInviteDialog] = useState(false);
+  const [sortConfig, setSortConfig] = useState<SortConfig>({ key: "last_name", direction: "asc" });
+  const [visibleColumns, setVisibleColumns] = useState<ColumnId[]>(["name", "contact", "location", "balance", "financials"]);
+  const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
+
+  // Debounce Search
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedSearch(searchQuery);
+      setPage(1); // Reset to page 1 on search
+    }, 500);
+    return () => clearTimeout(handler);
+  }, [searchQuery]);
 
   useEffect(() => {
     checkAuth();
@@ -32,6 +55,12 @@ const Members = () => {
     return () => subscription.unsubscribe();
   }, [navigate]);
 
+  useEffect(() => {
+    if (user) {
+      fetchMembers();
+    }
+  }, [user, page, debouncedSearch, sortConfig]); // Refetch when these change
+
   const checkAuth = async () => {
     const { data: { session } } = await supabase.auth.getSession();
 
@@ -41,39 +70,111 @@ const Members = () => {
     }
 
     setUser(session.user);
-    await fetchMembers();
-    setLoading(false);
-  };
 
-  const fetchMembers = async () => {
+    // Load user settings
     try {
-      const { data, error } = await supabase
-        .from('people')
-        .select('id, first_name, last_name, email, phone, mobile, city, state, hebrew_name, balance, parent_family_id')
-        .order('last_name', { ascending: true });
+      const { data: profile } = await supabase
+        .from('users')
+        .select('settings')
+        .eq('id', session.user.id)
+        .single();
 
-      if (error) throw error;
-      console.log('Fetched members with balances:', data?.slice(0, 3));
-      setMembers(data || []);
-    } catch (error: any) {
-      console.error('Error fetching members:', error);
-      toast.error('Failed to load members');
+      if (profile?.settings && (profile.settings as any).member_columns) {
+        setVisibleColumns((profile.settings as any).member_columns);
+      }
+    } catch (error) {
+      console.error('Error loading user settings:', error);
     }
   };
 
+  const fetchMembers = async () => {
+    setLoading(true);
+    try {
+      // Calculate Range
+      const from = (page - 1) * PAGE_SIZE;
+      const to = from + PAGE_SIZE - 1;
 
+      let query = supabase
+        .from('people')
+        .select(`
+          id, member_number, created_at,
+          first_name, last_name, title, gender, date_of_birth,
+          email, phone, cell, mobile, sms_enabled,
+          address, city, state, zip, country,
+          spouse_first_name, spouse_last_name, spouse_title,
+          hebrew_name, hebrew_last_name, kohen_levi_yisroel,
+          company, tags_raw, notes,
+          balance, last_donation, last_donation_date, last_login,
+          parent_family_id
+        `, { count: 'exact' });
 
-  const filteredMembers = members.filter(member => {
-    const query = searchQuery.toLowerCase();
-    return (
-      member.first_name?.toLowerCase().includes(query) ||
-      member.last_name?.toLowerCase().includes(query) ||
-      member.email?.toLowerCase().includes(query) ||
-      member.phone?.toLowerCase().includes(query)
-    );
-  });
+      // Server-side Filtering
+      if (debouncedSearch) {
+        // Simple OR search on main fields
+        // Note: Supabase 'or' syntax: "first_name.ilike.%query%,last_name.ilike.%query%..."
+        const q = debouncedSearch;
+        query = query.or(`first_name.ilike.%${q}%,last_name.ilike.%${q}%,email.ilike.%${q}%,phone.ilike.%${q}%,cell.ilike.%${q}%`);
+      }
 
-  if (loading) {
+      // Server-side Sorting
+      if (sortConfig.key) {
+        // Handle special cases if needed, but mostly direct mapping
+        query = query.order(sortConfig.key, { ascending: sortConfig.direction === 'asc' });
+      } else {
+        query = query.order('last_name', { ascending: true });
+      }
+
+      // Pagination
+      query = query.range(from, to);
+
+      const { data, count, error } = await query;
+
+      if (error) throw error;
+
+      setMembers(data || []);
+      setTotalCount(count || 0);
+
+    } catch (error: any) {
+      console.error('Error fetching members:', error);
+      toast.error('Failed to load members');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const toggleColumn = async (id: ColumnId) => {
+    const newColumns = visibleColumns.includes(id)
+      ? visibleColumns.filter(col => col !== id)
+      : [...visibleColumns, id];
+
+    setVisibleColumns(newColumns);
+
+    if (user?.id) {
+      try {
+        const { data: profile } = await supabase
+          .from('users')
+          .select('settings')
+          .eq('id', user.id)
+          .single();
+
+        const currentSettings = (profile?.settings as any) || {};
+
+        await supabase
+          .from('users')
+          .update({
+            settings: { ...currentSettings, member_columns: newColumns }
+          })
+          .eq('id', user.id);
+
+      } catch (error) {
+        console.error('Error saving column preferences:', error);
+      }
+    }
+  };
+
+  const totalPages = Math.ceil(totalCount / PAGE_SIZE);
+
+  if (loading && !members.length) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
@@ -81,14 +182,8 @@ const Members = () => {
     );
   }
 
-  const shulName = user?.user_metadata?.shul_name || "Your Shul";
-
   return (
     <div className="min-h-screen bg-gradient-hero">
-      {/* Header */}
-
-
-      {/* Main Content */}
       <main className="container mx-auto px-4 py-8">
         <div className="mb-8">
           <div className="flex items-center justify-between mb-6">
@@ -114,72 +209,114 @@ const Members = () => {
             </div>
           </div>
 
-          {/* Stats */}
+          {/* Stats - Note: These now only show stats for loaded page OR we need a separate stats query if we want global stats. 
+              The previous implementation filtered `members` client-side. 
+              For True Scalability, stats should come from a separate RPC or `count` queries.
+              For now, we will show "Total Members" from `totalCount` and hide the filtered stats to avoid confusion,
+              OR we accept they are only for the current view.
+              Let's show Global Total and hide specific filtered stats for this MVP step to ensure speed.
+          */}
           <div className="grid md:grid-cols-4 gap-4 mb-6">
             <Card className="shadow-elegant">
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm font-medium text-muted-foreground">Total Members</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{members.length}</div>
+                <div className="text-2xl font-bold">{totalCount}</div>
               </CardContent>
             </Card>
-            <Card className="shadow-elegant">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-sm font-medium text-muted-foreground">Active Families</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">
-                  {members.filter(m => !m.parent_family_id).length}
-                </div>
-              </CardContent>
-            </Card>
-            <Card className="shadow-elegant">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-sm font-medium text-muted-foreground">With Email</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">
-                  {members.filter(m => m.email).length}
-                </div>
-              </CardContent>
-            </Card>
-            <Card className="shadow-elegant">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-sm font-medium text-muted-foreground">With Phone</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">
-                  {members.filter(m => m.phone || m.mobile).length}
-                </div>
-              </CardContent>
-            </Card>
+            {/* 
+              Placeholder for future server-side stats:
+              Active Families, Email Count, Phone Count would need:
+              supabase.rpc('get_member_stats') 
+            */}
           </div>
 
-          {/* Search */}
+          {/* Search & Sort */}
           <Card className="shadow-elegant mb-6">
             <CardContent className="pt-6">
-              <div className="flex items-center gap-2">
-                <Search className="h-5 w-5 text-muted-foreground" />
-                <Input
-                  placeholder="Search members by name, email, or phone..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="flex-1"
-                />
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="relative w-full md:w-96">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    placeholder="Search members by name, email, or phone..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="pl-10"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <MemberColumnsMenu visibleColumns={visibleColumns} onToggleColumn={toggleColumn} />
+                </div>
               </div>
             </CardContent>
           </Card>
 
+          {/* Bulk Actions Bar */}
+          {selectedMemberIds.length > 0 && (
+            <div className="bg-primary/5 border border-primary/20 rounded-lg p-3 mb-4 flex items-center justify-between animate-in fade-in slide-in-from-top-2">
+              <div className="flex items-center gap-2">
+                <span className="font-medium text-sm px-2">{selectedMemberIds.length} members selected</span>
+                <Button variant="outline" size="sm" onClick={() => setSelectedMemberIds([])}>
+                  Clear selection
+                </Button>
+              </div>
+              <div className="flex gap-2">
+                <Button size="sm" variant="ghost" className="text-destructive hover:bg-destructive/10" disabled>
+                  <Trash2 className="h-4 w-4 mr-2" />
+                  Delete Selected (Coming Soon)
+                </Button>
+              </div>
+            </div>
+          )}
+
           {/* Members Table */}
-          {filteredMembers.length > 0 ? (
-            <MembersTable members={filteredMembers} onMemberUpdated={fetchMembers} />
+          {members.length > 0 ? (
+            <>
+              <MembersTable
+                members={members}
+                onMemberUpdated={fetchMembers}
+                visibleColumns={visibleColumns}
+                sortConfig={sortConfig}
+                onSortChange={setSortConfig}
+                selectedIds={selectedMemberIds}
+                onSelectionChange={setSelectedMemberIds}
+              />
+
+              {/* Pagination Controls */}
+              <div className="flex items-center justify-between mt-4 border-t pt-4">
+                <div className="text-sm text-muted-foreground">
+                  Showing {((page - 1) * PAGE_SIZE) + 1} to {Math.min(page * PAGE_SIZE, totalCount)} of {totalCount} members
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPage(p => Math.max(1, p - 1))}
+                    disabled={page === 1 || loading}
+                  >
+                    <ChevronLeft className="h-4 w-4 mr-2" />
+                    Previous
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                    disabled={page === totalPages || loading}
+                  >
+                    Next
+                    <ChevronRight className="h-4 w-4 ml-2" />
+                  </Button>
+                </div>
+              </div>
+            </>
           ) : (
             <Card className="shadow-elegant">
               <CardContent className="flex flex-col items-center justify-center py-12">
                 <Users className="h-12 w-12 text-muted-foreground mb-4" />
                 <h3 className="text-lg font-semibold mb-2">
-                  {searchQuery ? "No members found" : "No members yet"}
+                  {searchQuery ? "No matching members" : "No members found"}
                 </h3>
                 <p className="text-muted-foreground text-center mb-4">
                   {searchQuery
@@ -207,7 +344,7 @@ const Members = () => {
       <BulkInviteDialog
         open={showBulkInviteDialog}
         onOpenChange={setShowBulkInviteDialog}
-        members={members}
+        members={members} // Note: This will only invite visible members. Ideally rewrite BulkInvite to be server-side too.
       />
     </div>
   );

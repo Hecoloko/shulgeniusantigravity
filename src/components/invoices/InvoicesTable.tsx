@@ -3,7 +3,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { DollarSign, Mail, MessageSquare, Phone, ExternalLink, Download, Check, X, Eye, Link, Copy, FileText } from "lucide-react";
+import { DollarSign, Mail, MessageSquare, Phone, ExternalLink, Download, Check, X, Eye, Link, Copy, FileText, Printer, ArrowUp, ArrowDown, ArrowUpDown } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { InvoiceDetailDialog } from "./InvoiceDetailDialog";
@@ -13,7 +13,7 @@ import { ColumnVisibilityDropdown, ColumnConfig } from "@/components/ui/column-v
 import { exportToCSV, formatDateForExport, formatCurrencyForExport } from "@/lib/export-utils";
 import { generateInvoicePaymentUrl, generatePaymentMessage, copyPaymentLink } from "@/lib/invoice-utils";
 import { PaymentLinkCell } from "./PaymentLinkCell";
-import { downloadInvoicePDF } from "./InvoicePDF";
+import { downloadInvoicePDF, printInvoicePDF } from "./InvoicePDF";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,9 +26,32 @@ import { supabase } from "@/integrations/supabase/client";
 interface InvoicesTableProps {
   invoices: any[];
   onInvoiceUpdated: () => void;
+  sortConfig?: { key: string; direction: 'asc' | 'desc' };
+  onSortChange?: (config: { key: string; direction: 'asc' | 'desc' }) => void;
 }
 
-export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps) {
+function SortableHead({ label, sortKey, currentSort, onSort }: { label: string, sortKey: string, currentSort: any, onSort: any }) {
+  if (!currentSort || !onSort) return <TableHead>{label}</TableHead>;
+
+  const isSorted = currentSort.key === sortKey;
+  return (
+    <TableHead>
+      <div
+        className="flex items-center gap-1 cursor-pointer hover:text-primary transition-colors select-none"
+        onClick={() => onSort({ key: sortKey, direction: isSorted && currentSort.direction === 'asc' ? 'desc' : 'asc' })}
+      >
+        {label}
+        {isSorted ? (
+          currentSort.direction === 'asc' ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />
+        ) : (
+          <ArrowUpDown className="h-3 w-3 opacity-50" />
+        )}
+      </div>
+    </TableHead>
+  );
+}
+
+export function InvoicesTable({ invoices, onInvoiceUpdated, sortConfig, onSortChange }: InvoicesTableProps) {
   const navigate = useNavigate();
   const [selectedInvoice, setSelectedInvoice] = useState<any | null>(null);
   const [paymentInvoice, setPaymentInvoice] = useState<any | null>(null);
@@ -58,14 +81,14 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
           .select('shul_id')
           .eq('id', user.id)
           .single();
-        
+
         if (userData?.shul_id) {
           const { data: shulData } = await supabase
             .from('shuls')
             .select('slug, name')
             .eq('id', userData.shul_id)
             .single();
-          
+
           if (shulData?.slug) {
             setShulSlug(shulData.slug);
             setShulName(shulData.name || "Organization");
@@ -77,7 +100,7 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
   }, []);
 
   const toggleColumn = (key: string) => {
-    setColumnConfig(prev => 
+    setColumnConfig(prev =>
       prev.map(col => col.key === key ? { ...col, visible: !col.visible } : col)
     );
   };
@@ -152,7 +175,7 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
         .from('invoices')
         .update({ status: 'paid', balance_due: 0 })
         .in('id', Array.from(selectedIds));
-      
+
       if (error) throw error;
       toast.success(`Marked ${selectedIds.size} invoices as paid`);
       clearSelection();
@@ -164,13 +187,13 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
 
   const handleBulkDelete = async () => {
     if (!confirm(`Delete ${selectedIds.size} invoices? This cannot be undone.`)) return;
-    
+
     try {
       const { error } = await supabase
         .from('invoices')
         .delete()
         .in('id', Array.from(selectedIds));
-      
+
       if (error) throw error;
       toast.success(`Deleted ${selectedIds.size} invoices`);
       clearSelection();
@@ -202,16 +225,16 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
 
     try {
       toast.loading("Sending email...", { id: "send-email" });
-      
+
       const { error } = await supabase.functions.invoke('send-invoice-email', {
-        body: { 
-          invoiceId: invoice.id, 
-          emailType 
+        body: {
+          invoiceId: invoice.id,
+          emailType
         }
       });
 
       if (error) throw error;
-      
+
       toast.success(`Invoice email sent to ${email}`, { id: "send-email" });
     } catch (error: any) {
       console.error('Error sending invoice email:', error);
@@ -222,7 +245,7 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
   const getQuickActions = (invoice: any): QuickAction[] => {
     const paymentUrl = shulSlug ? generateInvoicePaymentUrl(shulSlug, invoice.id) : null;
     const isUnpaid = invoice.status !== 'paid' && (invoice.balance_due || 0) > 0;
-    
+
     const actions: QuickAction[] = [
       {
         label: "View details",
@@ -242,7 +265,7 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
           else toast.error("Failed to copy link");
         },
       });
-      
+
       actions.push({
         label: "Send payment link (WhatsApp)",
         icon: <Link className="h-4 w-4" />,
@@ -250,7 +273,7 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
           const phone = invoice.people?.mobile || invoice.people?.phone;
           const message = generatePaymentMessage(shulName, invoice.invoice_number, invoice.balance_due || 0, paymentUrl);
           const cleanPhone = phone?.replace(/\D/g, '') || '';
-          const url = cleanPhone 
+          const url = cleanPhone
             ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`
             : `https://wa.me/?text=${encodeURIComponent(message)}`;
           window.open(url, '_blank');
@@ -271,6 +294,38 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
     }
 
     actions.push({
+      label: "Print Invoice",
+      icon: <Printer className="h-4 w-4" />,
+      onClick: async () => {
+        try {
+          const { data: items } = await supabase
+            .from('invoice_items')
+            .select('*')
+            .eq('invoice_id', invoice.id);
+
+          await printInvoicePDF({
+            invoice: {
+              invoice_number: invoice.invoice_number,
+              invoice_date: invoice.invoice_date,
+              due_date: invoice.due_date,
+              total_amount: invoice.total_amount || 0,
+              amount_paid: invoice.amount_paid || 0,
+              balance_due: invoice.balance_due || 0,
+              notes: invoice.notes,
+              people: invoice.people,
+            },
+            items: items || [],
+            shulName: shulName,
+            paymentUrl: paymentUrl || undefined,
+          });
+        } catch (error) {
+          console.error("Failed to print PDF:", error);
+          toast.error("Failed to generate PDF");
+        }
+      },
+    });
+
+    actions.push({
       label: "Download PDF",
       icon: <FileText className="h-4 w-4" />,
       onClick: async () => {
@@ -279,7 +334,7 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
             .from('invoice_items')
             .select('*')
             .eq('invoice_id', invoice.id);
-          
+
           await downloadInvoicePDF({
             invoice: {
               invoice_number: invoice.invoice_number,
@@ -432,31 +487,43 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
             <TableHeader>
               <TableRow>
                 <TableHead className="w-12">
-                  <Checkbox 
+                  <Checkbox
                     checked={selectedIds.size === invoices.length && invoices.length > 0}
                     onCheckedChange={toggleSelectAll}
                   />
                 </TableHead>
-                {isColumnVisible('invoice_number') && <TableHead>Invoice #</TableHead>}
-                {isColumnVisible('name') && <TableHead>Name</TableHead>}
+                {isColumnVisible('invoice_number') && (
+                  <SortableHead label="Invoice #" sortKey="invoice_number" currentSort={sortConfig} onSort={onSortChange} />
+                )}
+                {isColumnVisible('name') && (
+                  <SortableHead label="Name" sortKey="name" currentSort={sortConfig} onSort={onSortChange} />
+                )}
                 {isColumnVisible('email') && <TableHead>Email</TableHead>}
                 {isColumnVisible('phone') && <TableHead>Phone</TableHead>}
-                {isColumnVisible('total') && <TableHead>Total</TableHead>}
-                {isColumnVisible('balance') && <TableHead>Balance</TableHead>}
-                {isColumnVisible('paid') && <TableHead>Paid</TableHead>}
+                {isColumnVisible('total') && (
+                  <SortableHead label="Total" sortKey="total_amount" currentSort={sortConfig} onSort={onSortChange} />
+                )}
+                {isColumnVisible('balance') && (
+                  <SortableHead label="Balance" sortKey="balance_due" currentSort={sortConfig} onSort={onSortChange} />
+                )}
+                {isColumnVisible('paid') && (
+                  <SortableHead label="Paid" sortKey="status" currentSort={sortConfig} onSort={onSortChange} />
+                )}
                 {isColumnVisible('payment_link') && <TableHead>Payment Link</TableHead>}
-                {isColumnVisible('date') && <TableHead>Date</TableHead>}
+                {isColumnVisible('date') && (
+                  <SortableHead label="Date" sortKey="invoice_date" currentSort={sortConfig} onSort={onSortChange} />
+                )}
                 {isColumnVisible('actions') && <TableHead className="text-right">Actions</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
               {invoices.map((invoice) => (
-                <TableRow 
-                  key={invoice.id} 
+                <TableRow
+                  key={invoice.id}
                   className={`hover:bg-muted/50 ${selectedIds.has(invoice.id) ? 'bg-primary/5' : ''}`}
                 >
                   <TableCell>
-                    <Checkbox 
+                    <Checkbox
                       checked={selectedIds.has(invoice.id)}
                       onCheckedChange={() => toggleSelect(invoice.id)}
                     />
@@ -475,9 +542,18 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
                     <TableCell>
                       <button
                         onClick={() => navigate(`/members/${invoice.person_id}`)}
-                        className="font-medium text-primary hover:underline cursor-pointer text-left"
+                        className="font-medium text-primary hover:underline cursor-pointer text-left block"
                       >
-                        {invoice.people?.first_name} {invoice.people?.last_name}
+                        <div className="flex flex-col">
+                          <span>
+                            {invoice.people?.first_name
+                              ? `${invoice.people.first_name} ${invoice.people.last_name}`
+                              : (invoice.people?.legacy_name || 'Unknown')}
+                          </span>
+                          {invoice.people?.member_number && (
+                            <span className="text-xs text-muted-foreground font-mono">#{invoice.people.member_number}</span>
+                          )}
+                        </div>
                       </button>
                     </TableCell>
                   )}
@@ -540,8 +616,8 @@ export function InvoicesTable({ invoices, onInvoiceUpdated }: InvoicesTableProps
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1">
                         {invoice.status !== 'paid' && (
-                          <Button 
-                            variant="ghost" 
+                          <Button
+                            variant="ghost"
                             size="sm"
                             onClick={() => setPaymentInvoice(invoice)}
                           >

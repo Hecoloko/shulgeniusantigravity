@@ -38,73 +38,93 @@ SET row_security = off;
 -- Name: app_role; Type: TYPE; Schema: public; Owner: -
 --
 
-CREATE TYPE public.app_role AS ENUM (
-    'super_admin',
-    'shul_admin',
-    'gabbai',
-    'accountant',
-    'webmaster',
-    'member'
-);
+DO $$ BEGIN
+    CREATE TYPE public.app_role AS ENUM (
+        'super_admin',
+        'shul_admin',
+        'gabbai',
+        'accountant',
+        'webmaster',
+        'member'
+    );
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
 
 
 --
 -- Name: invoice_status; Type: TYPE; Schema: public; Owner: -
 --
 
-CREATE TYPE public.invoice_status AS ENUM (
-    'draft',
-    'sent',
-    'paid',
-    'partial',
-    'overdue',
-    'cancelled'
-);
+DO $$ BEGIN
+    CREATE TYPE public.invoice_status AS ENUM (
+        'draft',
+        'sent',
+        'paid',
+        'partial',
+        'overdue',
+        'cancelled'
+    );
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
 
 
 --
 -- Name: payment_status; Type: TYPE; Schema: public; Owner: -
 --
 
-CREATE TYPE public.payment_status AS ENUM (
-    'pending',
-    'processing',
-    'completed',
-    'failed',
-    'refunded'
-);
+DO $$ BEGIN
+    CREATE TYPE public.payment_status AS ENUM (
+        'pending',
+        'processing',
+        'completed',
+        'failed',
+        'refunded'
+    );
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
 
 
 --
 -- Name: processor_type; Type: TYPE; Schema: public; Owner: -
 --
 
-CREATE TYPE public.processor_type AS ENUM (
-    'stripe',
-    'charity',
-    'paypal',
-    'other',
-    'cardknox'
-);
+DO $$ BEGIN
+    CREATE TYPE public.processor_type AS ENUM (
+        'stripe',
+        'charity',
+        'paypal',
+        'other',
+        'cardknox'
+    );
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
 
 
 --
 -- Name: subscription_status; Type: TYPE; Schema: public; Owner: -
 --
 
-CREATE TYPE public.subscription_status AS ENUM (
-    'active',
-    'paused',
-    'cancelled',
-    'expired'
-);
+DO $$ BEGIN
+    CREATE TYPE public.subscription_status AS ENUM (
+        'active',
+        'paused',
+        'cancelled',
+        'expired'
+    );
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
 
 
 --
 -- Name: decrypt_processor_credentials(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.decrypt_processor_credentials(p_processor_account_id uuid) RETURNS jsonb
+CREATE OR REPLACE FUNCTION public.decrypt_processor_credentials(p_processor_account_id uuid) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -145,7 +165,7 @@ $$;
 -- Name: encrypt_processor_credentials(uuid, jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.encrypt_processor_credentials(p_processor_account_id uuid, p_credentials jsonb) RETURNS boolean
+CREATE OR REPLACE FUNCTION public.encrypt_processor_credentials(p_processor_account_id uuid, p_credentials jsonb) RETURNS boolean
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -201,7 +221,7 @@ $$;
 -- Name: get_user_shul_id(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.get_user_shul_id(_user_id uuid) RETURNS uuid
+CREATE OR REPLACE FUNCTION public.get_user_shul_id(_user_id uuid) RETURNS uuid
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -216,7 +236,7 @@ $$;
 -- Name: handle_new_user(); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.handle_new_user() RETURNS trigger
+CREATE OR REPLACE FUNCTION public.handle_new_user() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -266,7 +286,7 @@ $$;
 -- Name: has_role(uuid, public.app_role); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.has_role(_user_id uuid, _role public.app_role) RETURNS boolean
+CREATE OR REPLACE FUNCTION public.has_role(_user_id uuid, _role public.app_role) RETURNS boolean
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -282,7 +302,7 @@ $$;
 -- Name: update_updated_at_column(); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.update_updated_at_column() RETURNS trigger
+CREATE OR REPLACE FUNCTION public.update_updated_at_column() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
@@ -296,7 +316,7 @@ $$;
 -- Name: user_in_shul(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.user_in_shul(_user_id uuid, _shul_id uuid) RETURNS boolean
+CREATE OR REPLACE FUNCTION public.user_in_shul(_user_id uuid, _shul_id uuid) RETURNS boolean
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -314,7 +334,7 @@ SET default_table_access_method = heap;
 -- Name: attachment_links; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.attachment_links (
+CREATE TABLE IF NOT EXISTS public.attachment_links (
     id uuid DEFAULT extensions.uuid_generate_v4() NOT NULL,
     attachment_id uuid NOT NULL,
     entity_type text NOT NULL,
@@ -327,7 +347,7 @@ CREATE TABLE public.attachment_links (
 -- Name: attachments; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.attachments (
+CREATE TABLE IF NOT EXISTS public.attachments (
     id uuid DEFAULT extensions.uuid_generate_v4() NOT NULL,
     shul_id uuid NOT NULL,
     file_name text NOT NULL,
@@ -343,7 +363,7 @@ CREATE TABLE public.attachments (
 -- Name: campaign_processors; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.campaign_processors (
+CREATE TABLE IF NOT EXISTS public.campaign_processors (
     id uuid DEFAULT extensions.uuid_generate_v4() NOT NULL,
     campaign_id uuid NOT NULL,
     processor_account_id uuid NOT NULL,
@@ -356,7 +376,7 @@ CREATE TABLE public.campaign_processors (
 -- Name: campaigns; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.campaigns (
+CREATE TABLE IF NOT EXISTS public.campaigns (
     id uuid DEFAULT extensions.uuid_generate_v4() NOT NULL,
     shul_id uuid NOT NULL,
     name text NOT NULL,
@@ -377,7 +397,7 @@ CREATE TABLE public.campaigns (
 -- Name: form_fields; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.form_fields (
+CREATE TABLE IF NOT EXISTS public.form_fields (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     form_id uuid NOT NULL,
     field_type text NOT NULL,
@@ -393,7 +413,7 @@ CREATE TABLE public.form_fields (
 -- Name: forms; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.forms (
+CREATE TABLE IF NOT EXISTS public.forms (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     shul_id uuid NOT NULL,
     name text NOT NULL,
@@ -408,7 +428,7 @@ CREATE TABLE public.forms (
 -- Name: invoice_items; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.invoice_items (
+CREATE TABLE IF NOT EXISTS public.invoice_items (
     id uuid DEFAULT extensions.uuid_generate_v4() NOT NULL,
     invoice_id uuid NOT NULL,
     item_id uuid,
@@ -439,7 +459,7 @@ CREATE TABLE public.invoice_items (
 -- Name: invoices; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.invoices (
+CREATE TABLE IF NOT EXISTS public.invoices (
     id uuid DEFAULT extensions.uuid_generate_v4() NOT NULL,
     shul_id uuid NOT NULL,
     person_id uuid NOT NULL,
@@ -473,7 +493,7 @@ CREATE TABLE public.invoices (
 -- Name: items; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.items (
+CREATE TABLE IF NOT EXISTS public.items (
     id uuid DEFAULT extensions.uuid_generate_v4() NOT NULL,
     shul_id uuid NOT NULL,
     campaign_id uuid,
@@ -497,7 +517,7 @@ CREATE TABLE public.items (
 -- Name: kibbud_types; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.kibbud_types (
+CREATE TABLE IF NOT EXISTS public.kibbud_types (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     shul_id uuid NOT NULL,
     name text NOT NULL,
@@ -513,7 +533,7 @@ CREATE TABLE public.kibbud_types (
 -- Name: kibbudim; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.kibbudim (
+CREATE TABLE IF NOT EXISTS public.kibbudim (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     shul_id uuid NOT NULL,
     legacy_member text,
@@ -540,7 +560,7 @@ CREATE TABLE public.kibbudim (
 -- Name: minyan_schedules; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.minyan_schedules (
+CREATE TABLE IF NOT EXISTS public.minyan_schedules (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     shul_id uuid NOT NULL,
     day_type text NOT NULL,
@@ -559,7 +579,7 @@ CREATE TABLE public.minyan_schedules (
 -- Name: payment_applications; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.payment_applications (
+CREATE TABLE IF NOT EXISTS public.payment_applications (
     id uuid DEFAULT extensions.uuid_generate_v4() NOT NULL,
     payment_id uuid NOT NULL,
     invoice_id uuid NOT NULL,
@@ -572,7 +592,7 @@ CREATE TABLE public.payment_applications (
 -- Name: payment_methods; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.payment_methods (
+CREATE TABLE IF NOT EXISTS public.payment_methods (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     person_id uuid NOT NULL,
     processor_account_id uuid NOT NULL,
@@ -593,7 +613,7 @@ CREATE TABLE public.payment_methods (
 -- Name: payment_processors; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.payment_processors (
+CREATE TABLE IF NOT EXISTS public.payment_processors (
     id uuid DEFAULT extensions.uuid_generate_v4() NOT NULL,
     name text NOT NULL,
     processor_type public.processor_type NOT NULL,
@@ -606,7 +626,7 @@ CREATE TABLE public.payment_processors (
 -- Name: payments; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.payments (
+CREATE TABLE IF NOT EXISTS public.payments (
     id uuid DEFAULT extensions.uuid_generate_v4() NOT NULL,
     shul_id uuid NOT NULL,
     person_id uuid NOT NULL,
@@ -644,7 +664,7 @@ CREATE TABLE public.payments (
 -- Name: people; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.people (
+CREATE TABLE IF NOT EXISTS public.people (
     id uuid DEFAULT extensions.uuid_generate_v4() NOT NULL,
     shul_id uuid NOT NULL,
     first_name text NOT NULL,
@@ -696,7 +716,7 @@ CREATE TABLE public.people (
 -- Name: processor_accounts; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.processor_accounts (
+CREATE TABLE IF NOT EXISTS public.processor_accounts (
     id uuid DEFAULT extensions.uuid_generate_v4() NOT NULL,
     shul_id uuid NOT NULL,
     processor_id uuid NOT NULL,
@@ -716,7 +736,7 @@ CREATE TABLE public.processor_accounts (
 -- Name: seat_assignments; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.seat_assignments (
+CREATE TABLE IF NOT EXISTS public.seat_assignments (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     seating_chart_id uuid NOT NULL,
     seat_label text NOT NULL,
@@ -732,7 +752,7 @@ CREATE TABLE public.seat_assignments (
 -- Name: seating_charts; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.seating_charts (
+CREATE TABLE IF NOT EXISTS public.seating_charts (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     shul_id uuid NOT NULL,
     name text NOT NULL,
@@ -748,7 +768,7 @@ CREATE TABLE public.seating_charts (
 -- Name: settings; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.settings (
+CREATE TABLE IF NOT EXISTS public.settings (
     id uuid DEFAULT extensions.uuid_generate_v4() NOT NULL,
     shul_id uuid NOT NULL,
     setting_key text NOT NULL,
@@ -762,7 +782,7 @@ CREATE TABLE public.settings (
 -- Name: shuls; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.shuls (
+CREATE TABLE IF NOT EXISTS public.shuls (
     id uuid DEFAULT extensions.uuid_generate_v4() NOT NULL,
     name text NOT NULL,
     slug text NOT NULL,
@@ -787,7 +807,7 @@ CREATE TABLE public.shuls (
 -- Name: subscription_templates; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.subscription_templates (
+CREATE TABLE IF NOT EXISTS public.subscription_templates (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     shul_id uuid NOT NULL,
     name text NOT NULL,
@@ -810,7 +830,7 @@ CREATE TABLE public.subscription_templates (
 -- Name: subscriptions; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.subscriptions (
+CREATE TABLE IF NOT EXISTS public.subscriptions (
     id uuid DEFAULT extensions.uuid_generate_v4() NOT NULL,
     shul_id uuid NOT NULL,
     person_id uuid NOT NULL,
@@ -855,7 +875,7 @@ CREATE TABLE public.subscriptions (
 -- Name: tag_assignments; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.tag_assignments (
+CREATE TABLE IF NOT EXISTS public.tag_assignments (
     id uuid DEFAULT extensions.uuid_generate_v4() NOT NULL,
     tag_id uuid NOT NULL,
     entity_type text NOT NULL,
@@ -868,7 +888,7 @@ CREATE TABLE public.tag_assignments (
 -- Name: tags; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.tags (
+CREATE TABLE IF NOT EXISTS public.tags (
     id uuid DEFAULT extensions.uuid_generate_v4() NOT NULL,
     shul_id uuid NOT NULL,
     name text NOT NULL,
@@ -882,7 +902,7 @@ CREATE TABLE public.tags (
 -- Name: user_roles; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.user_roles (
+CREATE TABLE IF NOT EXISTS public.user_roles (
     id uuid DEFAULT extensions.uuid_generate_v4() NOT NULL,
     user_id uuid NOT NULL,
     shul_id uuid NOT NULL,
@@ -895,7 +915,7 @@ CREATE TABLE public.user_roles (
 -- Name: users; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.users (
+CREATE TABLE IF NOT EXISTS public.users (
     id uuid NOT NULL,
     person_id uuid,
     shul_id uuid,
@@ -913,1075 +933,1652 @@ CREATE TABLE public.users (
 -- Name: attachment_links attachment_links_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.attachment_links
     ADD CONSTRAINT attachment_links_pkey PRIMARY KEY (id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: attachments attachments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.attachments
     ADD CONSTRAINT attachments_pkey PRIMARY KEY (id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: campaign_processors campaign_processors_campaign_id_processor_account_id_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.campaign_processors
     ADD CONSTRAINT campaign_processors_campaign_id_processor_account_id_key UNIQUE (campaign_id, processor_account_id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: campaign_processors campaign_processors_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.campaign_processors
     ADD CONSTRAINT campaign_processors_pkey PRIMARY KEY (id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: campaigns campaigns_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.campaigns
     ADD CONSTRAINT campaigns_pkey PRIMARY KEY (id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: form_fields form_fields_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.form_fields
     ADD CONSTRAINT form_fields_pkey PRIMARY KEY (id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: forms forms_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.forms
     ADD CONSTRAINT forms_pkey PRIMARY KEY (id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: invoice_items invoice_items_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.invoice_items
     ADD CONSTRAINT invoice_items_pkey PRIMARY KEY (id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: invoices invoices_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.invoices
     ADD CONSTRAINT invoices_pkey PRIMARY KEY (id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: invoices invoices_shul_id_invoice_number_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.invoices
     ADD CONSTRAINT invoices_shul_id_invoice_number_key UNIQUE (shul_id, invoice_number);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: items items_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.items
     ADD CONSTRAINT items_pkey PRIMARY KEY (id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: kibbud_types kibbud_types_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.kibbud_types
     ADD CONSTRAINT kibbud_types_pkey PRIMARY KEY (id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: kibbud_types kibbud_types_shul_id_name_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.kibbud_types
     ADD CONSTRAINT kibbud_types_shul_id_name_key UNIQUE (shul_id, name);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: kibbudim kibbudim_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.kibbudim
     ADD CONSTRAINT kibbudim_pkey PRIMARY KEY (id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: minyan_schedules minyan_schedules_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.minyan_schedules
     ADD CONSTRAINT minyan_schedules_pkey PRIMARY KEY (id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: payment_applications payment_applications_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.payment_applications
     ADD CONSTRAINT payment_applications_pkey PRIMARY KEY (id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: payment_methods payment_methods_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.payment_methods
     ADD CONSTRAINT payment_methods_pkey PRIMARY KEY (id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: payment_processors payment_processors_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.payment_processors
     ADD CONSTRAINT payment_processors_pkey PRIMARY KEY (id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: payments payments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.payments
     ADD CONSTRAINT payments_pkey PRIMARY KEY (id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: people people_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.people
     ADD CONSTRAINT people_pkey PRIMARY KEY (id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: processor_accounts processor_accounts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.processor_accounts
     ADD CONSTRAINT processor_accounts_pkey PRIMARY KEY (id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: processor_accounts processor_accounts_shul_id_processor_id_account_name_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.processor_accounts
     ADD CONSTRAINT processor_accounts_shul_id_processor_id_account_name_key UNIQUE (shul_id, processor_id, account_name);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: seat_assignments seat_assignments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.seat_assignments
     ADD CONSTRAINT seat_assignments_pkey PRIMARY KEY (id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: seat_assignments seat_assignments_seating_chart_id_seat_label_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.seat_assignments
     ADD CONSTRAINT seat_assignments_seating_chart_id_seat_label_key UNIQUE (seating_chart_id, seat_label);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: seating_charts seating_charts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.seating_charts
     ADD CONSTRAINT seating_charts_pkey PRIMARY KEY (id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: settings settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.settings
     ADD CONSTRAINT settings_pkey PRIMARY KEY (id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: settings settings_shul_id_setting_key_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.settings
     ADD CONSTRAINT settings_shul_id_setting_key_key UNIQUE (shul_id, setting_key);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: shuls shuls_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.shuls
     ADD CONSTRAINT shuls_pkey PRIMARY KEY (id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: shuls shuls_slug_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.shuls
     ADD CONSTRAINT shuls_slug_key UNIQUE (slug);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: subscription_templates subscription_templates_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.subscription_templates
     ADD CONSTRAINT subscription_templates_pkey PRIMARY KEY (id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: subscriptions subscriptions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.subscriptions
     ADD CONSTRAINT subscriptions_pkey PRIMARY KEY (id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: tag_assignments tag_assignments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.tag_assignments
     ADD CONSTRAINT tag_assignments_pkey PRIMARY KEY (id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: tag_assignments tag_assignments_tag_id_entity_type_entity_id_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.tag_assignments
     ADD CONSTRAINT tag_assignments_tag_id_entity_type_entity_id_key UNIQUE (tag_id, entity_type, entity_id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: tags tags_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.tags
     ADD CONSTRAINT tags_pkey PRIMARY KEY (id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: tags tags_shul_id_name_category_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.tags
     ADD CONSTRAINT tags_shul_id_name_category_key UNIQUE (shul_id, name, category);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: user_roles user_roles_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.user_roles
     ADD CONSTRAINT user_roles_pkey PRIMARY KEY (id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: user_roles user_roles_user_id_shul_id_role_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.user_roles
     ADD CONSTRAINT user_roles_user_id_shul_id_role_key UNIQUE (user_id, shul_id, role);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: users users_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.users
     ADD CONSTRAINT users_pkey PRIMARY KEY (id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: idx_campaigns_shul_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_campaigns_shul_id ON public.campaigns USING btree (shul_id);
+CREATE INDEX IF NOT EXISTS idx_campaigns_shul_id ON public.campaigns USING btree (shul_id);
 
 
 --
 -- Name: idx_invoice_items_invoice_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_invoice_items_invoice_id ON public.invoice_items USING btree (invoice_id);
+CREATE INDEX IF NOT EXISTS idx_invoice_items_invoice_id ON public.invoice_items USING btree (invoice_id);
 
 
 --
 -- Name: idx_invoices_person_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_invoices_person_id ON public.invoices USING btree (person_id);
+CREATE INDEX IF NOT EXISTS idx_invoices_person_id ON public.invoices USING btree (person_id);
 
 
 --
 -- Name: idx_invoices_shul_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_invoices_shul_id ON public.invoices USING btree (shul_id);
+CREATE INDEX IF NOT EXISTS idx_invoices_shul_id ON public.invoices USING btree (shul_id);
 
 
 --
 -- Name: idx_items_campaign_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_items_campaign_id ON public.items USING btree (campaign_id);
+CREATE INDEX IF NOT EXISTS idx_items_campaign_id ON public.items USING btree (campaign_id);
 
 
 --
 -- Name: idx_items_shul_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_items_shul_id ON public.items USING btree (shul_id);
+CREATE INDEX IF NOT EXISTS idx_items_shul_id ON public.items USING btree (shul_id);
 
 
 --
 -- Name: idx_kibbudim_member; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_kibbudim_member ON public.kibbudim USING btree (member_id);
+CREATE INDEX IF NOT EXISTS idx_kibbudim_member ON public.kibbudim USING btree (member_id);
 
 
 --
 -- Name: idx_kibbudim_type; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_kibbudim_type ON public.kibbudim USING btree (kibbud_type_id);
+CREATE INDEX IF NOT EXISTS idx_kibbudim_type ON public.kibbudim USING btree (kibbud_type_id);
 
 
 --
 -- Name: idx_payment_methods_person; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_payment_methods_person ON public.payment_methods USING btree (person_id);
+CREATE INDEX IF NOT EXISTS idx_payment_methods_person ON public.payment_methods USING btree (person_id);
 
 
 --
 -- Name: idx_payment_methods_processor; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_payment_methods_processor ON public.payment_methods USING btree (processor_account_id);
+CREATE INDEX IF NOT EXISTS idx_payment_methods_processor ON public.payment_methods USING btree (processor_account_id);
 
 
 --
 -- Name: idx_payments_legacy_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_payments_legacy_id ON public.payments USING btree (legacy_payment_id);
+CREATE INDEX IF NOT EXISTS idx_payments_legacy_id ON public.payments USING btree (legacy_payment_id);
 
 
 --
 -- Name: idx_payments_person_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_payments_person_id ON public.payments USING btree (person_id);
+CREATE INDEX IF NOT EXISTS idx_payments_person_id ON public.payments USING btree (person_id);
 
 
 --
 -- Name: idx_payments_shul_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_payments_shul_id ON public.payments USING btree (shul_id);
+CREATE INDEX IF NOT EXISTS idx_payments_shul_id ON public.payments USING btree (shul_id);
 
 
 --
 -- Name: idx_people_email; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_people_email ON public.people USING btree (email);
+CREATE INDEX IF NOT EXISTS idx_people_email ON public.people USING btree (email);
 
 
 --
 -- Name: idx_people_legacy_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_people_legacy_id ON public.people USING btree (legacy_id);
+CREATE INDEX IF NOT EXISTS idx_people_legacy_id ON public.people USING btree (legacy_id);
 
 
 --
 -- Name: idx_people_shul_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_people_shul_id ON public.people USING btree (shul_id);
+CREATE INDEX IF NOT EXISTS idx_people_shul_id ON public.people USING btree (shul_id);
 
 
 --
 -- Name: idx_people_spouse_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_people_spouse_id ON public.people USING btree (spouse_id);
+CREATE INDEX IF NOT EXISTS idx_people_spouse_id ON public.people USING btree (spouse_id);
 
 
 --
 -- Name: idx_processor_accounts_key_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_processor_accounts_key_id ON public.processor_accounts USING btree (key_id);
+CREATE INDEX IF NOT EXISTS idx_processor_accounts_key_id ON public.processor_accounts USING btree (key_id);
 
 
 --
 -- Name: idx_subscriptions_legacy_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_subscriptions_legacy_id ON public.subscriptions USING btree (legacy_subscription_id);
+CREATE INDEX IF NOT EXISTS idx_subscriptions_legacy_id ON public.subscriptions USING btree (legacy_subscription_id);
 
 
 --
 -- Name: idx_subscriptions_person_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_subscriptions_person_id ON public.subscriptions USING btree (person_id);
+CREATE INDEX IF NOT EXISTS idx_subscriptions_person_id ON public.subscriptions USING btree (person_id);
 
 
 --
 -- Name: idx_subscriptions_shul_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_subscriptions_shul_id ON public.subscriptions USING btree (shul_id);
+CREATE INDEX IF NOT EXISTS idx_subscriptions_shul_id ON public.subscriptions USING btree (shul_id);
 
 
 --
 -- Name: idx_tag_assignments_entity; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_tag_assignments_entity ON public.tag_assignments USING btree (entity_type, entity_id);
+CREATE INDEX IF NOT EXISTS idx_tag_assignments_entity ON public.tag_assignments USING btree (entity_type, entity_id);
 
 
 --
 -- Name: idx_tags_shul_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_tags_shul_id ON public.tags USING btree (shul_id);
+CREATE INDEX IF NOT EXISTS idx_tags_shul_id ON public.tags USING btree (shul_id);
 
 
 --
 -- Name: idx_user_roles_shul_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_user_roles_shul_id ON public.user_roles USING btree (shul_id);
+CREATE INDEX IF NOT EXISTS idx_user_roles_shul_id ON public.user_roles USING btree (shul_id);
 
 
 --
 -- Name: idx_user_roles_user_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_user_roles_user_id ON public.user_roles USING btree (user_id);
+CREATE INDEX IF NOT EXISTS idx_user_roles_user_id ON public.user_roles USING btree (user_id);
 
 
 --
 -- Name: idx_users_person_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_users_person_id ON public.users USING btree (person_id);
+CREATE INDEX IF NOT EXISTS idx_users_person_id ON public.users USING btree (person_id);
 
 
 --
 -- Name: idx_users_shul_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_users_shul_id ON public.users USING btree (shul_id);
+CREATE INDEX IF NOT EXISTS idx_users_shul_id ON public.users USING btree (shul_id);
 
 
 --
 -- Name: campaigns update_campaigns_updated_at; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER update_campaigns_updated_at BEFORE UPDATE ON public.campaigns FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
+CREATE OR REPLACE TRIGGER update_campaigns_updated_at BEFORE UPDATE ON public.campaigns FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 
 
 --
 -- Name: forms update_forms_updated_at; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER update_forms_updated_at BEFORE UPDATE ON public.forms FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
+CREATE OR REPLACE TRIGGER update_forms_updated_at BEFORE UPDATE ON public.forms FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 
 
 --
 -- Name: invoices update_invoices_updated_at; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER update_invoices_updated_at BEFORE UPDATE ON public.invoices FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
+CREATE OR REPLACE TRIGGER update_invoices_updated_at BEFORE UPDATE ON public.invoices FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 
 
 --
 -- Name: items update_items_updated_at; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER update_items_updated_at BEFORE UPDATE ON public.items FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
+CREATE OR REPLACE TRIGGER update_items_updated_at BEFORE UPDATE ON public.items FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 
 
 --
 -- Name: minyan_schedules update_minyan_schedules_updated_at; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER update_minyan_schedules_updated_at BEFORE UPDATE ON public.minyan_schedules FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
+CREATE OR REPLACE TRIGGER update_minyan_schedules_updated_at BEFORE UPDATE ON public.minyan_schedules FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 
 
 --
 -- Name: payment_methods update_payment_methods_updated_at; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER update_payment_methods_updated_at BEFORE UPDATE ON public.payment_methods FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
+CREATE OR REPLACE TRIGGER update_payment_methods_updated_at BEFORE UPDATE ON public.payment_methods FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 
 
 --
 -- Name: payments update_payments_updated_at; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER update_payments_updated_at BEFORE UPDATE ON public.payments FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
+CREATE OR REPLACE TRIGGER update_payments_updated_at BEFORE UPDATE ON public.payments FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 
 
 --
 -- Name: people update_people_updated_at; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER update_people_updated_at BEFORE UPDATE ON public.people FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
+CREATE OR REPLACE TRIGGER update_people_updated_at BEFORE UPDATE ON public.people FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 
 
 --
 -- Name: processor_accounts update_processor_accounts_updated_at; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER update_processor_accounts_updated_at BEFORE UPDATE ON public.processor_accounts FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
+CREATE OR REPLACE TRIGGER update_processor_accounts_updated_at BEFORE UPDATE ON public.processor_accounts FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 
 
 --
 -- Name: seat_assignments update_seat_assignments_updated_at; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER update_seat_assignments_updated_at BEFORE UPDATE ON public.seat_assignments FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
+CREATE OR REPLACE TRIGGER update_seat_assignments_updated_at BEFORE UPDATE ON public.seat_assignments FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 
 
 --
 -- Name: seating_charts update_seating_charts_updated_at; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER update_seating_charts_updated_at BEFORE UPDATE ON public.seating_charts FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
+CREATE OR REPLACE TRIGGER update_seating_charts_updated_at BEFORE UPDATE ON public.seating_charts FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 
 
 --
 -- Name: settings update_settings_updated_at; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER update_settings_updated_at BEFORE UPDATE ON public.settings FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
+CREATE OR REPLACE TRIGGER update_settings_updated_at BEFORE UPDATE ON public.settings FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 
 
 --
 -- Name: shuls update_shuls_updated_at; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER update_shuls_updated_at BEFORE UPDATE ON public.shuls FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
+CREATE OR REPLACE TRIGGER update_shuls_updated_at BEFORE UPDATE ON public.shuls FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 
 
 --
 -- Name: subscription_templates update_subscription_templates_updated_at; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER update_subscription_templates_updated_at BEFORE UPDATE ON public.subscription_templates FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
+CREATE OR REPLACE TRIGGER update_subscription_templates_updated_at BEFORE UPDATE ON public.subscription_templates FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 
 
 --
 -- Name: subscriptions update_subscriptions_updated_at; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER update_subscriptions_updated_at BEFORE UPDATE ON public.subscriptions FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
+CREATE OR REPLACE TRIGGER update_subscriptions_updated_at BEFORE UPDATE ON public.subscriptions FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 
 
 --
 -- Name: users update_users_updated_at; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER update_users_updated_at BEFORE UPDATE ON public.users FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
+CREATE OR REPLACE TRIGGER update_users_updated_at BEFORE UPDATE ON public.users FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 
 
 --
 -- Name: attachment_links attachment_links_attachment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.attachment_links
     ADD CONSTRAINT attachment_links_attachment_id_fkey FOREIGN KEY (attachment_id) REFERENCES public.attachments(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: attachments attachments_shul_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.attachments
     ADD CONSTRAINT attachments_shul_id_fkey FOREIGN KEY (shul_id) REFERENCES public.shuls(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: attachments attachments_uploaded_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.attachments
     ADD CONSTRAINT attachments_uploaded_by_fkey FOREIGN KEY (uploaded_by) REFERENCES public.users(id) ON DELETE SET NULL;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: campaign_processors campaign_processors_campaign_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.campaign_processors
     ADD CONSTRAINT campaign_processors_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES public.campaigns(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: campaign_processors campaign_processors_processor_account_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.campaign_processors
     ADD CONSTRAINT campaign_processors_processor_account_id_fkey FOREIGN KEY (processor_account_id) REFERENCES public.processor_accounts(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: campaigns campaigns_shul_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.campaigns
     ADD CONSTRAINT campaigns_shul_id_fkey FOREIGN KEY (shul_id) REFERENCES public.shuls(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: form_fields form_fields_form_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.form_fields
     ADD CONSTRAINT form_fields_form_id_fkey FOREIGN KEY (form_id) REFERENCES public.forms(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: forms forms_shul_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.forms
     ADD CONSTRAINT forms_shul_id_fkey FOREIGN KEY (shul_id) REFERENCES public.shuls(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: invoice_items invoice_items_campaign_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.invoice_items
     ADD CONSTRAINT invoice_items_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES public.campaigns(id) ON DELETE SET NULL;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: invoice_items invoice_items_invoice_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.invoice_items
     ADD CONSTRAINT invoice_items_invoice_id_fkey FOREIGN KEY (invoice_id) REFERENCES public.invoices(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: invoice_items invoice_items_item_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.invoice_items
     ADD CONSTRAINT invoice_items_item_id_fkey FOREIGN KEY (item_id) REFERENCES public.items(id) ON DELETE SET NULL;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: invoices invoices_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.invoices
     ADD CONSTRAINT invoices_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: invoices invoices_shul_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.invoices
     ADD CONSTRAINT invoices_shul_id_fkey FOREIGN KEY (shul_id) REFERENCES public.shuls(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: items items_campaign_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.items
     ADD CONSTRAINT items_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES public.campaigns(id) ON DELETE SET NULL;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: items items_default_campaign_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.items
     ADD CONSTRAINT items_default_campaign_id_fkey FOREIGN KEY (default_campaign_id) REFERENCES public.campaigns(id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: items items_shul_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.items
     ADD CONSTRAINT items_shul_id_fkey FOREIGN KEY (shul_id) REFERENCES public.shuls(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: kibbud_types kibbud_types_default_campaign_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.kibbud_types
     ADD CONSTRAINT kibbud_types_default_campaign_id_fkey FOREIGN KEY (default_campaign_id) REFERENCES public.campaigns(id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: kibbud_types kibbud_types_item_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.kibbud_types
     ADD CONSTRAINT kibbud_types_item_id_fkey FOREIGN KEY (item_id) REFERENCES public.items(id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: kibbud_types kibbud_types_shul_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.kibbud_types
     ADD CONSTRAINT kibbud_types_shul_id_fkey FOREIGN KEY (shul_id) REFERENCES public.shuls(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: kibbudim kibbudim_bought_by_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.kibbudim
     ADD CONSTRAINT kibbudim_bought_by_id_fkey FOREIGN KEY (bought_by_id) REFERENCES public.people(id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: kibbudim kibbudim_campaign_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.kibbudim
     ADD CONSTRAINT kibbudim_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES public.campaigns(id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: kibbudim kibbudim_invoice_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.kibbudim
     ADD CONSTRAINT kibbudim_invoice_id_fkey FOREIGN KEY (invoice_id) REFERENCES public.invoices(id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: kibbudim kibbudim_invoice_line_item_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.kibbudim
     ADD CONSTRAINT kibbudim_invoice_line_item_id_fkey FOREIGN KEY (invoice_line_item_id) REFERENCES public.invoice_items(id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: kibbudim kibbudim_kibbud_type_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.kibbudim
     ADD CONSTRAINT kibbudim_kibbud_type_id_fkey FOREIGN KEY (kibbud_type_id) REFERENCES public.kibbud_types(id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: kibbudim kibbudim_member_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.kibbudim
     ADD CONSTRAINT kibbudim_member_id_fkey FOREIGN KEY (member_id) REFERENCES public.people(id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: kibbudim kibbudim_shul_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.kibbudim
     ADD CONSTRAINT kibbudim_shul_id_fkey FOREIGN KEY (shul_id) REFERENCES public.shuls(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: minyan_schedules minyan_schedules_shul_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.minyan_schedules
     ADD CONSTRAINT minyan_schedules_shul_id_fkey FOREIGN KEY (shul_id) REFERENCES public.shuls(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: payment_applications payment_applications_invoice_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.payment_applications
     ADD CONSTRAINT payment_applications_invoice_id_fkey FOREIGN KEY (invoice_id) REFERENCES public.invoices(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: payment_applications payment_applications_payment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.payment_applications
     ADD CONSTRAINT payment_applications_payment_id_fkey FOREIGN KEY (payment_id) REFERENCES public.payments(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: payment_methods payment_methods_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.payment_methods
     ADD CONSTRAINT payment_methods_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: payment_methods payment_methods_processor_account_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.payment_methods
     ADD CONSTRAINT payment_methods_processor_account_id_fkey FOREIGN KEY (processor_account_id) REFERENCES public.processor_accounts(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: payments payments_campaign_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.payments
     ADD CONSTRAINT payments_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES public.campaigns(id) ON DELETE SET NULL;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: payments payments_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.payments
     ADD CONSTRAINT payments_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: payments payments_processor_account_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.payments
     ADD CONSTRAINT payments_processor_account_id_fkey FOREIGN KEY (processor_account_id) REFERENCES public.processor_accounts(id) ON DELETE SET NULL;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: payments payments_shul_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.payments
     ADD CONSTRAINT payments_shul_id_fkey FOREIGN KEY (shul_id) REFERENCES public.shuls(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: people people_parent_family_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.people
     ADD CONSTRAINT people_parent_family_id_fkey FOREIGN KEY (parent_family_id) REFERENCES public.people(id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: people people_shul_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.people
     ADD CONSTRAINT people_shul_id_fkey FOREIGN KEY (shul_id) REFERENCES public.shuls(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: people people_spouse_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.people
     ADD CONSTRAINT people_spouse_id_fkey FOREIGN KEY (spouse_id) REFERENCES public.people(id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: processor_accounts processor_accounts_processor_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.processor_accounts
     ADD CONSTRAINT processor_accounts_processor_id_fkey FOREIGN KEY (processor_id) REFERENCES public.payment_processors(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: processor_accounts processor_accounts_shul_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.processor_accounts
     ADD CONSTRAINT processor_accounts_shul_id_fkey FOREIGN KEY (shul_id) REFERENCES public.shuls(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: seat_assignments seat_assignments_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.seat_assignments
     ADD CONSTRAINT seat_assignments_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE SET NULL;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: seat_assignments seat_assignments_seating_chart_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.seat_assignments
     ADD CONSTRAINT seat_assignments_seating_chart_id_fkey FOREIGN KEY (seating_chart_id) REFERENCES public.seating_charts(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: seating_charts seating_charts_shul_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.seating_charts
     ADD CONSTRAINT seating_charts_shul_id_fkey FOREIGN KEY (shul_id) REFERENCES public.shuls(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: settings settings_shul_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.settings
     ADD CONSTRAINT settings_shul_id_fkey FOREIGN KEY (shul_id) REFERENCES public.shuls(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: subscription_templates subscription_templates_shul_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.subscription_templates
     ADD CONSTRAINT subscription_templates_shul_id_fkey FOREIGN KEY (shul_id) REFERENCES public.shuls(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: subscriptions subscriptions_campaign_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.subscriptions
     ADD CONSTRAINT subscriptions_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES public.campaigns(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: subscriptions subscriptions_payment_method_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.subscriptions
     ADD CONSTRAINT subscriptions_payment_method_id_fkey FOREIGN KEY (payment_method_id) REFERENCES public.payment_methods(id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: subscriptions subscriptions_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.subscriptions
     ADD CONSTRAINT subscriptions_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: subscriptions subscriptions_processor_account_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.subscriptions
     ADD CONSTRAINT subscriptions_processor_account_id_fkey FOREIGN KEY (processor_account_id) REFERENCES public.processor_accounts(id) ON DELETE SET NULL;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: subscriptions subscriptions_shul_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.subscriptions
     ADD CONSTRAINT subscriptions_shul_id_fkey FOREIGN KEY (shul_id) REFERENCES public.shuls(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: subscriptions subscriptions_subscription_template_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.subscriptions
     ADD CONSTRAINT subscriptions_subscription_template_id_fkey FOREIGN KEY (subscription_template_id) REFERENCES public.subscription_templates(id);
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: tag_assignments tag_assignments_tag_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.tag_assignments
     ADD CONSTRAINT tag_assignments_tag_id_fkey FOREIGN KEY (tag_id) REFERENCES public.tags(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: tags tags_shul_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.tags
     ADD CONSTRAINT tags_shul_id_fkey FOREIGN KEY (shul_id) REFERENCES public.shuls(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: user_roles user_roles_shul_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.user_roles
     ADD CONSTRAINT user_roles_shul_id_fkey FOREIGN KEY (shul_id) REFERENCES public.shuls(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: user_roles user_roles_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.user_roles
     ADD CONSTRAINT user_roles_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: users users_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.users
     ADD CONSTRAINT users_id_fkey FOREIGN KEY (id) REFERENCES auth.users(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: users users_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.users
     ADD CONSTRAINT users_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE SET NULL;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: users users_shul_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
+DO $$ BEGIN
 ALTER TABLE ONLY public.users
     ADD CONSTRAINT users_shul_id_fkey FOREIGN KEY (shul_id) REFERENCES public.shuls(id) ON DELETE CASCADE;
+EXCEPTION
+    WHEN duplicate_object THEN null;
+    WHEN SQLSTATE '42P16' THEN null;
+    WHEN SQLSTATE '42P07' THEN null;
+END $$;
 
 
 --
 -- Name: invoice_items Admins and accountants can manage invoice items; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Admins and accountants can manage invoice items" ON public.invoice_items;
 CREATE POLICY "Admins and accountants can manage invoice items" ON public.invoice_items USING ((EXISTS ( SELECT 1
    FROM public.invoices
   WHERE ((invoices.id = invoice_items.invoice_id) AND public.user_in_shul(auth.uid(), invoices.shul_id) AND (public.has_role(auth.uid(), 'shul_admin'::public.app_role) OR public.has_role(auth.uid(), 'accountant'::public.app_role)))))) WITH CHECK ((EXISTS ( SELECT 1
@@ -1993,6 +2590,7 @@ CREATE POLICY "Admins and accountants can manage invoice items" ON public.invoic
 -- Name: invoices Admins and accountants can manage invoices; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Admins and accountants can manage invoices" ON public.invoices;
 CREATE POLICY "Admins and accountants can manage invoices" ON public.invoices USING ((public.user_in_shul(auth.uid(), shul_id) AND (public.has_role(auth.uid(), 'shul_admin'::public.app_role) OR public.has_role(auth.uid(), 'accountant'::public.app_role))));
 
 
@@ -2000,6 +2598,7 @@ CREATE POLICY "Admins and accountants can manage invoices" ON public.invoices US
 -- Name: payment_applications Admins and accountants can manage payment applications; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Admins and accountants can manage payment applications" ON public.payment_applications;
 CREATE POLICY "Admins and accountants can manage payment applications" ON public.payment_applications USING ((EXISTS ( SELECT 1
    FROM public.payments
   WHERE ((payments.id = payment_applications.payment_id) AND public.user_in_shul(auth.uid(), payments.shul_id) AND (public.has_role(auth.uid(), 'shul_admin'::public.app_role) OR public.has_role(auth.uid(), 'accountant'::public.app_role)))))) WITH CHECK ((EXISTS ( SELECT 1
@@ -2011,6 +2610,7 @@ CREATE POLICY "Admins and accountants can manage payment applications" ON public
 -- Name: payments Admins and accountants can manage payments; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Admins and accountants can manage payments" ON public.payments;
 CREATE POLICY "Admins and accountants can manage payments" ON public.payments USING ((public.user_in_shul(auth.uid(), shul_id) AND (public.has_role(auth.uid(), 'shul_admin'::public.app_role) OR public.has_role(auth.uid(), 'accountant'::public.app_role))));
 
 
@@ -2018,6 +2618,7 @@ CREATE POLICY "Admins and accountants can manage payments" ON public.payments US
 -- Name: kibbud_types Admins and gabbaim can manage kibbud types; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Admins and gabbaim can manage kibbud types" ON public.kibbud_types;
 CREATE POLICY "Admins and gabbaim can manage kibbud types" ON public.kibbud_types USING ((public.user_in_shul(auth.uid(), shul_id) AND (public.has_role(auth.uid(), 'shul_admin'::public.app_role) OR public.has_role(auth.uid(), 'gabbai'::public.app_role))));
 
 
@@ -2025,6 +2626,7 @@ CREATE POLICY "Admins and gabbaim can manage kibbud types" ON public.kibbud_type
 -- Name: kibbudim Admins and gabbaim can manage kibbudim; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Admins and gabbaim can manage kibbudim" ON public.kibbudim;
 CREATE POLICY "Admins and gabbaim can manage kibbudim" ON public.kibbudim USING ((public.user_in_shul(auth.uid(), shul_id) AND (public.has_role(auth.uid(), 'shul_admin'::public.app_role) OR public.has_role(auth.uid(), 'gabbai'::public.app_role))));
 
 
@@ -2032,6 +2634,7 @@ CREATE POLICY "Admins and gabbaim can manage kibbudim" ON public.kibbudim USING 
 -- Name: people Admins and gabbaim can manage people; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Admins and gabbaim can manage people" ON public.people;
 CREATE POLICY "Admins and gabbaim can manage people" ON public.people USING ((public.user_in_shul(auth.uid(), shul_id) AND (public.has_role(auth.uid(), 'shul_admin'::public.app_role) OR public.has_role(auth.uid(), 'gabbai'::public.app_role))));
 
 
@@ -2039,6 +2642,7 @@ CREATE POLICY "Admins and gabbaim can manage people" ON public.people USING ((pu
 -- Name: campaign_processors Admins can delete campaign processors; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Admins can delete campaign processors" ON public.campaign_processors;
 CREATE POLICY "Admins can delete campaign processors" ON public.campaign_processors FOR DELETE USING ((EXISTS ( SELECT 1
    FROM public.campaigns c
   WHERE ((c.id = campaign_processors.campaign_id) AND public.user_in_shul(auth.uid(), c.shul_id) AND public.has_role(auth.uid(), 'shul_admin'::public.app_role)))));
@@ -2048,6 +2652,7 @@ CREATE POLICY "Admins can delete campaign processors" ON public.campaign_process
 -- Name: form_fields Admins can delete form fields in their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Admins can delete form fields in their shul" ON public.form_fields;
 CREATE POLICY "Admins can delete form fields in their shul" ON public.form_fields FOR DELETE USING ((form_id IN ( SELECT forms.id
    FROM public.forms
   WHERE (forms.shul_id IN ( SELECT users.shul_id
@@ -2059,6 +2664,7 @@ CREATE POLICY "Admins can delete form fields in their shul" ON public.form_field
 -- Name: forms Admins can delete forms in their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Admins can delete forms in their shul" ON public.forms;
 CREATE POLICY "Admins can delete forms in their shul" ON public.forms FOR DELETE USING ((shul_id IN ( SELECT users.shul_id
    FROM public.users
   WHERE (users.id = auth.uid()))));
@@ -2068,6 +2674,7 @@ CREATE POLICY "Admins can delete forms in their shul" ON public.forms FOR DELETE
 -- Name: campaign_processors Admins can insert campaign processors; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Admins can insert campaign processors" ON public.campaign_processors;
 CREATE POLICY "Admins can insert campaign processors" ON public.campaign_processors FOR INSERT WITH CHECK ((EXISTS ( SELECT 1
    FROM public.campaigns c
   WHERE ((c.id = campaign_processors.campaign_id) AND public.user_in_shul(auth.uid(), c.shul_id) AND public.has_role(auth.uid(), 'shul_admin'::public.app_role)))));
@@ -2077,6 +2684,7 @@ CREATE POLICY "Admins can insert campaign processors" ON public.campaign_process
 -- Name: form_fields Admins can insert form fields in their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Admins can insert form fields in their shul" ON public.form_fields;
 CREATE POLICY "Admins can insert form fields in their shul" ON public.form_fields FOR INSERT WITH CHECK ((form_id IN ( SELECT forms.id
    FROM public.forms
   WHERE (forms.shul_id IN ( SELECT users.shul_id
@@ -2088,6 +2696,7 @@ CREATE POLICY "Admins can insert form fields in their shul" ON public.form_field
 -- Name: forms Admins can insert forms in their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Admins can insert forms in their shul" ON public.forms;
 CREATE POLICY "Admins can insert forms in their shul" ON public.forms FOR INSERT WITH CHECK ((shul_id IN ( SELECT users.shul_id
    FROM public.users
   WHERE (users.id = auth.uid()))));
@@ -2097,6 +2706,7 @@ CREATE POLICY "Admins can insert forms in their shul" ON public.forms FOR INSERT
 -- Name: campaigns Admins can manage campaigns; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Admins can manage campaigns" ON public.campaigns;
 CREATE POLICY "Admins can manage campaigns" ON public.campaigns USING ((public.user_in_shul(auth.uid(), shul_id) AND public.has_role(auth.uid(), 'shul_admin'::public.app_role)));
 
 
@@ -2104,6 +2714,7 @@ CREATE POLICY "Admins can manage campaigns" ON public.campaigns USING ((public.u
 -- Name: items Admins can manage items; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Admins can manage items" ON public.items;
 CREATE POLICY "Admins can manage items" ON public.items USING ((public.user_in_shul(auth.uid(), shul_id) AND public.has_role(auth.uid(), 'shul_admin'::public.app_role)));
 
 
@@ -2111,6 +2722,7 @@ CREATE POLICY "Admins can manage items" ON public.items USING ((public.user_in_s
 -- Name: minyan_schedules Admins can manage minyan schedules; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Admins can manage minyan schedules" ON public.minyan_schedules;
 CREATE POLICY "Admins can manage minyan schedules" ON public.minyan_schedules USING ((public.user_in_shul(auth.uid(), shul_id) AND public.has_role(auth.uid(), 'shul_admin'::public.app_role))) WITH CHECK ((public.user_in_shul(auth.uid(), shul_id) AND public.has_role(auth.uid(), 'shul_admin'::public.app_role)));
 
 
@@ -2118,6 +2730,7 @@ CREATE POLICY "Admins can manage minyan schedules" ON public.minyan_schedules US
 -- Name: payment_methods Admins can manage payment methods; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Admins can manage payment methods" ON public.payment_methods;
 CREATE POLICY "Admins can manage payment methods" ON public.payment_methods USING ((EXISTS ( SELECT 1
    FROM public.people p
   WHERE ((p.id = payment_methods.person_id) AND public.user_in_shul(auth.uid(), p.shul_id) AND (public.has_role(auth.uid(), 'shul_admin'::public.app_role) OR public.has_role(auth.uid(), 'accountant'::public.app_role))))));
@@ -2127,6 +2740,7 @@ CREATE POLICY "Admins can manage payment methods" ON public.payment_methods USIN
 -- Name: processor_accounts Admins can manage processor accounts; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Admins can manage processor accounts" ON public.processor_accounts;
 CREATE POLICY "Admins can manage processor accounts" ON public.processor_accounts USING ((public.user_in_shul(auth.uid(), shul_id) AND public.has_role(auth.uid(), 'shul_admin'::public.app_role)));
 
 
@@ -2134,6 +2748,7 @@ CREATE POLICY "Admins can manage processor accounts" ON public.processor_account
 -- Name: user_roles Admins can manage roles in their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Admins can manage roles in their shul" ON public.user_roles;
 CREATE POLICY "Admins can manage roles in their shul" ON public.user_roles USING ((public.user_in_shul(auth.uid(), shul_id) AND public.has_role(auth.uid(), 'shul_admin'::public.app_role)));
 
 
@@ -2141,6 +2756,7 @@ CREATE POLICY "Admins can manage roles in their shul" ON public.user_roles USING
 -- Name: seat_assignments Admins can manage seat assignments in their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Admins can manage seat assignments in their shul" ON public.seat_assignments;
 CREATE POLICY "Admins can manage seat assignments in their shul" ON public.seat_assignments USING ((seating_chart_id IN ( SELECT seating_charts.id
    FROM public.seating_charts
   WHERE ((seating_charts.shul_id IN ( SELECT users.shul_id
@@ -2152,6 +2768,7 @@ CREATE POLICY "Admins can manage seat assignments in their shul" ON public.seat_
 -- Name: seating_charts Admins can manage seating charts in their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Admins can manage seating charts in their shul" ON public.seating_charts;
 CREATE POLICY "Admins can manage seating charts in their shul" ON public.seating_charts USING (((shul_id IN ( SELECT users.shul_id
    FROM public.users
   WHERE (users.id = auth.uid()))) AND (public.has_role(auth.uid(), 'shul_admin'::public.app_role) OR public.has_role(auth.uid(), 'gabbai'::public.app_role))));
@@ -2161,6 +2778,7 @@ CREATE POLICY "Admins can manage seating charts in their shul" ON public.seating
 -- Name: settings Admins can manage settings; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Admins can manage settings" ON public.settings;
 CREATE POLICY "Admins can manage settings" ON public.settings USING ((public.user_in_shul(auth.uid(), shul_id) AND public.has_role(auth.uid(), 'shul_admin'::public.app_role)));
 
 
@@ -2168,6 +2786,7 @@ CREATE POLICY "Admins can manage settings" ON public.settings USING ((public.use
 -- Name: subscription_templates Admins can manage subscription templates; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Admins can manage subscription templates" ON public.subscription_templates;
 CREATE POLICY "Admins can manage subscription templates" ON public.subscription_templates USING ((public.user_in_shul(auth.uid(), shul_id) AND public.has_role(auth.uid(), 'shul_admin'::public.app_role)));
 
 
@@ -2175,6 +2794,7 @@ CREATE POLICY "Admins can manage subscription templates" ON public.subscription_
 -- Name: subscriptions Admins can manage subscriptions; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Admins can manage subscriptions" ON public.subscriptions;
 CREATE POLICY "Admins can manage subscriptions" ON public.subscriptions USING ((public.user_in_shul(auth.uid(), shul_id) AND (public.has_role(auth.uid(), 'shul_admin'::public.app_role) OR public.has_role(auth.uid(), 'accountant'::public.app_role))));
 
 
@@ -2182,6 +2802,7 @@ CREATE POLICY "Admins can manage subscriptions" ON public.subscriptions USING ((
 -- Name: tags Admins can manage tags; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Admins can manage tags" ON public.tags;
 CREATE POLICY "Admins can manage tags" ON public.tags USING ((public.user_in_shul(auth.uid(), shul_id) AND public.has_role(auth.uid(), 'shul_admin'::public.app_role)));
 
 
@@ -2189,6 +2810,7 @@ CREATE POLICY "Admins can manage tags" ON public.tags USING ((public.user_in_shu
 -- Name: users Admins can manage users in their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Admins can manage users in their shul" ON public.users;
 CREATE POLICY "Admins can manage users in their shul" ON public.users USING ((public.user_in_shul(auth.uid(), shul_id) AND public.has_role(auth.uid(), 'shul_admin'::public.app_role)));
 
 
@@ -2196,6 +2818,7 @@ CREATE POLICY "Admins can manage users in their shul" ON public.users USING ((pu
 -- Name: campaign_processors Admins can update campaign processors; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Admins can update campaign processors" ON public.campaign_processors;
 CREATE POLICY "Admins can update campaign processors" ON public.campaign_processors FOR UPDATE USING ((EXISTS ( SELECT 1
    FROM public.campaigns c
   WHERE ((c.id = campaign_processors.campaign_id) AND public.user_in_shul(auth.uid(), c.shul_id) AND public.has_role(auth.uid(), 'shul_admin'::public.app_role)))));
@@ -2205,6 +2828,7 @@ CREATE POLICY "Admins can update campaign processors" ON public.campaign_process
 -- Name: form_fields Admins can update form fields in their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Admins can update form fields in their shul" ON public.form_fields;
 CREATE POLICY "Admins can update form fields in their shul" ON public.form_fields FOR UPDATE USING ((form_id IN ( SELECT forms.id
    FROM public.forms
   WHERE (forms.shul_id IN ( SELECT users.shul_id
@@ -2216,6 +2840,7 @@ CREATE POLICY "Admins can update form fields in their shul" ON public.form_field
 -- Name: forms Admins can update forms in their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Admins can update forms in their shul" ON public.forms;
 CREATE POLICY "Admins can update forms in their shul" ON public.forms FOR UPDATE USING ((shul_id IN ( SELECT users.shul_id
    FROM public.users
   WHERE (users.id = auth.uid()))));
@@ -2225,6 +2850,7 @@ CREATE POLICY "Admins can update forms in their shul" ON public.forms FOR UPDATE
 -- Name: processor_accounts Anon can view active processor accounts; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Anon can view active processor accounts" ON public.processor_accounts;
 CREATE POLICY "Anon can view active processor accounts" ON public.processor_accounts FOR SELECT TO anon USING ((is_active = true));
 
 
@@ -2232,6 +2858,7 @@ CREATE POLICY "Anon can view active processor accounts" ON public.processor_acco
 -- Name: shuls Anon can view shuls by slug; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Anon can view shuls by slug" ON public.shuls;
 CREATE POLICY "Anon can view shuls by slug" ON public.shuls FOR SELECT TO anon USING (true);
 
 
@@ -2239,6 +2866,7 @@ CREATE POLICY "Anon can view shuls by slug" ON public.shuls FOR SELECT TO anon U
 -- Name: campaigns Anyone can view active campaigns; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Anyone can view active campaigns" ON public.campaigns;
 CREATE POLICY "Anyone can view active campaigns" ON public.campaigns FOR SELECT USING ((is_active = true));
 
 
@@ -2246,6 +2874,7 @@ CREATE POLICY "Anyone can view active campaigns" ON public.campaigns FOR SELECT 
 -- Name: minyan_schedules Anyone can view active minyan schedules; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Anyone can view active minyan schedules" ON public.minyan_schedules;
 CREATE POLICY "Anyone can view active minyan schedules" ON public.minyan_schedules FOR SELECT USING ((is_active = true));
 
 
@@ -2253,6 +2882,7 @@ CREATE POLICY "Anyone can view active minyan schedules" ON public.minyan_schedul
 -- Name: processor_accounts Anyone can view active processor accounts for payments; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Anyone can view active processor accounts for payments" ON public.processor_accounts;
 CREATE POLICY "Anyone can view active processor accounts for payments" ON public.processor_accounts FOR SELECT USING ((is_active = true));
 
 
@@ -2260,6 +2890,7 @@ CREATE POLICY "Anyone can view active processor accounts for payments" ON public
 -- Name: payment_processors Anyone can view payment processors; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Anyone can view payment processors" ON public.payment_processors;
 CREATE POLICY "Anyone can view payment processors" ON public.payment_processors FOR SELECT USING (true);
 
 
@@ -2267,6 +2898,7 @@ CREATE POLICY "Anyone can view payment processors" ON public.payment_processors 
 -- Name: shuls Anyone can view shuls by slug; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Anyone can view shuls by slug" ON public.shuls;
 CREATE POLICY "Anyone can view shuls by slug" ON public.shuls FOR SELECT USING (true);
 
 
@@ -2274,6 +2906,7 @@ CREATE POLICY "Anyone can view shuls by slug" ON public.shuls FOR SELECT USING (
 -- Name: campaign_processors Public can view campaign processors for payments; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Public can view campaign processors for payments" ON public.campaign_processors;
 CREATE POLICY "Public can view campaign processors for payments" ON public.campaign_processors FOR SELECT TO anon USING (true);
 
 
@@ -2281,6 +2914,7 @@ CREATE POLICY "Public can view campaign processors for payments" ON public.campa
 -- Name: invoice_items Public can view invoice items; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Public can view invoice items" ON public.invoice_items;
 CREATE POLICY "Public can view invoice items" ON public.invoice_items FOR SELECT TO anon USING (true);
 
 
@@ -2288,6 +2922,7 @@ CREATE POLICY "Public can view invoice items" ON public.invoice_items FOR SELECT
 -- Name: invoices Public can view invoices by id; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Public can view invoices by id" ON public.invoices;
 CREATE POLICY "Public can view invoices by id" ON public.invoices FOR SELECT TO anon USING (true);
 
 
@@ -2295,6 +2930,7 @@ CREATE POLICY "Public can view invoices by id" ON public.invoices FOR SELECT TO 
 -- Name: payment_processors Public can view payment processor types; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Public can view payment processor types" ON public.payment_processors;
 CREATE POLICY "Public can view payment processor types" ON public.payment_processors FOR SELECT TO anon USING (true);
 
 
@@ -2302,6 +2938,7 @@ CREATE POLICY "Public can view payment processor types" ON public.payment_proces
 -- Name: settings Public can view shul settings for payments; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Public can view shul settings for payments" ON public.settings;
 CREATE POLICY "Public can view shul settings for payments" ON public.settings FOR SELECT TO anon USING (true);
 
 
@@ -2309,6 +2946,7 @@ CREATE POLICY "Public can view shul settings for payments" ON public.settings FO
 -- Name: shuls Shul admins can update their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Shul admins can update their shul" ON public.shuls;
 CREATE POLICY "Shul admins can update their shul" ON public.shuls FOR UPDATE TO authenticated USING ((public.user_in_shul(auth.uid(), id) AND public.has_role(auth.uid(), 'shul_admin'::public.app_role))) WITH CHECK ((public.user_in_shul(auth.uid(), id) AND public.has_role(auth.uid(), 'shul_admin'::public.app_role)));
 
 
@@ -2316,6 +2954,7 @@ CREATE POLICY "Shul admins can update their shul" ON public.shuls FOR UPDATE TO 
 -- Name: shuls Super admins can manage all shuls; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Super admins can manage all shuls" ON public.shuls;
 CREATE POLICY "Super admins can manage all shuls" ON public.shuls USING (public.has_role(auth.uid(), 'super_admin'::public.app_role));
 
 
@@ -2323,6 +2962,7 @@ CREATE POLICY "Super admins can manage all shuls" ON public.shuls USING (public.
 -- Name: payment_processors Super admins can manage processors; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Super admins can manage processors" ON public.payment_processors;
 CREATE POLICY "Super admins can manage processors" ON public.payment_processors USING (public.has_role(auth.uid(), 'super_admin'::public.app_role));
 
 
@@ -2330,6 +2970,7 @@ CREATE POLICY "Super admins can manage processors" ON public.payment_processors 
 -- Name: attachments Users can upload attachments; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Users can upload attachments" ON public.attachments;
 CREATE POLICY "Users can upload attachments" ON public.attachments FOR INSERT WITH CHECK (public.user_in_shul(auth.uid(), shul_id));
 
 
@@ -2337,6 +2978,7 @@ CREATE POLICY "Users can upload attachments" ON public.attachments FOR INSERT WI
 -- Name: attachment_links Users can view attachment links; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Users can view attachment links" ON public.attachment_links;
 CREATE POLICY "Users can view attachment links" ON public.attachment_links FOR SELECT USING ((EXISTS ( SELECT 1
    FROM public.attachments
   WHERE ((attachments.id = attachment_links.attachment_id) AND public.user_in_shul(auth.uid(), attachments.shul_id)))));
@@ -2346,6 +2988,7 @@ CREATE POLICY "Users can view attachment links" ON public.attachment_links FOR S
 -- Name: attachments Users can view attachments in their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Users can view attachments in their shul" ON public.attachments;
 CREATE POLICY "Users can view attachments in their shul" ON public.attachments FOR SELECT USING (public.user_in_shul(auth.uid(), shul_id));
 
 
@@ -2353,6 +2996,7 @@ CREATE POLICY "Users can view attachments in their shul" ON public.attachments F
 -- Name: campaign_processors Users can view campaign processors; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Users can view campaign processors" ON public.campaign_processors;
 CREATE POLICY "Users can view campaign processors" ON public.campaign_processors FOR SELECT USING ((EXISTS ( SELECT 1
    FROM public.campaigns
   WHERE ((campaigns.id = campaign_processors.campaign_id) AND public.user_in_shul(auth.uid(), campaigns.shul_id)))));
@@ -2362,6 +3006,7 @@ CREATE POLICY "Users can view campaign processors" ON public.campaign_processors
 -- Name: campaigns Users can view campaigns in their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Users can view campaigns in their shul" ON public.campaigns;
 CREATE POLICY "Users can view campaigns in their shul" ON public.campaigns FOR SELECT USING (public.user_in_shul(auth.uid(), shul_id));
 
 
@@ -2369,6 +3014,7 @@ CREATE POLICY "Users can view campaigns in their shul" ON public.campaigns FOR S
 -- Name: form_fields Users can view form fields in their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Users can view form fields in their shul" ON public.form_fields;
 CREATE POLICY "Users can view form fields in their shul" ON public.form_fields FOR SELECT USING ((form_id IN ( SELECT forms.id
    FROM public.forms
   WHERE (forms.shul_id IN ( SELECT users.shul_id
@@ -2380,6 +3026,7 @@ CREATE POLICY "Users can view form fields in their shul" ON public.form_fields F
 -- Name: forms Users can view forms in their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Users can view forms in their shul" ON public.forms;
 CREATE POLICY "Users can view forms in their shul" ON public.forms FOR SELECT USING ((shul_id IN ( SELECT users.shul_id
    FROM public.users
   WHERE (users.id = auth.uid()))));
@@ -2389,6 +3036,7 @@ CREATE POLICY "Users can view forms in their shul" ON public.forms FOR SELECT US
 -- Name: invoice_items Users can view invoice items; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Users can view invoice items" ON public.invoice_items;
 CREATE POLICY "Users can view invoice items" ON public.invoice_items FOR SELECT USING ((EXISTS ( SELECT 1
    FROM public.invoices
   WHERE ((invoices.id = invoice_items.invoice_id) AND public.user_in_shul(auth.uid(), invoices.shul_id)))));
@@ -2398,6 +3046,7 @@ CREATE POLICY "Users can view invoice items" ON public.invoice_items FOR SELECT 
 -- Name: invoices Users can view invoices in their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Users can view invoices in their shul" ON public.invoices;
 CREATE POLICY "Users can view invoices in their shul" ON public.invoices FOR SELECT USING (public.user_in_shul(auth.uid(), shul_id));
 
 
@@ -2405,6 +3054,7 @@ CREATE POLICY "Users can view invoices in their shul" ON public.invoices FOR SEL
 -- Name: items Users can view items in their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Users can view items in their shul" ON public.items;
 CREATE POLICY "Users can view items in their shul" ON public.items FOR SELECT USING (public.user_in_shul(auth.uid(), shul_id));
 
 
@@ -2412,6 +3062,7 @@ CREATE POLICY "Users can view items in their shul" ON public.items FOR SELECT US
 -- Name: kibbud_types Users can view kibbud types in their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Users can view kibbud types in their shul" ON public.kibbud_types;
 CREATE POLICY "Users can view kibbud types in their shul" ON public.kibbud_types FOR SELECT USING (public.user_in_shul(auth.uid(), shul_id));
 
 
@@ -2419,6 +3070,7 @@ CREATE POLICY "Users can view kibbud types in their shul" ON public.kibbud_types
 -- Name: kibbudim Users can view kibbudim in their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Users can view kibbudim in their shul" ON public.kibbudim;
 CREATE POLICY "Users can view kibbudim in their shul" ON public.kibbudim FOR SELECT USING (public.user_in_shul(auth.uid(), shul_id));
 
 
@@ -2426,6 +3078,7 @@ CREATE POLICY "Users can view kibbudim in their shul" ON public.kibbudim FOR SEL
 -- Name: payment_applications Users can view payment applications; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Users can view payment applications" ON public.payment_applications;
 CREATE POLICY "Users can view payment applications" ON public.payment_applications FOR SELECT USING ((EXISTS ( SELECT 1
    FROM public.payments
   WHERE ((payments.id = payment_applications.payment_id) AND public.user_in_shul(auth.uid(), payments.shul_id)))));
@@ -2435,6 +3088,7 @@ CREATE POLICY "Users can view payment applications" ON public.payment_applicatio
 -- Name: payment_methods Users can view payment methods in their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Users can view payment methods in their shul" ON public.payment_methods;
 CREATE POLICY "Users can view payment methods in their shul" ON public.payment_methods FOR SELECT USING ((EXISTS ( SELECT 1
    FROM public.people p
   WHERE ((p.id = payment_methods.person_id) AND public.user_in_shul(auth.uid(), p.shul_id)))));
@@ -2444,6 +3098,7 @@ CREATE POLICY "Users can view payment methods in their shul" ON public.payment_m
 -- Name: payments Users can view payments in their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Users can view payments in their shul" ON public.payments;
 CREATE POLICY "Users can view payments in their shul" ON public.payments FOR SELECT USING (public.user_in_shul(auth.uid(), shul_id));
 
 
@@ -2451,6 +3106,7 @@ CREATE POLICY "Users can view payments in their shul" ON public.payments FOR SEL
 -- Name: people Users can view people in their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Users can view people in their shul" ON public.people;
 CREATE POLICY "Users can view people in their shul" ON public.people FOR SELECT USING (public.user_in_shul(auth.uid(), shul_id));
 
 
@@ -2458,6 +3114,7 @@ CREATE POLICY "Users can view people in their shul" ON public.people FOR SELECT 
 -- Name: processor_accounts Users can view processor accounts in their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Users can view processor accounts in their shul" ON public.processor_accounts;
 CREATE POLICY "Users can view processor accounts in their shul" ON public.processor_accounts FOR SELECT USING (public.user_in_shul(auth.uid(), shul_id));
 
 
@@ -2465,6 +3122,7 @@ CREATE POLICY "Users can view processor accounts in their shul" ON public.proces
 -- Name: user_roles Users can view roles in their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Users can view roles in their shul" ON public.user_roles;
 CREATE POLICY "Users can view roles in their shul" ON public.user_roles FOR SELECT USING (public.user_in_shul(auth.uid(), shul_id));
 
 
@@ -2472,6 +3130,7 @@ CREATE POLICY "Users can view roles in their shul" ON public.user_roles FOR SELE
 -- Name: seat_assignments Users can view seat assignments in their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Users can view seat assignments in their shul" ON public.seat_assignments;
 CREATE POLICY "Users can view seat assignments in their shul" ON public.seat_assignments FOR SELECT USING ((seating_chart_id IN ( SELECT seating_charts.id
    FROM public.seating_charts
   WHERE (seating_charts.shul_id IN ( SELECT users.shul_id
@@ -2483,6 +3142,7 @@ CREATE POLICY "Users can view seat assignments in their shul" ON public.seat_ass
 -- Name: seating_charts Users can view seating charts in their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Users can view seating charts in their shul" ON public.seating_charts;
 CREATE POLICY "Users can view seating charts in their shul" ON public.seating_charts FOR SELECT USING ((shul_id IN ( SELECT users.shul_id
    FROM public.users
   WHERE (users.id = auth.uid()))));
@@ -2492,6 +3152,7 @@ CREATE POLICY "Users can view seating charts in their shul" ON public.seating_ch
 -- Name: settings Users can view settings in their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Users can view settings in their shul" ON public.settings;
 CREATE POLICY "Users can view settings in their shul" ON public.settings FOR SELECT USING (public.user_in_shul(auth.uid(), shul_id));
 
 
@@ -2499,6 +3160,7 @@ CREATE POLICY "Users can view settings in their shul" ON public.settings FOR SEL
 -- Name: subscription_templates Users can view subscription templates in their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Users can view subscription templates in their shul" ON public.subscription_templates;
 CREATE POLICY "Users can view subscription templates in their shul" ON public.subscription_templates FOR SELECT USING (public.user_in_shul(auth.uid(), shul_id));
 
 
@@ -2506,6 +3168,7 @@ CREATE POLICY "Users can view subscription templates in their shul" ON public.su
 -- Name: subscriptions Users can view subscriptions in their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Users can view subscriptions in their shul" ON public.subscriptions;
 CREATE POLICY "Users can view subscriptions in their shul" ON public.subscriptions FOR SELECT USING (public.user_in_shul(auth.uid(), shul_id));
 
 
@@ -2513,6 +3176,7 @@ CREATE POLICY "Users can view subscriptions in their shul" ON public.subscriptio
 -- Name: tag_assignments Users can view tag assignments in their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Users can view tag assignments in their shul" ON public.tag_assignments;
 CREATE POLICY "Users can view tag assignments in their shul" ON public.tag_assignments FOR SELECT USING ((EXISTS ( SELECT 1
    FROM public.tags
   WHERE ((tags.id = tag_assignments.tag_id) AND public.user_in_shul(auth.uid(), tags.shul_id)))));
@@ -2522,6 +3186,7 @@ CREATE POLICY "Users can view tag assignments in their shul" ON public.tag_assig
 -- Name: tags Users can view tags in their shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Users can view tags in their shul" ON public.tags;
 CREATE POLICY "Users can view tags in their shul" ON public.tags FOR SELECT USING (public.user_in_shul(auth.uid(), shul_id));
 
 
@@ -2529,6 +3194,7 @@ CREATE POLICY "Users can view tags in their shul" ON public.tags FOR SELECT USIN
 -- Name: shuls Users can view their own shul; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Users can view their own shul" ON public.shuls;
 CREATE POLICY "Users can view their own shul" ON public.shuls FOR SELECT USING ((id = public.get_user_shul_id(auth.uid())));
 
 
@@ -2536,6 +3202,7 @@ CREATE POLICY "Users can view their own shul" ON public.shuls FOR SELECT USING (
 -- Name: users Users can view their own user record; Type: POLICY; Schema: public; Owner: -
 --
 
+DROP POLICY IF EXISTS "Users can view their own user record" ON public.users;
 CREATE POLICY "Users can view their own user record" ON public.users FOR SELECT USING ((id = auth.uid()));
 
 

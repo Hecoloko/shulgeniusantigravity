@@ -1510,6 +1510,329 @@ export type Database = {
         }
         Relationships: []
       }
+      sola_customers: {
+        Row: {
+          created_at: string
+          customer_number: string | null
+          email: string | null
+          id: string
+          name: string | null
+          person_id: string
+          shul_id: string
+          sola_customer_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          customer_number?: string | null
+          email?: string | null
+          id?: string
+          name?: string | null
+          person_id: string
+          shul_id: string
+          sola_customer_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          customer_number?: string | null
+          email?: string | null
+          id?: string
+          name?: string | null
+          person_id?: string
+          shul_id?: string
+          sola_customer_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sola_customers_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sola_customers_shul_id_fkey"
+            columns: ["shul_id"]
+            isOneToOne: false
+            referencedRelation: "shuls"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sola_payment_methods: {
+        Row: {
+          bank_name: string | null
+          brand: string | null
+          created_at: string
+          exp_month: string | null
+          exp_year: string | null
+          id: string
+          is_default: boolean | null
+          label: string | null
+          last4: string | null
+          person_id: string
+          shul_id: string
+          sola_customer_id: string
+          sola_payment_method_id: string
+          status: Database["public"]["Enums"]["payment_method_status"] | null
+          type: Database["public"]["Enums"]["payment_method_type"]
+          updated_at: string
+        }
+        Insert: {
+          bank_name?: string | null
+          brand?: string | null
+          created_at?: string
+          exp_month?: string | null
+          exp_year?: string | null
+          id?: string
+          is_default?: boolean | null
+          label?: string | null
+          last4?: string | null
+          person_id: string
+          shul_id: string
+          sola_customer_id: string
+          sola_payment_method_id: string
+          status?: Database["public"]["Enums"]["payment_method_status"] | null
+          type: Database["public"]["Enums"]["payment_method_type"]
+          updated_at?: string
+        }
+        Update: {
+          bank_name?: string | null
+          brand?: string | null
+          created_at?: string
+          exp_month?: string | null
+          exp_year?: string | null
+          id?: string
+          is_default?: boolean | null
+          label?: string | null
+          last4?: string | null
+          person_id?: string
+          shul_id?: string
+          sola_customer_id?: string
+          sola_payment_method_id?: string
+          status?: Database["public"]["Enums"]["payment_method_status"] | null
+          type?: Database["public"]["Enums"]["payment_method_type"]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sola_payment_methods_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sola_payment_methods_shul_id_fkey"
+            columns: ["shul_id"]
+            isOneToOne: false
+            referencedRelation: "shuls"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sola_schedules: {
+        Row: {
+          amount: number
+          created_at: string
+          currency: string | null
+          description: string | null
+          id: string
+          interval_count: number | null
+          interval_type: string
+          next_run_date: string | null
+          person_id: string
+          shul_id: string
+          sola_payment_method_id: string
+          sola_schedule_id: string
+          status: Database["public"]["Enums"]["schedule_status"] | null
+          updated_at: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          currency?: string | null
+          description?: string | null
+          id?: string
+          interval_count?: number | null
+          interval_type: string
+          next_run_date?: string | null
+          person_id: string
+          shul_id: string
+          sola_payment_method_id: string
+          sola_schedule_id: string
+          status?: Database["public"]["Enums"]["schedule_status"] | null
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          currency?: string | null
+          description?: string | null
+          id?: string
+          interval_count?: number | null
+          interval_type?: string
+          next_run_date?: string | null
+          person_id?: string
+          shul_id?: string
+          sola_payment_method_id?: string
+          sola_schedule_id?: string
+          status?: Database["public"]["Enums"]["schedule_status"] | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sola_schedules_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sola_schedules_shul_id_fkey"
+            columns: ["shul_id"]
+            isOneToOne: false
+            referencedRelation: "shuls"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payment_intents: {
+        Row: {
+          amount: number
+          campaign_id: string | null
+          created_at: string
+          currency: string | null
+          failure_code: string | null
+          failure_message: string | null
+          id: string
+          is_recurring: boolean | null
+          kind: Database["public"]["Enums"]["payment_intent_kind"]
+          membership_plan_id: string | null
+          metadata: Json | null
+          person_id: string
+          provider: string | null
+          provider_ref: string | null
+          schedule_id: string | null
+          shul_id: string
+          status: Database["public"]["Enums"]["payment_intent_status"] | null
+          updated_at: string
+        }
+        Insert: {
+          amount: number
+          campaign_id?: string | null
+          created_at?: string
+          currency?: string | null
+          failure_code?: string | null
+          failure_message?: string | null
+          id?: string
+          is_recurring?: boolean | null
+          kind: Database["public"]["Enums"]["payment_intent_kind"]
+          membership_plan_id?: string | null
+          metadata?: Json | null
+          person_id: string
+          provider?: string | null
+          provider_ref?: string | null
+          schedule_id?: string | null
+          shul_id: string
+          status?: Database["public"]["Enums"]["payment_intent_status"] | null
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          campaign_id?: string | null
+          created_at?: string
+          currency?: string | null
+          failure_code?: string | null
+          failure_message?: string | null
+          id?: string
+          is_recurring?: boolean | null
+          kind?: Database["public"]["Enums"]["payment_intent_kind"]
+          membership_plan_id?: string | null
+          metadata?: Json | null
+          person_id?: string
+          provider?: string | null
+          provider_ref?: string | null
+          schedule_id?: string | null
+          shul_id?: string
+          status?: Database["public"]["Enums"]["payment_intent_status"] | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payment_intents_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_intents_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_intents_schedule_id_fkey"
+            columns: ["schedule_id"]
+            isOneToOne: false
+            referencedRelation: "sola_schedules"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_intents_shul_id_fkey"
+            columns: ["shul_id"]
+            isOneToOne: false
+            referencedRelation: "shuls"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payment_events: {
+        Row: {
+          created_at: string
+          event_type: string
+          id: string
+          intent_id: string | null
+          payload_json: Json | null
+          shul_id: string
+        }
+        Insert: {
+          created_at?: string
+          event_type: string
+          id?: string
+          intent_id?: string | null
+          payload_json?: Json | null
+          shul_id: string
+        }
+        Update: {
+          created_at?: string
+          event_type?: string
+          id?: string
+          intent_id?: string | null
+          payload_json?: Json | null
+          shul_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payment_events_intent_id_fkey"
+            columns: ["intent_id"]
+            isOneToOne: false
+            referencedRelation: "payment_intents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_events_shul_id_fkey"
+            columns: ["shul_id"]
+            isOneToOne: false
+            referencedRelation: "shuls"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       subscription_templates: {
         Row: {
           active: boolean | null

@@ -42,7 +42,10 @@ serve(async (req) => {
       frequency,
       duration,
       installments,
+
       notes,
+      exp, // Expiration date (MM/YY)
+      return_url, // URL to redirect back to
     } = await req.json();
 
     // Validate required fields
@@ -267,8 +270,10 @@ serve(async (req) => {
         }],
         mode: mode,
         // Redirect back to the donation page with success flag or a dedicated success page
-        success_url: `${req.headers.get('origin') || 'http://localhost:8080'}/payment-success?session_id={CHECKOUT_SESSION_ID}&invoice_id=${invoice.id}`,
-        cancel_url: `${req.headers.get('origin') || 'http://localhost:8080'}/`,
+        // Redirect back to the donation page with success flag
+        // Use provided return_url or fallback to origin (frontend handles the params)
+        success_url: `${return_url || req.headers.get('origin') || 'http://localhost:8080'}?success=true&session_id={CHECKOUT_SESSION_ID}&invoice_id=${invoice.id}&amount=${amount}&email=${email}`,
+        cancel_url: `${return_url || req.headers.get('origin') || 'http://localhost:8080'}`,
 
         customer_email: email,
         metadata: {
@@ -369,12 +374,17 @@ serve(async (req) => {
       if (isSandbox) {
         console.log("Using test card for sandbox");
         cardknoxPayload.xCardNum = "4000100011112224";
-        cardknoxPayload.xExp = "1225";
+        cardknoxPayload.xExp = "1230";
         cardknoxPayload.xCVV = "123";
       } else {
         cardknoxPayload.xCardNum = cardSUT;
         if (cvvSUT) {
           cardknoxPayload.xCVV = cvvSUT;
+        }
+        if (exp) {
+          // Format expected by Cardknox: MMYY
+          // Input is MM/YY, so remove slash
+          cardknoxPayload.xExp = exp.replace('/', '');
         }
       }
 

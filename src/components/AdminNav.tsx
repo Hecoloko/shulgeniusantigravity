@@ -10,9 +10,11 @@ import {
   Armchair,
   Activity,
   LayoutDashboard,
+  Mail,
   Building2,
   ShieldAlert,
   Globe,
+  Calendar,
   ChevronDown,
   ChevronRight,
   Shield // Using Shield as a icon for the main Platform Admin button
@@ -28,7 +30,11 @@ const navItems = [
   { path: "/campaigns", label: "Campaigns", icon: DollarSign },
   { path: "/activity-log", label: "Activity Log", icon: Activity },
   { path: "/reports", label: "Reports", icon: BarChart3 },
+  { path: "/statements", label: "Statements", icon: FileText },
+  { path: "/accounts-payable", label: "Accounts Payable", icon: DollarSign },
+  { path: "/communications", label: "Communications", icon: Mail },
   { path: "/forms", label: "Forms", icon: FileText },
+  { path: "/events", label: "Events", icon: Calendar },
   { path: "/seating", label: "Seating", icon: Armchair },
   { path: "/settings", label: "Settings", icon: Settings },
 ];

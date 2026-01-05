@@ -171,11 +171,15 @@ const Auth = () => {
 
         toast.success(`Account created for ${shulData.name}! Check your email for next steps.`);
 
-        // Navigate to dashboard - in subdomain mode this would redirect to proper tenant URL
-        const dashboardUrl = buildTenantUrl(shulData.slug, '/dashboard');
-        if (dashboardUrl.startsWith('http')) {
+        // Navigate to dashboard
+        const useSubdomainRouting = import.meta.env.VITE_USE_SUBDOMAIN_ROUTING === 'true';
+
+        if (useSubdomainRouting) {
+          // In subdomain mode, we need to do a full page load to switch subdomains
+          const dashboardUrl = buildTenantUrl(shulData.slug, '/dashboard');
           window.location.href = dashboardUrl;
         } else {
+          // In path-based mode (local/preview), dashboard is always at root /dashboard
           navigate("/dashboard");
         }
       }

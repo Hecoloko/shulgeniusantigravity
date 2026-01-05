@@ -27,9 +27,9 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
     account_name: "",
     processor_id: "",
     is_active: true,
-    is_active: true,
     api_key_encrypted: "",
     stripe_webhook_secret: "",
+    show_advanced: false,
   });
 
   // Cardknox-specific fields
@@ -233,7 +233,7 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
         const { data: configData, error: configError } = await supabase.functions.invoke('configure-stripe-processor', {
           body: {
             stripe_secret_key: formData.api_key_encrypted,
-            webhook_url: 'https://rxtnhicgdzsszhahcdvt.supabase.co/functions/v1/handle-stripe-webhook'
+            webhook_url: `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/stripe-webhook`
           }
         });
 
@@ -460,6 +460,47 @@ export function AddProcessorDialog({ open, onOpenChange, onProcessorSaved, editi
                   Your merchant account key - used for processing payments
                 </p>
               </div>
+
+              {/* Advanced Configuration Toggle */}
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => setFormData(prev => ({ ...prev, show_advanced: !prev.show_advanced }))}
+                  className="text-xs text-primary underline hover:text-primary/80 flex items-center gap-1"
+                >
+                  {formData.show_advanced ? 'Hide' : 'Show'} Advanced Configuration
+                </button>
+              </div>
+
+              {/* Postback URL Display - Advanced Only */}
+              {formData.show_advanced && (
+                <div className="space-y-2 pt-2 border-t mt-2 animate-in fade-in slide-in-from-top-2">
+                  <Label className="text-xs text-muted-foreground">Postback URL (Optional - for external transaction syncing)</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      readOnly
+                      value={`https://${import.meta.env.VITE_SUPABASE_PROJECT_ID}.supabase.co/functions/v1/handle-cardknox-postback`}
+                      className="bg-muted font-mono text-xs h-8"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      className="h-8 w-8"
+                      onClick={() => {
+                        navigator.clipboard.writeText(`https://${import.meta.env.VITE_SUPABASE_PROJECT_ID}.supabase.co/functions/v1/handle-cardknox-postback`);
+                        toast.success("Postback URL copied!");
+                      }}
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                  <p className="text-[10px] text-muted-foreground">
+                    Only required if you process payments <strong>outside</strong> of ShulGenius (e.g. directly in the portal) and want them to sync back here.
+                    Paste this into the Sola Portal under Settings &gt; Webhooks.
+                  </p>
+                </div>
+              )}
 
               {/* Key Match Validation Warning */}
               {!keyMatchValidation.valid && keyMatchValidation.warning && (

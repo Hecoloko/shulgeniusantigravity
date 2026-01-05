@@ -57,12 +57,14 @@ export function useShulValidation(
   // Make required roles dependency stable even if callers pass array literals
   const requiredRolesKey = (options?.requiredRoles ?? []).slice().sort().join("|");
 
-  const validateShul = useCallback(async () => {
+  const validateShul = useCallback(async (isBackground = false) => {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
 
     try {
-      setLoading(true);
+      if (!isBackground) {
+        setLoading(true);
+      }
       setError(null);
 
       const {
@@ -74,6 +76,11 @@ export function useShulValidation(
         navigate("/auth");
         return;
       }
+
+      // ... existing logic ...
+
+      // (Optimization: If we are in background and user/shul hasn't changed, we could skip fetching)
+      // For now, let's just run the checks but silent the loader.
 
       const currentUserId = session.user.id;
       setUserId(currentUserId);
@@ -210,7 +217,7 @@ export function useShulValidation(
       if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") {
         // Defer to avoid calling other auth methods inside the callback.
         setTimeout(() => {
-          validateShul();
+          validateShul(true); // Run in background mode
         }, 0);
       }
     });

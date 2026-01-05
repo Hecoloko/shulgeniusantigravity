@@ -16,9 +16,15 @@ import Billing from "./pages/admin/Billing";
 import PaymentSuccess from "./pages/PaymentSuccess";
 import Forms from "./pages/Forms";
 import FormBuilder from "./pages/FormBuilder";
+import FormSubmissions from "./pages/FormSubmissions";
+import Events from "./pages/Events";
+import EventEditor from "./pages/events/EventEditor";
 import Seating from "./pages/Seating";
 import SeatingBuilder from "./pages/SeatingBuilder";
 import ActivityLog from "./pages/ActivityLog";
+import Statements from "./pages/Statements";
+import AccountsPayable from "./pages/AccountsPayable";
+import Communications from "./pages/Communications";
 import EnterAliyahs from "./pages/EnterAliyahs";
 import TestPayment from "./pages/TestPayment";
 import NotFound from "./pages/NotFound";
@@ -32,6 +38,8 @@ import ShulFormsPage from "./pages/public/ShulFormsPage";
 import ShulFormView from "./pages/public/ShulFormView";
 import ShulAuthPage from "./pages/public/ShulAuthPage";
 import ShulCampaignPage from "./pages/public/ShulCampaignPage";
+import ShulEventsPage from "./pages/public/ShulEventsPage";
+import ShulEventRegister from "./pages/public/ShulEventRegister";
 
 import ShulPayInvoicePage from "./pages/public/ShulPayInvoicePage";
 import ShulMemberPortal from "./pages/public/ShulMemberPortal";
@@ -47,7 +55,13 @@ import PlatformAdmins from "./pages/platform/PlatformAdmins";
 import { ShulProvider } from "./contexts/ShulContext";
 import AdminLayout from "./components/AdminLayout";
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      refetchOnWindowFocus: false,
+    },
+  },
+});
 
 // Removed duplicate AdminLayout definition which was conflicting with the import
 
@@ -74,9 +88,15 @@ const App = () => (
             <Route path="/reports" element={<Reports />} />
             <Route path="/forms" element={<Forms />} />
             <Route path="/forms/:id" element={<FormBuilder />} />
+            <Route path="/forms/:id/submissions" element={<FormSubmissions />} />
+            <Route path="/events" element={<Events />} />
+            <Route path="/events/:id" element={<EventEditor />} />
             <Route path="/seating" element={<Seating />} />
             <Route path="/seating/:id" element={<SeatingBuilder />} />
             <Route path="/activity-log" element={<ActivityLog />} />
+            <Route path="/statements" element={<Statements />} />
+            <Route path="/accounts-payable" element={<AccountsPayable />} />
+            <Route path="/communications" element={<Communications />} />
             <Route path="/enter-aliyahs" element={<EnterAliyahs />} />
 
             {/* Platform Admin Routes */}
@@ -92,6 +112,8 @@ const App = () => (
             <Route path="schedule" element={<ShulSchedulePage />} />
             <Route path="donate" element={<ShulDonatePage />} />
             <Route path="campaign/:campaignId" element={<ShulCampaignPage />} />
+            <Route path="events" element={<ShulEventsPage />} />
+            <Route path="events/:eventId" element={<ShulEventRegister />} />
             <Route path="forms" element={<ShulFormsPage />} />
             <Route path="forms/:formId" element={<ShulFormView />} />
             <Route path="login" element={<ShulAuthPage />} />

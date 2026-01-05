@@ -58,12 +58,9 @@ AS $$
 $$;
 
 -- ===== campaigns RLS (remove cross-shul leakage) =====
-DROP POLICY IF EXISTS "Admins can manage campaigns" ON public.campaigns;
-DROP POLICY IF EXISTS "Anyone can view active campaigns" ON public.campaigns;
-DROP POLICY IF EXISTS "Members can view campaigns in their shul" ON public.campaigns;
-DROP POLICY IF EXISTS "Users can view campaigns in their shul" ON public.campaigns;
 
 -- Public pages can read ACTIVE SHUL campaigns only (does NOT apply to authenticated)
+DROP POLICY IF EXISTS "Anon can view active shul campaigns" ON public.campaigns;
 CREATE POLICY "Anon can view active shul campaigns"
 ON public.campaigns
 FOR SELECT
@@ -71,6 +68,7 @@ TO anon
 USING (scope = 'shul' AND is_active = true);
 
 -- Authenticated shul-scoped reads
+DROP POLICY IF EXISTS "Users can view shul campaigns" ON public.campaigns;
 CREATE POLICY "Users can view shul campaigns"
 ON public.campaigns
 FOR SELECT
@@ -78,6 +76,7 @@ TO authenticated
 USING (scope = 'shul' AND user_in_shul(auth.uid(), shul_id));
 
 -- GLOBAL reads (master admin only)
+DROP POLICY IF EXISTS "Super admins can view global campaigns" ON public.campaigns;
 CREATE POLICY "Super admins can view global campaigns"
 ON public.campaigns
 FOR SELECT
@@ -85,6 +84,7 @@ TO authenticated
 USING (scope = 'global' AND has_role(auth.uid(), 'super_admin'));
 
 -- SHUL writes (shul admin of that shul OR master admin)
+DROP POLICY IF EXISTS "Shul admins can insert shul campaigns" ON public.campaigns;
 CREATE POLICY "Shul admins can insert shul campaigns"
 ON public.campaigns
 FOR INSERT
@@ -98,6 +98,7 @@ WITH CHECK (
   )
 );
 
+DROP POLICY IF EXISTS "Shul admins can update shul campaigns" ON public.campaigns;
 CREATE POLICY "Shul admins can update shul campaigns"
 ON public.campaigns
 FOR UPDATE
@@ -119,6 +120,7 @@ WITH CHECK (
   )
 );
 
+DROP POLICY IF EXISTS "Shul admins can delete shul campaigns" ON public.campaigns;
 CREATE POLICY "Shul admins can delete shul campaigns"
 ON public.campaigns
 FOR DELETE
@@ -133,6 +135,7 @@ USING (
 );
 
 -- GLOBAL writes (master admin only)
+DROP POLICY IF EXISTS "Super admins can manage global campaigns" ON public.campaigns;
 CREATE POLICY "Super admins can manage global campaigns"
 ON public.campaigns
 FOR ALL
@@ -141,18 +144,15 @@ USING (scope = 'global' AND shul_id IS NULL AND has_role(auth.uid(), 'super_admi
 WITH CHECK (scope = 'global' AND shul_id IS NULL AND has_role(auth.uid(), 'super_admin'));
 
 -- ===== campaign_processors RLS hardening =====
-DROP POLICY IF EXISTS "Admins can delete campaign processors" ON public.campaign_processors;
-DROP POLICY IF EXISTS "Admins can insert campaign processors" ON public.campaign_processors;
-DROP POLICY IF EXISTS "Admins can update campaign processors" ON public.campaign_processors;
-DROP POLICY IF EXISTS "Public can view campaign processors for payments" ON public.campaign_processors;
-DROP POLICY IF EXISTS "Users can view campaign processors" ON public.campaign_processors;
 
+DROP POLICY IF EXISTS "Anon can view campaign processors for payments" ON public.campaign_processors;
 CREATE POLICY "Anon can view campaign processors for payments"
 ON public.campaign_processors
 FOR SELECT
 TO anon
 USING (true);
 
+DROP POLICY IF EXISTS "Users can view campaign processors" ON public.campaign_processors;
 CREATE POLICY "Users can view campaign processors"
 ON public.campaign_processors
 FOR SELECT
@@ -175,6 +175,7 @@ USING (
   )
 );
 
+DROP POLICY IF EXISTS "Admins can insert campaign processors" ON public.campaign_processors;
 CREATE POLICY "Admins can insert campaign processors"
 ON public.campaign_processors
 FOR INSERT
@@ -200,6 +201,7 @@ WITH CHECK (
   )
 );
 
+DROP POLICY IF EXISTS "Admins can update campaign processors" ON public.campaign_processors;
 CREATE POLICY "Admins can update campaign processors"
 ON public.campaign_processors
 FOR UPDATE
@@ -245,6 +247,7 @@ WITH CHECK (
   )
 );
 
+DROP POLICY IF EXISTS "Admins can delete campaign processors" ON public.campaign_processors;
 CREATE POLICY "Admins can delete campaign processors"
 ON public.campaign_processors
 FOR DELETE
@@ -271,15 +274,15 @@ USING (
 );
 
 -- ===== processor_accounts: prevent authenticated cross-shul reads via anon policies =====
-DROP POLICY IF EXISTS "Anon can view active processor accounts" ON public.processor_accounts;
-DROP POLICY IF EXISTS "Anyone can view active processor accounts for payments" ON public.processor_accounts;
 
+DROP POLICY IF EXISTS "Anon can view active processor accounts" ON public.processor_accounts;
 CREATE POLICY "Anon can view active processor accounts"
 ON public.processor_accounts
 FOR SELECT
 TO anon
 USING (is_active = true);
 
+DROP POLICY IF EXISTS "Anon can view active processor accounts for payments" ON public.processor_accounts;
 CREATE POLICY "Anon can view active processor accounts for payments"
 ON public.processor_accounts
 FOR SELECT

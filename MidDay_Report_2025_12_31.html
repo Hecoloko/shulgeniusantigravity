@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mid-Day Engineering Report - Dec 31, 2025</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --success: #16a34a;
+            --warning: #ca8a04;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --text: #1e293b;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            line-height: 1.6;
+            color: var(--text);
+            background: var(--bg);
+            margin: 0;
+            padding: 40px;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        .header {
+            margin-bottom: 40px;
+            border-bottom: 2px solid #e2e8f0;
+            padding-bottom: 20px;
+        }
+
+        .header h1 {
+            color: var(--primary);
+            font-size: 2.5rem;
+            margin: 0;
+        }
+
+        .header .meta {
+            color: #64748b;
+            font-size: 1.1rem;
+            margin-top: 10px;
+        }
+
+        .section {
+            background: var(--card);
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+            margin-bottom: 30px;
+        }
+
+        .section h2 {
+            border-bottom: 1px solid #e2e8f0;
+            padding-bottom: 10px;
+            margin-top: 0;
+            color: #0f172a;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .badge {
+            background: var(--primary);
+            color: white;
+            padding: 4px 12px;
+            border-radius: 999px;
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .badge.success {
+            background: var(--success);
+        }
+
+        .badge.warning {
+            background: var(--warning);
+        }
+
+        ul.tech-list {
+            list-style: none;
+            padding: 0;
+        }
+
+        ul.tech-list li {
+            position: relative;
+            padding-left: 24px;
+            margin-bottom: 12px;
+        }
+
+        ul.tech-list li::before {
+            content: "✓";
+            position: absolute;
+            left: 0;
+            color: var(--success);
+            font-weight: bold;
+        }
+
+        .code-block {
+            background: #1e293b;
+            color: #e2e8f0;
+            padding: 15px;
+            border-radius: 8px;
+            font-family: 'Fira Code', monospace;
+            font-size: 0.9rem;
+            overflow-x: auto;
+            margin: 15px 0;
+        }
+
+        .highlight {
+            background: #eff6ff;
+            border-left: 4px solid var(--primary);
+            padding: 15px;
+            margin: 20px 0;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+        <div class="header">
+            <h1>Mid-Day Engineering Report</h1>
+            <div class="meta">
+                <strong>Date:</strong> December 31, 2025 <br>
+                <strong>Duration:</strong> 5 Hours <br>
+                <strong>Focus:</strong> Stripe Payment Architecture & Webhook Automation
+            </div>
+        </div>
+
+        <!-- Executive Summary -->
+        <div class="section">
+            <h2>Executive Summary</h2>
+            <p>
+                This session focused on transforming the donation infrastructure from a simple checkout flow into a
+                <strong>fully automated, recurring-revenue engine</strong>. We successfully implemented a specialized
+                "One-Click" integration for Stripe that removes technical barriers for Shul admins, and we built
+                complex backend logic to handle recurring donations, installments, and automated cancellation policies.
+            </p>
+            <div class="highlight">
+                <strong>Key Milestone:</strong> The system now supports "Set and Forget" donation processing.
+                Admins simply paste one key, and the system automatically configures webhooks,
+                tracking, and deposit syncing.
+            </div>
+        </div>
+
+        <!-- Feature 1: The "One-Click" Webhook Automation -->
+        <div class="section">
+            <h2>1. Automated Webhook Provisioning <span class="badge success">Major Feature</span></h2>
+            <p>
+                Previously, integrating Stripe Webhooks required users to manually navigate the Stripe Developer
+                Dashboard, create endpoints, and copy secrets—a high-friction process prone to error.
+            </p>
+            <h3>Solution Implemented:</h3>
+            <ul class="tech-list">
+                <li>
+                    <strong>Auto-Configuration RPC</strong>: Created <code>configure-stripe-processor</code> Edge
+                    Function.
+                </li>
+                <li>
+                    <strong>Smart UI</strong>: The <code>AddProcessorDialog</code> now detects when a valid Stripe
+                    Secret Key is entered.
+                </li>
+                <li>
+                    <strong>Instant Provisioning</strong>: The system programmatically calls the Stripe API to register
+                    the specific webhook URL (<code>handle-stripe-webhook</code>) and capture the signing secret
+                    immediately.
+                </li>
+            </ul>
+            <p><strong>Impact:</strong> Reduces integration time from ~10 minutes to ~10 seconds per account.</p>
+        </div>
+
+        <!-- Feature 2: Advanced Payment Schedules -->
+        <div class="section">
+            <h2>2. Complex Recurring Models <span class="badge success">Complete</span></h2>
+            <p>
+                We upgraded the checkout engine to support sophisticated donation schedules beyond simple monthly
+                payments.
+            </p>
+            <h3>New Capabilities:</h3>
+            <ul class="tech-list">
+                <li>
+                    <strong>Multi-Frequency Support</strong>: Now supports <code>Daily</code>, <code>Weekly</code>,
+                    <code>Monthly</code>, and <code>Quarterly</code> billing cycles.
+                </li>
+                <li>
+                    <strong>Fixed Duration ("For X Months")</strong>: Implemented logic to set strict expiration dates
+                    on subscriptions.
+                </li>
+                <li>
+                    <strong>Installments Engine</strong>:
+                    <br>
+                    <em>Example:</em> A $1,200 donation split into 12 payments of $100.
+                    <br>
+                    Implemented by calculating the unit amount (<code>Total / N</code>) and creating a self-cancelling
+                    subscription set to expire exactly after <code>N</code> billing cycles.
+                </li>
+            </ul>
+            <div class="code-block">
+                // Logic for Auto-Cancellation (Installments)
+                const endDate = new Date();
+                endDate.setMonth(endDate.getMonth() + numInstallments);
+                cancelAt = Math.floor(endDate.getTime() / 1000);
+                // Stripe Subscription is created with `cancel_at: cancelAt`
+            </div>
+        </div>
+
+        <!-- Feature 3: Data Integrity & Funds Tracking -->
+        <div class="section">
+            <h2>3. Financial Data Integrity <span class="badge">Critical</span></h2>
+            <p>
+                Ensured that all automated payments correctly reflect in the "Funds Raised" dashboard and financial
+                reports.
+            </p>
+            <ul class="tech-list">
+                <li>
+                    <strong>Webhook Listener</strong>: Created <code>handle-stripe-webhook</code> to listen for
+                    <code>checkout.session.completed</code> and <code>invoice.payment_succeeded</code>.
+                </li>
+                <li>
+                    <strong>Recurring Updates</strong>: The listener successfully parses metadata from recurring
+                    invoices to attribute usage to the correct Campaign and Donor.
+                </li>
+                <li>
+                    <strong>Invoice Reconciliation</strong>: Automatically marks Invoices as <code>PAID</code> and
+                    creates corresponding <code>payments</code> records in the database.
+                </li>
+            </ul>
+        </div>
+
+        <!-- Feature 4: Members Page Overhaul -->
+        <div class="section">
+            <h2>4. Members Page Overhaul <span class="badge success">UI/UX Upgrade</span></h2>
+            <p>
+                Transformed the simple list view into a powerful Member Management Dashboard with advanced data
+                controls.
+            </p>
+            <h3>New Features:</h3>
+            <ul class="tech-list">
+                <li>
+                    <strong>Customizable Views</strong>: Implemented a <strong>"Columns" Toggle</strong> allowing admins
+                    to show/hide specific data fields (e.g., Financials, Jewish Info, Spouse Details) to reduce clutter.
+                </li>
+                <li>
+                    <strong>Advanced Sorting</strong>: Added a multi-field sort menu supporting sorting by complex
+                    metrics like <em>Last Donation Date</em>, <em>Account Balance</em>, and <em>Location</em>.
+                </li>
+                <li>
+                    <strong>Optimized Toolbar Layout</strong>: Refactored the UI to follow the "Search Left, Actions
+                    Right" standard pattern, significantly improving usability on desktop screens.
+                </li>
+            </ul>
+        </div>
+
+        <div class="section">
+            <h2>Next Steps</h2>
+            <p>
+                With the core payment infrastructure robust and automated, the next phase can focus on:
+            </p>
+            <ul>
+                <li><strong>Frontend Polish</strong>: Enhancing the donation success page to show schedule details.</li>
+                <li><strong>Donor Portal</strong>: Allow donors to view and manage their active recurring subscriptions.
+                </li>
+            </ul>
+        </div>
+
+    </div>
+
+</body>
+
+</html>

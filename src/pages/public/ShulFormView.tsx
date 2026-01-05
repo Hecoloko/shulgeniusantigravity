@@ -38,7 +38,7 @@ export default function ShulFormView() {
   const { formId } = useParams<{ formId: string }>();
   const { shul } = useOutletContext<ShulContext>();
   const navigate = useNavigate();
-  
+
   const [form, setForm] = useState<Form | null>(null);
   const [fields, setFields] = useState<FormField[]>([]);
   const [values, setValues] = useState<Record<string, any>>({});
@@ -82,7 +82,7 @@ export default function ShulFormView() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     // Validate required fields
     for (const field of fields) {
       if (field.is_required && !values[field.id]) {
@@ -94,9 +94,22 @@ export default function ShulFormView() {
     setSubmitting(true);
 
     try {
-      // For now, just show success - in production this would save to a form_submissions table
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      
+      // Get current user if logged in (optional)
+      const { data: { user } } = await supabase.auth.getUser();
+
+      const submission = {
+        form_id: formId,
+        shul_id: shul.id,
+        person_id: user?.id || null, // If user is logged in, link them
+        submission_data: values, // Store the entire form state as JSON
+      };
+
+      const { error } = await supabase
+        .from('form_submissions')
+        .insert(submission);
+
+      if (error) throw error;
+
       setSubmitted(true);
       toast.success("Form submitted successfully!");
     } catch (error: any) {
@@ -125,7 +138,7 @@ export default function ShulFormView() {
             required={field.is_required}
           />
         );
-      
+
       case 'textarea':
         return (
           <Textarea
@@ -135,7 +148,7 @@ export default function ShulFormView() {
             rows={4}
           />
         );
-      
+
       case 'date':
         return (
           <Input
@@ -145,7 +158,7 @@ export default function ShulFormView() {
             required={field.is_required}
           />
         );
-      
+
       case 'number':
         return (
           <Input
@@ -155,7 +168,7 @@ export default function ShulFormView() {
             required={field.is_required}
           />
         );
-      
+
       case 'checkbox':
         return (
           <div className="flex items-center space-x-2">
@@ -166,7 +179,7 @@ export default function ShulFormView() {
             <span className="text-sm text-muted-foreground">Yes</span>
           </div>
         );
-      
+
       case 'select':
         const options = field.field_options?.options || [];
         return (
@@ -181,7 +194,7 @@ export default function ShulFormView() {
             </SelectContent>
           </Select>
         );
-      
+
       case 'address':
         return (
           <div className="space-y-2">
@@ -209,7 +222,7 @@ export default function ShulFormView() {
             </div>
           </div>
         );
-      
+
       default:
         return (
           <Input

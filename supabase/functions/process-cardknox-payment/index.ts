@@ -41,16 +41,16 @@ serve(async (req) => {
     }
 
     // Parse request body
-    const { 
-      invoice_id, 
-      processor_account_id, 
+    const {
+      invoice_id,
+      processor_account_id,
       payment_token,  // SUT from iFields card tokenization
       cvv_token,      // SUT from iFields CVV tokenization
-      amount, 
-      name, 
-      zip, 
-      campaign_id, 
-      save_card 
+      amount,
+      name,
+      zip,
+      campaign_id,
+      save_card
     } = await req.json();
 
     if (!invoice_id || !processor_account_id || !payment_token || !amount) {
@@ -108,7 +108,7 @@ serve(async (req) => {
     // Decrypt processor credentials from Vault
     console.log("Decrypting processor credentials from Vault...");
     const { data: credentials, error: decryptError } = await supabase.rpc(
-      "decrypt_processor_credentials", 
+      "get_processor_credentials",
       { p_processor_account_id: processor_account_id }
     );
 
@@ -133,10 +133,10 @@ serve(async (req) => {
     }
 
     // Detect sandbox mode - sandbox keys typically contain "dev" or specific patterns
-    const isSandbox = xKey.toLowerCase().includes("dev") || 
-                      xKey.toLowerCase().includes("test") || 
-                      xKey.toLowerCase().includes("sandbox");
-    
+    const isSandbox = xKey.toLowerCase().includes("dev") ||
+      xKey.toLowerCase().includes("test") ||
+      xKey.toLowerCase().includes("sandbox");
+
     console.log("xKey prefix:", xKey.substring(0, 15) + "...");
     console.log("Sandbox mode:", isSandbox ? "YES" : "NO");
 
@@ -154,7 +154,7 @@ serve(async (req) => {
 
     if (save_card) {
       console.log("=== CREATING SOLA CUSTOMER ===");
-      
+
       // Check if customer already exists for this person/processor
       const { data: existingMethod } = await supabase
         .from("payment_methods")
@@ -208,7 +208,7 @@ serve(async (req) => {
       // Create payment method if we have a customer
       if (solaCustomerId) {
         console.log("=== CREATING SOLA PAYMENT METHOD ===");
-        
+
         const paymentMethodPayload = {
           SoftwareName: xSoftwareName,
           SoftwareVersion: xSoftwareVersion,
@@ -269,7 +269,7 @@ serve(async (req) => {
     if (isSandbox) {
       console.log("SANDBOX MODE: Using test card instead of SUT token");
       cardknoxPayload.xCardNum = "4000100011112224";  // Cardknox test Visa
-      cardknoxPayload.xExp = "1225";
+      cardknoxPayload.xExp = "1230";
       cardknoxPayload.xCVV = "123";
     } else {
       // Production mode: use SUT tokens
@@ -312,80 +312,43 @@ serve(async (req) => {
 
     console.log("Payment APPROVED! Creating records...");
 
-    // Create payment record
-    const { data: payment, error: paymentError } = await supabase
-      .from("payments")
-      .insert({
-        shul_id: invoice.shul_id,
-        person_id: invoice.person_id,
-        amount: amount,
-        payment_method: "credit_card",
-        payment_date: new Date().toISOString().split("T")[0],
-        processor_account_id: processor_account_id,
-        processor_transaction_id: result.xRefNum,
-        status: "completed",
-        campaign_id: campaign_id || null,
-        metadata: {
-          cardknox_ref: result.xRefNum,
-          auth_code: result.xAuthCode,
-          masked_card: result.xMaskedCardNumber,
-          card_type: result.xCardType,
-          avs_result: result.xAvsResult,
-          cvv_result: result.xCvvResult,
-          vault_token: result.xToken || null,
-          sola_customer_id: solaCustomerId,
-          sola_payment_method_id: solaPaymentMethodId,
-        },
-      })
-      .select()
-      .single();
-
-    if (paymentError) {
-      console.error("Payment record error:", paymentError);
-      throw new Error("Payment succeeded but failed to create record");
-    }
-
-    // Apply payment to invoice
-    await supabase.from("payment_applications").insert({
-      payment_id: payment.id,
-      invoice_id: invoice_id,
-      amount: amount,
+    // Delegate to process_payment RPC for standardized logic
+    const { data: paymentResult, error: paymentError } = await supabase.rpc('process_payment', {
+      p_shul_id: invoice.shul_id,
+      p_person_id: invoice.person_id,
+      p_invoice_id: invoice_id,
+      p_amount: amount,
+      p_payment_method: "credit_card",
+      p_payment_date: new Date().toISOString().split("T")[0],
+      p_reference_number: result.xRefNum,
+      p_notes: null,
+      p_processor_account_id: processor_account_id,
+      p_processor_transaction_id: result.xRefNum,
+      p_metadata: {
+        cardknox_ref: result.xRefNum,
+        auth_code: result.xAuthCode,
+        masked_card: result.xMaskedCardNumber,
+        card_type: result.xCardType,
+        avs_result: result.xAvsResult,
+        cvv_result: result.xCvvResult,
+        vault_token: result.xToken || null,
+        sola_customer_id: solaCustomerId,
+        sola_payment_method_id: solaPaymentMethodId,
+        legacy_campaign_id: campaign_id // Pass purely for metadata if needed
+      }
     });
 
-    // Update invoice balances
-    const newAmountPaid = (invoice.amount_paid || 0) + Number(amount);
-    const newBalanceDue = (invoice.total_amount || 0) - newAmountPaid;
-    const newStatus = newBalanceDue <= 0 ? "paid" : "partial";
+    if (paymentError) {
+      console.error("Payment RPC error:", paymentError);
+      throw new Error(`Payment succeeded at gateway but record failed: ${paymentError.message}`);
+    }
 
-    await supabase
-      .from("invoices")
-      .update({
-        amount_paid: newAmountPaid,
-        balance_due: newBalanceDue,
-        status: newStatus,
-      })
-      .eq("id", invoice_id);
-
-    // Recalculate member balance from actual outstanding invoices
-    const { data: invoiceBalances } = await supabase
-      .from("invoices")
-      .select("balance_due")
-      .eq("person_id", invoice.person_id);
-
-    const totalOutstanding = (invoiceBalances || []).reduce(
-      (sum, inv) => sum + (Number(inv.balance_due) || 0), 
-      0
-    );
-
-    await supabase
-      .from("people")
-      .update({ balance: totalOutstanding })
-      .eq("id", invoice.person_id);
+    const payment = { id: paymentResult.payment_id }; // Mock object for response construction
 
     // Save payment method for recurring charges
     if (save_card && (solaPaymentMethodId || result.xToken)) {
       console.log("Saving payment method for recurring charges...");
-      
+
       // Check if payment method already exists
       const { data: existingMethod } = await supabase
         .from("payment_methods")
@@ -406,9 +369,9 @@ serve(async (req) => {
           cardholder_name: name || `${firstName} ${lastName}`,
           is_default: true,
         });
-        console.log("Payment method saved:", { 
-          customer: solaCustomerId, 
-          method: solaPaymentMethodId || result.xToken 
+        console.log("Payment method saved:", {
+          customer: solaCustomerId,
+          method: solaPaymentMethodId || result.xToken
         });
       }
     }
@@ -434,14 +397,14 @@ serve(async (req) => {
   } catch (error) {
     console.error("=== PAYMENT ERROR ===");
     console.error(error);
-    
+
     const errorMessage = error instanceof Error ? error.message : "Payment processing failed";
-    
+
     return new Response(
-      JSON.stringify({ error: errorMessage }),
+      JSON.stringify({ error: errorMessage, success: false }),
       {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
-        status: 500,
+        status: 200, // Return 200 so client can read the error message
       }
     );
   }

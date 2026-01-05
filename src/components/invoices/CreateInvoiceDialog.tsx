@@ -28,6 +28,8 @@ export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated, pres
   const [members, setMembers] = useState<any[]>([]);
   const [items, setItems] = useState<Item[]>([]);
   const [selectedMember, setSelectedMember] = useState("");
+  const [campaigns, setCampaigns] = useState<any[]>([]);
+  const [selectedCampaign, setSelectedCampaign] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [notes, setNotes] = useState("");
   const [sendEmail, setSendEmail] = useState(true);
@@ -39,11 +41,12 @@ export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated, pres
     if (open) {
       fetchMembers();
       fetchItems();
+      fetchCampaigns();
       // Set default due date to 30 days from now
       const defaultDue = new Date();
       defaultDue.setDate(defaultDue.getDate() + 30);
       setDueDate(defaultDue.toISOString().split('T')[0]);
-      
+
       // Set preselected member if provided
       if (preselectedMemberId) {
         setSelectedMember(preselectedMemberId);
@@ -82,6 +85,21 @@ export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated, pres
     }
   };
 
+  const fetchCampaigns = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('campaigns')
+        .select('id, name')
+        .order('name');
+
+      if (error) throw error;
+      setCampaigns(data || []);
+    } catch (error: any) {
+      console.error('Error fetching campaigns:', error);
+      toast.error('Failed to load campaigns');
+    }
+  };
+
   const addLineItem = () => {
     setLineItems([...lineItems, { item_id: "", description: "", quantity: 1, unit_price: 0 }]);
   };
@@ -94,7 +112,7 @@ export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated, pres
 
   const updateLineItem = (index: number, field: string, value: any) => {
     const updated = [...lineItems];
-    
+
     // If selecting an item from dropdown, populate description and price
     if (field === 'item_id' && value) {
       const selectedItem = items.find(item => item.id === value);
@@ -109,21 +127,26 @@ export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated, pres
     } else {
       updated[index] = { ...updated[index], [field]: value };
     }
-    
+
     setLineItems(updated);
   };
 
   const calculateTotal = () => {
-    return lineItems.reduce((sum, item) => 
+    return lineItems.reduce((sum, item) =>
       sum + (item.quantity * item.unit_price), 0
     );
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (!selectedMember) {
       toast.error("Please select a member");
+      return;
+    }
+
+    if (!selectedCampaign) {
+      toast.error("Please select a campaign");
       return;
     }
 
@@ -149,7 +172,7 @@ export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated, pres
 
       // Generate invoice number
       const invoiceNumber = `INV-${Date.now()}`;
-      
+
       const subtotal = calculateTotal();
       const total = subtotal;
 
@@ -167,7 +190,8 @@ export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated, pres
           balance_due: total,
           amount_paid: 0,
           status: 'sent',
-          notes: notes || null
+          notes: notes || null,
+          campaign_id: selectedCampaign
         })
         .select()
         .single();
@@ -200,9 +224,9 @@ export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated, pres
         if (member?.email) {
           try {
             const { error: emailError } = await supabase.functions.invoke('send-invoice-email', {
-              body: { 
-                invoiceId: invoice.id, 
-                emailType: 'new' 
+              body: {
+                invoiceId: invoice.id,
+                emailType: 'new'
               }
             });
 
@@ -222,14 +246,15 @@ export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated, pres
       } else {
         toast.success("Invoice created successfully");
       }
-      
+
       // Reset form
       setSelectedMember("");
+      setSelectedCampaign("");
       setDueDate("");
       setNotes("");
       setSendEmail(true);
       setLineItems([{ item_id: "", description: "", quantity: 1, unit_price: 0 }]);
-      
+
       onOpenChange(false);
       onInvoiceCreated();
     } catch (error: any) {
@@ -261,6 +286,21 @@ export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated, pres
                   {members.map(member => (
                     <SelectItem key={member.id} value={member.id}>
                       {member.first_name} {member.last_name} {member.email && `(${member.email})`}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="campaign">Campaign *</Label>
+              <Select value={selectedCampaign} onValueChange={setSelectedCampaign} disabled={loading}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select campaign" />
+                </SelectTrigger>
+                <SelectContent>
+                  {campaigns.map(campaign => (
+                    <SelectItem key={campaign.id} value={campaign.id}>
+                      {campaign.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -312,11 +352,13 @@ export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated, pres
                         <SelectValue placeholder="Select item" />
                       </SelectTrigger>
                       <SelectContent className="bg-background border z-50">
-                        {items.map((dbItem) => (
-                          <SelectItem key={dbItem.id} value={dbItem.id}>
-                            {dbItem.name} - ${(dbItem.price || 0).toFixed(2)}
-                          </SelectItem>
-                        ))}
+                        {items
+                          .filter(i => !i.campaign_id || !selectedCampaign || i.campaign_id === selectedCampaign)
+                          .map((dbItem) => (
+                            <SelectItem key={dbItem.id} value={dbItem.id}>
+                              {dbItem.name} - ${(dbItem.price || 0).toFixed(2)}
+                            </SelectItem>
+                          ))}
                       </SelectContent>
                     </Select>
                   </div>
@@ -366,9 +408,9 @@ export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated, pres
 
             <div className="flex justify-between items-center pt-4 border-t">
               <div className="flex items-center space-x-2">
-                <Checkbox 
-                  id="sendEmail" 
-                  checked={sendEmail} 
+                <Checkbox
+                  id="sendEmail"
+                  checked={sendEmail}
                   onCheckedChange={(checked) => setSendEmail(checked === true)}
                   disabled={loading}
                 />

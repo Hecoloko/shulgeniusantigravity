@@ -9,6 +9,7 @@ ALTER TABLE "public"."user_roles" ALTER COLUMN "shul_id" DROP NOT NULL;
 ALTER TYPE "public"."app_role" ADD VALUE IF NOT EXISTS 'platform_admin';
 
 -- Create policy for platform_admin to view all shuls
+DROP POLICY IF EXISTS "Platform admins can view all shuls" ON public."shuls";
 CREATE POLICY "Platform admins can view all shuls"
     ON "public"."shuls"
     FOR SELECT
@@ -22,6 +23,7 @@ CREATE POLICY "Platform admins can view all shuls"
     );
 
 -- Create policy for platform_admin to view all users
+DROP POLICY IF EXISTS "Platform admins can view all users" ON public."users";
 CREATE POLICY "Platform admins can view all users"
     ON "public"."users"
     FOR SELECT
@@ -35,6 +37,7 @@ CREATE POLICY "Platform admins can view all users"
     );
 
 -- Create policy for platform_admin to view all user_roles
+DROP POLICY IF EXISTS "Platform admins can view all user_roles" ON public."user_roles";
 CREATE POLICY "Platform admins can view all user_roles"
     ON "public"."user_roles"
     FOR SELECT

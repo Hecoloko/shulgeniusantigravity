@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Plus, Edit, Trash2 } from "lucide-react";
+import { Plus, Edit, Trash2, Table } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useNavigate } from "react-router-dom";
 import {
@@ -133,6 +133,14 @@ const Forms = () => {
                 </CardHeader>
                 <CardContent>
                   <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => navigate(`/forms/${form.id}/submissions`)}
+                    >
+                      <Table className="h-4 w-4 mr-2" />
+                      Submissions
+                    </Button>
                     <Button
                       variant="outline"
                       size="sm"

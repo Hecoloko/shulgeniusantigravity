@@ -126,10 +126,11 @@ const EnterAliyahs = () => {
     }
 
     setUser(session.user);
-    await fetchMembers();
+    // await fetchMembers(); // DELETED/COMMENTED OUT
     setLoading(false);
   };
 
+  /*
   const fetchMembers = async () => {
     try {
       const { data, error } = await supabase
@@ -143,6 +144,7 @@ const EnterAliyahs = () => {
       console.error('Error fetching members:', error);
     }
   };
+  */
 
   const handleSignOut = async () => {
     await supabase.auth.signOut();
@@ -290,6 +292,47 @@ const EnterAliyahs = () => {
           .insert(kibbudim);
 
         if (kibbudError) throw kibbudError;
+
+        // --- NOTIFICATIONS ---
+
+        // Fetch fresh contact info for this person (since we don't load all members anymore)
+        const { data: person } = await supabase
+          .from('people')
+          .select('first_name, last_name, email, mobile')
+          .eq('id', personId)
+          .single();
+
+        if (person) {
+          // 1. Send Email if checked and user has email
+          if (emailInvoices && person.email) {
+            await sendNotification({
+              shul_id: userData.shul_id,
+              type: 'email',
+              to_name: `${person.first_name} ${person.last_name}`,
+              to_email: person.email,
+              subject: `Invoice #${invoiceNumber} from ${shulName}`,
+              message: `Attached is your invoice for ${totalAmount.toFixed(2)}. \n\nNotes: ${invoice.notes || ''}`,
+              entity_type: 'invoices',
+              entity_id: invoice.id,
+              person_id: personId
+            });
+          }
+
+          // 2. Send SMS if checked and user has mobile
+          if (textNotification && person.mobile) {
+            await sendNotification({
+              shul_id: userData.shul_id,
+              type: 'sms',
+              to_name: `${person.first_name} ${person.last_name}`,
+              to_phone: person.mobile,
+              subject: `New Invoice from ${shulName}`,
+              message: `Invoice #${invoiceNumber} for $${totalAmount.toFixed(2)} has been generated.`,
+              entity_type: 'invoices',
+              entity_id: invoice.id,
+              person_id: personId
+            });
+          }
+        }
       }
 
       toast.success(`Created ${personInvoices.size} invoice(s) for ${parsha?.english}`);
@@ -550,6 +593,11 @@ interface AliyahRowProps {
   isLineItem?: boolean;
 }
 
+import { AsyncPersonSelect } from "@/components/ui/AsyncPersonSelect";
+import { sendNotification } from "@/lib/notifications";
+
+// ... existing code ...
+
 function AliyahRowComponent({ row, members, onUpdate, isLineItem }: AliyahRowProps) {
   return (
     <div className="flex items-center gap-3 p-3 hover:bg-muted/50">
@@ -560,22 +608,12 @@ function AliyahRowComponent({ row, members, onUpdate, isLineItem }: AliyahRowPro
       </div>
 
       {/* Person Select */}
-      <div className="w-40">
-        <Select
+      <div className="w-56"> {/* Increased width slightly for combobox */}
+        <AsyncPersonSelect
           value={row.personId || ''}
-          onValueChange={(value) => onUpdate(row.id, 'personId', value)}
-        >
-          <SelectTrigger className="h-9">
-            <SelectValue placeholder="Select Person" />
-          </SelectTrigger>
-          <SelectContent>
-            {members.map(member => (
-              <SelectItem key={member.id} value={member.id}>
-                {member.first_name} {member.last_name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          onChange={(val) => onUpdate(row.id, 'personId', val)}
+          placeholder="Select Person"
+        />
       </div>
 
       {/* Notes */}

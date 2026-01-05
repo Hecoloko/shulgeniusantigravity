@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Loader2, CheckCircle2 } from "lucide-react";
+import { Loader2, CheckCircle2, Printer } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
@@ -59,7 +59,7 @@ export function InvoiceDetailDialog({ open, onOpenChange, invoice, onInvoiceUpda
   const handleMarkAsPaid = async () => {
     try {
       setMarkingPaid(true);
-      
+
       const balanceDue = invoice.balance_due || 0;
       if (balanceDue <= 0) {
         toast.error('Invoice is already paid');
@@ -186,6 +186,34 @@ export function InvoiceDetailDialog({ open, onOpenChange, invoice, onInvoiceUpda
                 )}
               </Button>
             )}
+
+            <Button
+              variant="outline"
+              size="icon"
+              className="ml-2"
+              onClick={async () => {
+                try {
+                  await printInvoicePDF({
+                    invoice: {
+                      invoice_number: invoice.invoice_number,
+                      invoice_date: invoice.invoice_date,
+                      due_date: invoice.due_date,
+                      total_amount: invoice.total_amount || 0,
+                      amount_paid: invoice.amount_paid || 0,
+                      balance_due: invoice.balance_due || 0,
+                      notes: invoice.notes,
+                      people: invoice.people,
+                    },
+                    items: items || [],
+                    shulName: "Organization", // Ideally fetch this from context or props if available
+                  });
+                } catch (e) {
+                  toast.error("Failed to print PDF");
+                }
+              }}
+            >
+              <Printer className="h-4 w-4" />
+            </Button>
           </div>
         </DialogHeader>
 
@@ -221,7 +249,7 @@ export function InvoiceDetailDialog({ open, onOpenChange, invoice, onInvoiceUpda
                 <div>
                   <p className="text-sm text-muted-foreground">Due Date</p>
                   <p className="font-medium">
-                    {invoice.due_date 
+                    {invoice.due_date
                       ? new Date(invoice.due_date).toLocaleDateString()
                       : 'N/A'}
                   </p>

@@ -1,8 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { Resend } from "https://esm.sh/resend@2.0.0";
 
-const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
-
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -23,6 +21,16 @@ const handler = async (req: Request): Promise<Response> => {
   }
 
   try {
+    const resendApiKey = Deno.env.get("RESEND_API_KEY");
+    if (!resendApiKey) {
+      console.error("[send-member-invite] RESEND_API_KEY not configured");
+      return new Response(
+        JSON.stringify({ error: "RESEND_API_KEY not configured" }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+    const resend = new Resend(resendApiKey);
+
     const { memberEmail, memberName, shulName, signupUrl, customMessage }: InviteRequest = await req.json();
 
     if (!memberEmail || !memberName || !shulName || !signupUrl) {
@@ -158,7 +166,7 @@ const handler = async (req: Request): Promise<Response> => {
     `;
 
     const emailResponse = await resend.emails.send({
-      from: `${shulName} <noreply@notifications.primeairupstate.com>`,
+      from: `${shulName} <notifications@notifications.shulgenius.com>`,
       to: [memberEmail],
       subject: emailSubject,
       html: emailHtml,
@@ -167,15 +175,15 @@ const handler = async (req: Request): Promise<Response> => {
     console.log("Email sent successfully:", emailResponse);
 
     return new Response(
-      JSON.stringify({ 
+      JSON.stringify({
         success: true,
         message: "Invite sent successfully",
         signupUrl,
         emailResponse
       }),
-      { 
-        status: 200, 
-        headers: { ...corsHeaders, "Content-Type": "application/json" } 
+      {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json" }
       }
     );
   } catch (error: unknown) {

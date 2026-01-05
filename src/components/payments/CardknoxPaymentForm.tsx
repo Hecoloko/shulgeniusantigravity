@@ -1,21 +1,30 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, forwardRef, useImperativeHandle, useMemo } from "react";
 import IField from "@cardknox/react-ifields";
-import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Loader2, Lock } from "lucide-react";
+import { Loader2, Lock, CreditCard, Calendar, User, Hash, CheckCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
+export interface CardknoxPaymentTokenResult {
+  cardToken: string;
+  cvvToken: string;
+  cardholderName: string;
+  zip: string;
+  exp: string;
+}
+
+export interface CardknoxPaymentFormRef {
+  getTokens: () => Promise<CardknoxPaymentTokenResult>;
+}
+
 interface CardknoxPaymentFormProps {
-  invoiceId: string;
-  amount: number;
   processorAccountId: string;
-  onSuccess: () => void;
-  onCancel: () => void;
-  campaignId?: string;
-  saveCard?: boolean;
+  disabled?: boolean;
+  className?: string;
+  defaultName?: string;
+  defaultZip?: string;
 }
 
 interface TokenData {
@@ -32,318 +41,300 @@ interface SolaConfig {
 const CARD_TYPE = "card";
 const CVV_TYPE = "cvv";
 
-export function CardknoxPaymentForm({
-  invoiceId,
-  amount,
-  processorAccountId,
-  onSuccess,
-  onCancel,
-  campaignId,
-  saveCard = false,
-}: CardknoxPaymentFormProps) {
-  const [loading, setLoading] = useState(false);
-  const [cardIssuer, setCardIssuer] = useState<string>("");
-  const [name, setName] = useState("");
-  const [zip, setZip] = useState("");
-  const [cardFieldReady, setCardFieldReady] = useState(false);
-  const [cvvFieldReady, setCvvFieldReady] = useState(false);
-  const [solaConfig, setSolaConfig] = useState<SolaConfig | null>(null);
-  const [fetchingConfig, setFetchingConfig] = useState(true);
+/* Premium Field Wrapper */
+const FieldWrapper = ({ children, icon: Icon, active = false, disabled = false }: { children: React.ReactNode; icon: any, active?: boolean; disabled?: boolean }) => (
+  <div
+    className={[
+      "relative h-11 w-full rounded-md border bg-background text-sm transition-all duration-200",
+      "hover:border-primary/50",
+      active ? "ring-2 ring-primary ring-offset-2 border-primary" : "border-input",
+      disabled ? "opacity-60 pointer-events-none" : "",
+    ].join(" ")}
+  >
+    <div className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground z-10 pointer-events-none">
+      <Icon className="h-4 w-4" />
+    </div>
+    <div className="h-full w-full relative z-0">
+      {children}
+    </div>
+  </div>
+);
 
-  const cardFieldRef = useRef<any>(null);
-  const cvvFieldRef = useRef<any>(null);
+export const CardknoxPaymentForm = forwardRef<CardknoxPaymentFormRef, CardknoxPaymentFormProps>(
+  ({ processorAccountId, disabled = false, className, defaultName = "", defaultZip = "" }, ref) => {
+    const [cardIssuer, setCardIssuer] = useState<string>("");
+    const [name, setName] = useState(defaultName);
+    const [zip, setZip] = useState(defaultZip);
+    const [exp, setExp] = useState("");
+    const [cardFieldReady, setCardFieldReady] = useState(false);
+    const [cvvFieldReady, setCvvFieldReady] = useState(false);
+    const [solaConfig, setSolaConfig] = useState<SolaConfig | null>(null);
+    const [fetchingConfig, setFetchingConfig] = useState(true);
 
-  // Store token resolvers for promise-based flow
-  const cardTokenResolverRef = useRef<((token: string) => void) | null>(null);
-  const cvvTokenResolverRef = useRef<((token: string) => void) | null>(null);
+    const cardFieldRef = useRef<any>(null);
+    const cvvFieldRef = useRef<any>(null);
 
-  useEffect(() => {
-    fetchSolaConfig();
+    // Store token resolvers for promise-based flow
+    const cardTokenResolverRef = useRef<((token: string) => void) | null>(null);
+    const cvvTokenResolverRef = useRef<((token: string) => void) | null>(null);
 
-    // defensive cleanup so nothing tries to resolve after unmount
-    return () => {
-      cardTokenResolverRef.current = null;
-      cvvTokenResolverRef.current = null;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [processorAccountId]);
+    useImperativeHandle(ref, () => ({
+      getTokens: async () => {
+        console.log("getTokens called - Form State:", { name, zip, exp });
+        if (!name.trim()) throw new Error("Please enter a cardholder name.");
+        if (!zip.trim()) throw new Error("Please enter a ZIP code.");
+        if (!exp.trim()) throw new Error("Please enter an expiration date.");
 
-  const fetchSolaConfig = async () => {
-    try {
-      const { data, error } = await supabase.functions.invoke("sola-config", {
-        body: { processor_account_id: processorAccountId },
-      });
+        // Basic Exp Validation (MM/YY)
+        if (!/^\d{2}\/\d{2}$/.test(exp)) throw new Error("Expiration date must be MM/YY.");
 
-      if (error) throw error;
+        // Tokenize
+        console.log("Starting tokenization promises...");
+        const [cardToken, cvvToken] = await Promise.all([getCardToken(), getCvvToken()]);
+        console.log("Tokenization complete", { cardToken, cvvToken });
 
-      if (!data || !data.ifieldsKey) {
-        throw new Error("Cardknox iFields key not configured");
+        return {
+          cardToken,
+          cvvToken,
+          cardholderName: name,
+          zip,
+          exp
+        };
       }
+    }));
 
-      console.log("Sola config loaded successfully");
-      setSolaConfig(data);
-    } catch (error: any) {
-      console.error("Error fetching Sola config:", error);
-      toast.error("Failed to initialize payment form");
-    } finally {
-      setFetchingConfig(false);
-    }
-  };
+    useEffect(() => {
+      fetchSolaConfig();
 
-  const account = solaConfig
-    ? {
+      return () => {
+        cardTokenResolverRef.current = null;
+        cvvTokenResolverRef.current = null;
+      };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [processorAccountId]);
+
+    const fetchSolaConfig = async () => {
+      try {
+        const { data, error } = await supabase.functions.invoke("sola-config", {
+          body: { processor_account_id: processorAccountId },
+        });
+
+        if (error) throw error;
+
+        if (!data || !data.ifieldsKey) {
+          throw new Error("Cardknox iFields key not configured");
+        }
+
+        setSolaConfig(data);
+      } catch (error: any) {
+        console.error("Error fetching Sola config:", error);
+        toast.error("Failed to initialize payment form");
+      } finally {
+        setFetchingConfig(false);
+      }
+    };
+
+    const account = useMemo(() => (solaConfig
+      ? {
         xKey: solaConfig.ifieldsKey,
         xSoftwareName: solaConfig.softwareName,
         xSoftwareVersion: solaConfig.softwareVersion,
       }
-    : null;
+      : {
+        xKey: "",
+        xSoftwareName: "",
+        xSoftwareVersion: "",
+      }), [solaConfig]);
 
-  /**
-   * IMPORTANT:
-   * The wrapper provides border/padding (shadcn-style).
-   * iFieldstyle stays transparent and fills the wrapper.
-   */
-  const options = {
-    enableLogging: true,
-    autoFormat: true,
-    autoFormatSeparator: " ",
-    placeholder: "",
-    iFieldstyle: {
-      width: "100%",
-      height: "100%",
-      maxHeight: "100%",
-      boxSizing: "border-box" as const,
-      border: "none",
-      borderRadius: "0",
-      padding: "0",
-      fontSize: "14px",
-      fontFamily: "inherit",
-      backgroundColor: "transparent",
-      color: "inherit",
-      outline: "none",
-      overflow: "hidden",
-      resize: "none",
-      whiteSpace: "nowrap",
-      lineHeight: "20px",
-    },
-  };
+    const isLocalhost = typeof window !== 'undefined' && window.location.hostname === 'localhost';
 
-  const handleCardToken = useCallback((data: TokenData) => {
-    console.log("Card token received:", data.xToken ? "yes" : "no");
-    if (cardTokenResolverRef.current && data.xToken) {
-      cardTokenResolverRef.current(data.xToken);
-      cardTokenResolverRef.current = null;
-    }
-  }, []);
+    const options = useMemo(() => ({
+      enableLogging: true,
+      autoFormat: true,
+      autoFormatSeparator: " ",
+      enableAutoFill: !isLocalhost, // Allow browser autofill (fix copy-paste issues), disable on localhost to avoid warnings
+      placeholder: "",
+      iFieldstyle: {
+        width: "100%",
+        height: "100%",
+        maxHeight: "100%",
+        boxSizing: "border-box" as const,
+        border: "none",
+        borderRadius: "0",
+        padding: "12px 12px 12px 42px", // Increased left padding for icon, added vertical padding
+        fontSize: "14px",
+        fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+        backgroundColor: "transparent",
+        color: "inherit",
+        outline: "none",
+        overflow: "hidden",
+        resize: "none",
+        whiteSpace: "nowrap",
+        lineHeight: "20px",
+      },
+    }), [isLocalhost]);
 
-  const handleCvvToken = useCallback((data: TokenData) => {
-    console.log("CVV token received:", data.xToken ? "yes" : "no");
-    if (cvvTokenResolverRef.current && data.xToken) {
-      cvvTokenResolverRef.current(data.xToken);
-      cvvTokenResolverRef.current = null;
-    }
-  }, []);
-
-  const handleCardUpdate = useCallback((data: any) => {
-    if (data.issuer) {
-      setCardIssuer(data.issuer);
-    }
-  }, []);
-
-  const getCardToken = (): Promise<string> => {
-    return new Promise((resolve, reject) => {
-      if (!cardFieldRef.current) {
-        reject(new Error("Card field not ready"));
-        return;
-      }
-
-      cardTokenResolverRef.current = resolve;
-
-      // Set timeout for token retrieval
-      const timeout = setTimeout(() => {
+    const handleCardToken = useCallback((data: TokenData) => {
+      console.log("Card Token received:", data);
+      if (cardTokenResolverRef.current && data.xToken) {
+        cardTokenResolverRef.current(data.xToken);
         cardTokenResolverRef.current = null;
-        reject(new Error("Card tokenization timed out"));
-      }, 10000);
-
-      // Override resolver to clear timeout
-      const originalResolver = cardTokenResolverRef.current;
-      cardTokenResolverRef.current = (token: string) => {
-        clearTimeout(timeout);
-        if (originalResolver) originalResolver(token);
-      };
-
-      cardFieldRef.current.getToken();
-    });
-  };
-
-  const getCvvToken = (): Promise<string> => {
-    return new Promise((resolve, reject) => {
-      if (!cvvFieldRef.current) {
-        reject(new Error("CVV field not ready"));
-        return;
       }
+    }, []);
 
-      cvvTokenResolverRef.current = resolve;
-
-      const timeout = setTimeout(() => {
+    const handleCvvToken = useCallback((data: TokenData) => {
+      console.log("CVV Token received:", data);
+      if (cvvTokenResolverRef.current && data.xToken) {
+        cvvTokenResolverRef.current(data.xToken);
         cvvTokenResolverRef.current = null;
-        reject(new Error("CVV tokenization timed out"));
-      }, 10000);
-
-      const originalResolver = cvvTokenResolverRef.current;
-      cvvTokenResolverRef.current = (token: string) => {
-        clearTimeout(timeout);
-        if (originalResolver) originalResolver(token);
-      };
-
-      cvvFieldRef.current.getToken();
-    });
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!name.trim()) {
-      toast.error("Please enter cardholder name");
-      return;
-    }
-
-    if (!zip.trim()) {
-      toast.error("Please enter ZIP code");
-      return;
-    }
-
-    try {
-      setLoading(true);
-
-      console.log("Starting tokenization...");
-
-      // Get tokens using promise-based approach
-      const [cardToken, cvvToken] = await Promise.all([getCardToken(), getCvvToken()]);
-
-      console.log("Tokens received, processing payment...");
-
-      if (!cardToken) {
-        throw new Error("Failed to tokenize card");
       }
+    }, []);
 
-      const { data, error } = await supabase.functions.invoke("process-cardknox-payment", {
-        body: {
-          invoice_id: invoiceId,
-          amount: amount,
-          processor_account_id: processorAccountId,
-          payment_token: cardToken,
-          cvv_token: cvvToken || "",
-          name: name.trim(),
-          zip: zip.trim(),
-          campaign_id: campaignId,
-          save_card: saveCard,
-        },
+    const handleCardLoad = useCallback(() => {
+      console.log("Card Field Loaded");
+      setCardFieldReady(true);
+    }, []);
+
+    const handleCvvLoad = useCallback(() => {
+      console.log("CVV Field Loaded");
+      setCvvFieldReady(true);
+    }, []);
+
+    const handleError = useCallback((error: any) => {
+      console.error("iField error:", error);
+    }, []);
+
+    const handleCardUpdate = useCallback((data: any) => {
+      if (data.issuer) {
+        setCardIssuer(data.issuer);
+      }
+    }, []);
+
+    const getCardToken = (): Promise<string> => {
+      return new Promise((resolve, reject) => {
+        console.log("getCardToken initiating...");
+        if (!cardFieldRef.current) {
+          console.error("Card field ref missing");
+          reject(new Error("Card field not ready"));
+          return;
+        }
+
+        cardTokenResolverRef.current = resolve;
+
+        const timeout = setTimeout(() => {
+          console.error("Card tokenization timed out");
+          cardTokenResolverRef.current = null;
+          reject(new Error("Card tokenization timed out"));
+        }, 10000);
+
+        const originalResolver = cardTokenResolverRef.current;
+        cardTokenResolverRef.current = (token: string) => {
+          clearTimeout(timeout);
+          if (originalResolver) originalResolver(token);
+        };
+
+        console.log("Calling cardFieldRef.current.getToken()");
+        cardFieldRef.current.getToken();
       });
+    };
 
-      if (error) {
-        console.error("Payment processing error:", error);
-        throw new Error(error.message || "Payment failed");
-      }
+    const getCvvToken = (): Promise<string> => {
+      return new Promise((resolve, reject) => {
+        if (!cvvFieldRef.current) {
+          reject(new Error("CVV field not ready"));
+          return;
+        }
 
-      if (!data?.success) {
-        throw new Error(data?.error || "Payment failed");
-      }
+        cvvTokenResolverRef.current = resolve;
 
-      toast.success(`Payment of $${amount.toFixed(2)} processed successfully!`);
-      onSuccess();
-    } catch (error: any) {
-      console.error("Payment error:", error);
-      toast.error(error.message || "Payment processing failed");
-    } finally {
-      setLoading(false);
-    }
-  };
+        const timeout = setTimeout(() => {
+          cvvTokenResolverRef.current = null;
+          reject(new Error("CVV tokenization timed out"));
+        }, 10000);
 
-  if (fetchingConfig) {
-    return (
-      <div className="flex items-center justify-center py-8">
-        <Loader2 className="h-6 w-6 animate-spin text-primary" />
-        <span className="ml-2 text-sm text-muted-foreground">Loading payment form...</span>
-      </div>
-    );
-  }
+        const originalResolver = cvvTokenResolverRef.current;
+        cvvTokenResolverRef.current = (token: string) => {
+          clearTimeout(timeout);
+          if (originalResolver) originalResolver(token);
+        };
 
-  if (!solaConfig) {
-    return (
-      <Alert variant="destructive">
-        <AlertDescription>Payment processor not properly configured. Please contact support.</AlertDescription>
-      </Alert>
-    );
-  }
+        cvvFieldRef.current.getToken();
+      });
+    };
 
-  // Shadcn-like shell that makes iFields match Input
-  const FieldShell = ({ children, disabled }: { children: React.ReactNode; disabled?: boolean }) => (
-    <div
-      className={[
-        "h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm transition-colors",
-        "focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 ring-offset-background",
-        disabled ? "opacity-60 pointer-events-none" : "",
-      ].join(" ")}
-    >
-      <div className="h-full w-full">{children}</div>
-    </div>
-  );
-
-  return (
-    <div className="space-y-5">
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Lock className="h-4 w-4" />
-        <span>Secure payment - card details are tokenized and never stored</span>
-      </div>
-
-      <form onSubmit={handleSubmit} className="space-y-5">
-        <div className="space-y-2">
-          <Label htmlFor="name">Cardholder Name *</Label>
-          <Input
-            id="name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="John Doe"
-            disabled={loading}
-            required
-            autoComplete="cc-name"
-          />
+    if (fetchingConfig) {
+      return (
+        <div className="flex items-center justify-center py-8">
+          <Loader2 className="h-6 w-6 animate-spin text-primary" />
+          <span className="ml-2 text-sm text-muted-foreground">Loading payment form...</span>
         </div>
+      );
+    }
 
+    if (!solaConfig) {
+      return (
+        <Alert variant="destructive">
+          <AlertDescription>Payment processor not configured.</AlertDescription>
+        </Alert>
+      );
+    }
+
+    return (
+      <div className={`space-y-5 ${className}`}>
+        {/* Card Number */}
         <div className="space-y-2">
-          <Label>Card Number *</Label>
-
-          <FieldShell disabled={loading}>
+          <Label className="text-sm font-medium text-muted-foreground">Card Number</Label>
+          <FieldWrapper icon={CreditCard} disabled={disabled}>
             {account && (
               <IField
                 ref={cardFieldRef}
                 type={CARD_TYPE}
                 account={account}
                 options={options}
-                onLoad={() => {
-                  console.log("Card field loaded");
-                  setCardFieldReady(true);
-                }}
+                onLoad={handleCardLoad}
                 onToken={handleCardToken}
                 onUpdate={handleCardUpdate}
-                onError={(error: any) => {
-                  console.error("Card iField error:", error);
-                }}
+                onError={handleError}
               />
             )}
-          </FieldShell>
-
-          <div className="flex items-center justify-between">
-            <span className="text-xs text-muted-foreground">{cardIssuer ? `Card type: ${cardIssuer}` : " "}</span>
-            <span className="text-xs text-muted-foreground">Secure payment processed by Cardknox</span>
-          </div>
+          </FieldWrapper>
+          {cardIssuer && (
+            <div className="flex items-center gap-1.5 mt-1 ml-1 text-xs text-muted-foreground animate-in fade-in slide-in-from-left-2">
+              <CheckCircle className="h-3 w-3 text-green-500" />
+              <span className="capitalize">{cardIssuer}</span>
+            </div>
+          )}
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        {/* Expiry, CVV, Zip */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {/* Expiry */}
           <div className="space-y-2">
-            <Label>CVV *</Label>
-            <FieldShell disabled={loading}>
+            <Label className="text-sm font-medium text-muted-foreground">Exp. Date</Label>
+            <div className="relative">
+              <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+              <Input
+                value={exp}
+                onChange={(e) => {
+                  let v = e.target.value.replace(/\D/g, "");
+                  if (v.length >= 2) {
+                    v = v.slice(0, 2) + "/" + v.slice(2, 4);
+                  }
+                  setExp(v);
+                }}
+                placeholder="MM/YY"
+                className="h-11 pl-10 transition-all hover:border-primary/50 focus:border-primary"
+                disabled={disabled}
+                maxLength={5}
+                required
+              />
+            </div>
+          </div>
+
+          {/* CVV */}
+          <div className="space-y-2">
+            <Label className="text-sm font-medium text-muted-foreground">CVV</Label>
+            <FieldWrapper icon={Lock} disabled={disabled}>
               {account && (
                 <IField
                   ref={cvvFieldRef}
@@ -351,45 +342,57 @@ export function CardknoxPaymentForm({
                   account={account}
                   options={options}
                   issuer={cardIssuer}
-                  onLoad={() => {
-                    console.log("CVV field loaded");
-                    setCvvFieldReady(true);
-                  }}
+                  onLoad={handleCvvLoad}
                   onToken={handleCvvToken}
-                  onError={(error: any) => {
-                    console.error("CVV iField error:", error);
-                  }}
+                  onError={handleError}
                 />
               )}
-            </FieldShell>
+            </FieldWrapper>
           </div>
 
+          {/* Zip */}
           <div className="space-y-2">
-            <Label htmlFor="zip">ZIP Code *</Label>
+            <Label className="text-sm font-medium text-muted-foreground">ZIP Code</Label>
+            <div className="relative">
+              <Hash className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+              <Input
+                value={zip}
+                onChange={(e) => setZip(e.target.value)}
+                placeholder="12345"
+                className="h-11 pl-10 transition-all hover:border-primary/50 focus:border-primary"
+                disabled={disabled}
+                maxLength={10}
+                required
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Name on Card */}
+        <div className="space-y-2">
+          <Label className="text-sm font-medium text-muted-foreground">Cardholder Name</Label>
+          <div className="relative">
+            <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
             <Input
-              id="zip"
-              value={zip}
-              onChange={(e) => setZip(e.target.value)}
-              placeholder="12345"
-              maxLength={10}
-              disabled={loading}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Name on card"
+              className="h-11 pl-10 transition-all hover:border-primary/50 focus:border-primary"
+              disabled={disabled}
               required
-              autoComplete="postal-code"
             />
           </div>
         </div>
 
-        <div className="pt-2 space-y-2">
-          <Button type="submit" className="w-full" disabled={loading || !cardFieldReady || !cvvFieldReady}>
-            {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Pay ${amount.toFixed(2)}
-          </Button>
-
-          <Button type="button" variant="outline" className="w-full" onClick={onCancel} disabled={loading}>
-            Cancel
-          </Button>
+        <div className="flex justify-center pt-2">
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground bg-muted/30 px-3 py-1 rounded-full">
+            <Lock className="h-3 w-3" />
+            <span>Secure payment processing powered by Cardknox</span>
+          </div>
         </div>
-      </form>
-    </div>
-  );
-}
+      </div>
+    );
+  }
+);
+
+CardknoxPaymentForm.displayName = "CardknoxPaymentForm";

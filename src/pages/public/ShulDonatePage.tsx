@@ -1,14 +1,14 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useOutletContext, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import IField from "@cardknox/react-ifields";
+import { CardknoxPaymentForm } from "@/components/payments/CardknoxPaymentForm";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Loader2, CreditCard, Lock, CheckCircle } from "lucide-react";
+import { Loader2, CreditCard, Lock, CheckCircle, Smartphone, Calendar, User, Hash } from "lucide-react";
 import { toast } from "sonner";
 
 interface ShulContext {
@@ -63,16 +63,25 @@ const INSTALLMENT_OPTIONS = [
   { value: "custom", label: "CUSTOM" },
 ];
 
+interface CampaignProcessor {
+  campaign_id: string;
+  processor_account_id: string;
+  is_primary: boolean | null;
+}
+
 export default function ShulDonatePage() {
   const { shul } = useOutletContext<ShulContext>();
   const [searchParams] = useSearchParams();
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [processors, setProcessors] = useState<ProcessorAccount[]>([]);
+  const [campaignProcessors, setCampaignProcessors] = useState<CampaignProcessor[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
 
   const [selectedCampaign, setSelectedCampaign] = useState("");
+  const [activeProcessor, setActiveProcessor] = useState<ProcessorAccount | null>(null);
+
   const [amount, setAmount] = useState("");
   const [paymentType, setPaymentType] = useState("one_time");
 
@@ -93,197 +102,188 @@ export default function ShulDonatePage() {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
 
-  // Cardknox iFields - SECURITY: Only stores iFields key, never Transaction Key
-  const [solaConfig, setSolaConfig] = useState<SolaConfig | null>(null);
+  // Payment Method State
+  const [useSavedMethod, setUseSavedMethod] = useState(false);
+  const [savedMethods, setSavedMethods] = useState<any[]>([]);
+  const [selectedMethodId, setSelectedMethodId] = useState("");
   const [cardToken, setCardToken] = useState("");
   const [cvvToken, setCvvToken] = useState("");
-  const [cardIssuer, setCardIssuer] = useState("");
-  const [cardFieldReady, setCardFieldReady] = useState(false);
-  const [cvvFieldReady, setCvvFieldReady] = useState(false);
-  const [cardholderName, setCardholderName] = useState("");
-  const [zip, setZip] = useState("");
+  const [user, setUser] = useState<any>(null);
 
-  const cardFieldRef = useRef<any>(null);
-  const cvvFieldRef = useRef<any>(null);
-
-  // Promise-based token retrieval to avoid timing bugs
-  const cardTokenResolverRef = useRef<((token: string) => void) | null>(null);
-  const cvvTokenResolverRef = useRef<((token: string) => void) | null>(null);
+  // Cardknox Form Ref
+  const cardknoxFormRef = useRef<any>(null);
 
   useEffect(() => {
+    // Check for Stripe Success Return
+    const success = searchParams.get('success');
+    const sessionId = searchParams.get('session_id');
+    const paramAmount = searchParams.get('amount');
+    const paramEmail = searchParams.get('email');
+
+    if (success === 'true' && sessionId) {
+      if (paramAmount) setAmount(paramAmount);
+      if (paramEmail) setEmail(paramEmail);
+      setPaymentSuccess(true);
+      // Optional: Verify session with backend here if stricter security needed
+    }
+
+    checkUser();
     if (shul?.id) {
       fetchData();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shul?.id]);
+  }, [shul?.id, searchParams]); // Added searchParams to dependency
 
-  useEffect(() => {
-    // defensive cleanup
-    return () => {
-      cardTokenResolverRef.current = null;
-      cvvTokenResolverRef.current = null;
-    };
-  }, []);
+  const checkUser = async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      setUser(user);
+      // Look up person_id for this user in this shul (if necessary)
+      // Usually, logged in user -> public.people (via user_id)
+      // We'll fetch their saved methods
+      const { data: person } = await supabase.from('people').select('id, first_name, last_name, email, phone').eq('user_id', user.id).single();
+      if (person) {
+        // Only auto-fill if not already set by URL params (priority to URL for success state)
+        if (!firstName && !searchParams.get('success')) setFirstName(person.first_name || '');
+        if (!lastName && !searchParams.get('success')) setLastName(person.last_name || '');
+        if (!email && !searchParams.get('success')) setEmail(person.email || '');
+        if (!phone) setPhone(person.phone || '');
+
+        fetchSavedMethods(person.id);
+      }
+    }
+  };
+
+  const fetchSavedMethods = async (personId: string) => {
+    const { data } = await supabase
+      .from('sola_payment_methods')
+      .select('*')
+      .eq('person_id', personId)
+      .eq('status', 'active')
+      .order('is_default', { ascending: false });
+
+    if (data && data.length > 0) {
+      setSavedMethods(data);
+      // If default exists, select it
+      const def = data.find((m: any) => m.is_default) || data[0];
+      setSelectedMethodId(def.id);
+    }
+  };
+
+
 
   const fetchData = async () => {
-    const [campaignsRes, processorsRes] = await Promise.all([
-      supabase.from("campaigns").select("id, name, description").eq("shul_id", shul.id).eq("is_active", true),
-      supabase
-        .from("processor_accounts")
-        .select(`
-          id, 
-          account_name, 
-          processor_id,
-          payment_processors (
-            name,
-            processor_type
-          )
-        `)
-        .eq("shul_id", shul.id)
-        .eq("is_active", true),
-    ]);
+    setLoading(true);
 
-    if (campaignsRes.data) {
-      setCampaigns(campaignsRes.data);
-
-      const paramId = searchParams.get('campaignId') || searchParams.get('campaign') || searchParams.get('campaign_id');
-      // If URL param exists and is valid, use it. Otherwise default to first active campaign.
-      if (paramId && campaignsRes.data.find(c => c.id === paramId)) {
-        setSelectedCampaign(paramId);
-      } else if (campaignsRes.data.length > 0) {
-        setSelectedCampaign(campaignsRes.data[0].id);
-      }
-    }
-
-    if (processorsRes.data && processorsRes.data.length > 0) {
-      // @ts-ignore - Supabase types might imply array but we know the structure
-      setProcessors(processorsRes.data);
-      const firstProcessor = processorsRes.data[0];
-      // @ts-ignore
-      const type = firstProcessor.payment_processors?.processor_type;
-
-      if (type === 'cardknox') {
-        fetchSolaConfig(firstProcessor.id);
-      }
-    }
-
-    setLoading(false);
-  };
-
-  const fetchSolaConfig = async (processorId: string) => {
     try {
-      // SECURITY: Use sola-config edge function which only returns iFields key
-      // This ensures the Transaction Key (xKey) never reaches the browser
-      const { data, error } = await supabase.functions.invoke("sola-config", {
-        body: { processor_account_id: processorId },
-      });
+      // Parallel Data Fetching
+      const [campaignsRes, processorsRes] = await Promise.all([
+        supabase
+          .from("campaigns")
+          .select("id, name, description")
+          .eq("shul_id", shul.id)
+          .eq("is_active", true),
+        supabase
+          .from("processor_accounts")
+          .select(`
+              id, 
+              account_name, 
+              processor_id,
+              payment_processors (
+                name,
+                processor_type
+              )
+            `)
+          .eq("shul_id", shul.id)
+          .eq("is_active", true)
+      ]);
 
-      if (error) throw error;
+      if (campaignsRes.error) throw campaignsRes.error;
+      if (processorsRes.error) throw processorsRes.error;
 
-      if (data?.ifieldsKey) {
-        setSolaConfig(data);
+      const campaignsData = campaignsRes.data || [];
+      const processorsData = processorsRes.data || [];
+
+      // Dependent Fetch: Campaign Processors
+      // We only fetch this IF we have campaigns.
+      let campaignProcessorsData: CampaignProcessor[] = [];
+
+      if (campaignsData.length > 0) {
+        const { data, error } = await supabase
+          .from("campaign_processors")
+          .select("campaign_id, processor_account_id, is_primary")
+          .in("campaign_id", campaignsData.map(c => c.id));
+
+        if (error) console.error("Error fetching campaign processors", error); // Non-fatal
+        if (data) campaignProcessorsData = data;
       }
-    } catch (error: any) {
-      console.error("Error fetching Sola config:", error);
+
+      setCampaigns(campaignsData);
+      setProcessors(processorsData);
+      setCampaignProcessors(campaignProcessorsData);
+
+      // Set initial campaign
+      let initialCampaignId = "";
+      const paramId = searchParams.get('campaignId') || searchParams.get('campaign') || searchParams.get('campaign_id');
+      if (campaignsData && campaignsData.length > 0) {
+        if (paramId && campaignsData.find(c => c.id === paramId)) {
+          initialCampaignId = paramId;
+        } else {
+          initialCampaignId = campaignsData[0].id;
+        }
+        setSelectedCampaign(initialCampaignId);
+      }
+
+    } catch (error) {
+      console.error("Error fetching data:", error);
+      toast.error("Failed to load donation data");
+    } finally {
+      setLoading(false);
     }
   };
 
-  // Account configuration for iFields - uses only the iFields key
-  const account = solaConfig
-    ? {
-      xKey: solaConfig.ifieldsKey,
-      xSoftwareName: solaConfig.softwareName,
-      xSoftwareVersion: solaConfig.softwareVersion,
+  // Determine Active Processor Logic
+  useEffect(() => {
+    if (processors.length === 0) {
+      setActiveProcessor(null);
+      return;
     }
-    : null;
 
+    // Default to the first global processor (natural order from DB / fetch)
+    // IMPORTANT: We explicitly REMOVED the "Prioritize Cardknox" sort.
+    // So this will respect the database order or however it was returned (usually created_at or just reliable index 0).
+    // If the user desires a specific global default, we might need a "is_default" on processor_accounts, but for now assuming first is fine or 'last updated'.
+    let chosen = processors[0];
 
+    // Check for Campaign Override
+    if (selectedCampaign && campaignProcessors.length > 0) {
+      // Find entries for this campaign
+      const campaignMaps = campaignProcessors.filter(cp => cp.campaign_id === selectedCampaign);
 
-  /**
-   * Make iFields look like shadcn Input:
-   * - wrapper provides border/padding/ring
-   * - iField itself is transparent and fills wrapper
-   */
-  const iFieldOptions = {
-    enableLogging: false,
-    autoFormat: true,
-    autoFormatSeparator: " ",
-    placeholder: "1234 1234 1234 1234",
-    iFieldstyle: {
-      width: "100%",
-      height: "100%",
-      boxSizing: "border-box",
-      border: "none",
-      padding: "0",
-      margin: "0",
-      fontSize: "14px",
-      fontFamily: "inherit",
-      backgroundColor: "transparent",
-      color: "inherit",
-      outline: "none",
-      lineHeight: "20px",
-    },
-  };
+      if (campaignMaps.length > 0) {
+        // If there's a "primary" for this campaign, use it
+        const primary = campaignMaps.find(cp => cp.is_primary);
+        const targetId = primary ? primary.processor_account_id : campaignMaps[0].processor_account_id;
 
-  const handleCardToken = useCallback((data: TokenData) => {
-    if (data?.xToken) {
-      setCardToken(data.xToken);
-      if (cardTokenResolverRef.current) {
-        cardTokenResolverRef.current(data.xToken);
-        cardTokenResolverRef.current = null;
+        const found = processors.find(p => p.id === targetId);
+        if (found) {
+          chosen = found;
+        }
       }
     }
-  }, []);
 
-  const handleCvvToken = useCallback((data: TokenData) => {
-    if (data?.xToken) {
-      setCvvToken(data.xToken);
-      if (cvvTokenResolverRef.current) {
-        cvvTokenResolverRef.current(data.xToken);
-        cvvTokenResolverRef.current = null;
-      }
-    }
-  }, []);
+    setActiveProcessor(chosen);
+    console.log("Active Processor Switched to:", chosen.account_name, (chosen as any).payment_processors?.processor_type);
 
-  const handleCardUpdate = useCallback((data: any) => {
-    if (data?.issuer) setCardIssuer(data.issuer);
-  }, []);
+  }, [selectedCampaign, processors, campaignProcessors]);
 
-  const getCardToken = (): Promise<string> => {
-    return new Promise((resolve, reject) => {
-      if (!cardFieldRef.current) return reject(new Error("Card field not ready"));
+  // Sola/Cardknox config logic is now handled inside CardknoxPaymentForm
 
-      const timeout = setTimeout(() => {
-        cardTokenResolverRef.current = null;
-        reject(new Error("Card tokenization timed out"));
-      }, 10000);
 
-      cardTokenResolverRef.current = (token: string) => {
-        clearTimeout(timeout);
-        resolve(token);
-      };
 
-      cardFieldRef.current.getToken();
-    });
-  };
+  // Removed obsolete local iFields styling and helpers
 
-  const getCvvToken = (): Promise<string> => {
-    return new Promise((resolve, reject) => {
-      if (!cvvFieldRef.current) return reject(new Error("CVV field not ready"));
-
-      const timeout = setTimeout(() => {
-        cvvTokenResolverRef.current = null;
-        reject(new Error("CVV tokenization timed out"));
-      }, 10000);
-
-      cvvTokenResolverRef.current = (token: string) => {
-        clearTimeout(timeout);
-        resolve(token);
-      };
-
-      cvvFieldRef.current.getToken();
-    });
-  };
+  // Removed obsolete token handlers (getCardToken etc) as they are now in the component
 
   const getPaymentPerInstallment = () => {
     if (!amount) return "0.00";
@@ -294,20 +294,40 @@ export default function ShulDonatePage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    console.log("Submit clicked");
 
     if (!selectedCampaign || !amount || !firstName || !lastName || !email) {
+      console.log("Validation failed", { selectedCampaign, amount, firstName, lastName, email });
       toast.error("Please fill in all required fields");
       return;
     }
 
-    const isStripe = processors.length > 0 && (processors[0] as any).payment_processors?.processor_type === 'stripe';
+    console.log("Validation passed");
 
-    if (!isStripe && (!cardholderName || !zip)) {
-      toast.error("Please fill in cardholder name and ZIP code");
-      return;
+    // Validation Helpers
+    const validateExpiry = (exp: string) => {
+      if (!/^\d{2}\/\d{2}$/.test(exp)) return false;
+      const [month, year] = exp.split('/').map(Number);
+      if (month < 1 || month > 12) return false;
+
+      const now = new Date();
+      const currentYear = parseInt(now.getFullYear().toString().slice(-2));
+      const currentMonth = now.getMonth() + 1;
+
+      if (year < currentYear) return false;
+      if (year === currentYear && month < currentMonth) return false;
+      return true;
+    };
+
+    const isStripe = activeProcessor && (activeProcessor as any).payment_processors?.processor_type === 'stripe';
+
+    // Cardknox Specific Validation
+    if (!isStripe && !useSavedMethod) {
+      // Component validates itself when getTokens() is called
     }
 
-    if (processors.length === 0 || (!isStripe && !solaConfig)) {
+    if (!activeProcessor && processors.length === 0) {
+      console.log("No processors found");
       toast.error("Online donations are not currently available");
       return;
     }
@@ -317,52 +337,91 @@ export default function ShulDonatePage() {
     setCvvToken("");
 
     setSubmitting(true);
+    console.log("Set submitting true");
 
     try {
       let cardTok = "";
       let cvvTok = "";
 
-      if (!isStripe) {
-        // tokenization (reliable)
-        const [cTok, vTok] = await Promise.all([getCardToken(), getCvvToken()]);
-        if (!cTok) {
-          toast.error("Unable to process card. Please try again.");
-          setSubmitting(false);
+      let paymentDetails: any = {};
+
+      if (!isStripe && !useSavedMethod) {
+        // tokenization (via ref)
+        if (!cardknoxFormRef.current) {
+          toast.error("Payment form not initialized");
           return;
         }
-        cardTok = cTok;
-        cvvTok = vTok;
+
+        const tokens = await cardknoxFormRef.current.getTokens();
+
+        cardTok = tokens.cardToken;
+        cvvTok = tokens.cvvToken;
+        paymentDetails = {
+          cardholder_name: tokens.cardholderName,
+          zip: tokens.zip,
+          exp: tokens.exp
+        };
       }
 
       const campaignName = campaigns.find((c) => c.id === selectedCampaign)?.name || "General";
       const donationAmount = parseFloat(amount);
 
-      const { data: paymentResult, error: paymentError } = await supabase.functions.invoke("process-public-donation", {
-        body: {
-          shul_id: shul.id,
-          first_name: firstName,
-          last_name: lastName,
-          email: email.toLowerCase(),
-          phone: phone || null,
-          amount: donationAmount,
-          campaign_id: selectedCampaign,
-          campaign_name: campaignName,
-          processor_account_id: processors[0].id,
-          payment_token: cardTok,
-          cvv_token: cvvTok,
-          cardholder_name: cardholderName,
-          zip: zip,
-          payment_type: paymentType,
-          frequency: paymentType === "recurring" ? frequency : null,
-          duration: paymentType === "recurring" ? (duration === "custom" ? customDuration : duration) : null,
-          installments:
-            paymentType === "installments"
-              ? installmentDuration === "custom"
-                ? customInstallments
-                : installmentDuration
-              : null,
-        },
-      });
+      let paymentResult, paymentError;
+
+      if (useSavedMethod && selectedMethodId) {
+        // ... (member donation logic unchanged)
+        // (Assume logic is same)
+        const { data: person } = await supabase.from('people').select('id').eq('user_id', user.id).single();
+
+        const res = await supabase.functions.invoke("process-member-donation", {
+          body: {
+            shul_id: shul.id,
+            person_id: person.id,
+            amount: donationAmount,
+            campaign_id: selectedCampaign,
+            payment_method_id: selectedMethodId,
+            processor_account_id: activeProcessor?.id || processors[0].id // Fallback just in case
+          }
+        });
+        paymentResult = res.data;
+        paymentError = res.error;
+
+      } else {
+        // Public/One-time Logic
+        // Construct clean return URL
+        const returnUrl = `${window.location.origin}${window.location.pathname}`;
+
+        const res = await supabase.functions.invoke("process-public-donation", {
+          body: {
+            shul_id: shul.id,
+            first_name: firstName,
+            last_name: lastName,
+            email: email.toLowerCase(),
+            phone: phone || null,
+            amount: donationAmount,
+            campaign_id: selectedCampaign,
+            campaign_name: campaignName,
+            processor_account_id: activeProcessor?.id,
+            payment_token: cardTok,
+            cvv_token: cvvTok,
+            return_url: returnUrl, // Pass current page URL for redirect
+            cardholder_name: paymentDetails.cardholder_name,
+            zip: paymentDetails.zip,
+            exp: paymentDetails.exp,
+            payment_type: paymentType,
+            frequency: paymentType === "recurring" ? frequency : null,
+            duration: paymentType === "recurring" ? (duration === "custom" ? customDuration : duration) : null,
+            installments:
+              paymentType === "installments"
+                ? installmentDuration === "custom"
+                  ? customInstallments
+                  : installmentDuration
+                : null,
+          },
+        });
+        paymentResult = res.data;
+        paymentError = res.error;
+      }
 
       if (paymentError) {
         console.error("Payment Error Object:", paymentError);
@@ -387,7 +446,7 @@ export default function ShulDonatePage() {
         return;
       }
 
-      if (!paymentResult?.success) throw new Error(paymentResult?.error || "Payment failed");
+      if (!paymentResult?.success && !paymentResult?.intent_id) throw new Error(paymentResult?.error || "Payment failed");
 
       setPaymentSuccess(true);
       toast.success("Thank you for your donation!");
@@ -427,8 +486,6 @@ export default function ShulDonatePage() {
                   setLastName("");
                   setEmail("");
                   setPhone("");
-                  setCardholderName("");
-                  setZip("");
                   setCardToken("");
                   setCvvToken("");
                 }}
@@ -445,9 +502,10 @@ export default function ShulDonatePage() {
   const FieldShell = ({ children, disabled }: { children: React.ReactNode; disabled?: boolean }) => (
     <div
       className={[
-        "h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm transition-colors",
+        "relative h-11 w-full rounded-md border border-input bg-background text-sm shadow-sm transition-colors",
         "focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 ring-offset-background",
-        "bg-muted/30 border-border/50",
+        "bg-white dark:bg-muted/10 border-border hover:border-primary/50", // cleaner background
+        "overflow-hidden",
         disabled ? "opacity-60 pointer-events-none" : "",
       ].join(" ")}
     >
@@ -697,81 +755,71 @@ export default function ShulDonatePage() {
                   <h3 className="font-semibold text-sm tracking-wider">PAYMENT METHOD</h3>
                 </div>
 
-                {processors.length > 0 && (processors[0] as any).payment_processors?.processor_type === 'stripe' ? (
-                  <div className="space-y-4">
-                    <Alert className="bg-blue-50 border-blue-200">
-                      <AlertDescription className="text-blue-800">
-                        You will be redirected to Stripe to securely complete your donation.
-                      </AlertDescription>
-                    </Alert>
+                {savedMethods.length > 0 && (
+                  <div className="pb-4 border-b">
+                    <div className="flex items-center space-x-2 mb-4">
+                      <Button
+                        type="button"
+                        variant={useSavedMethod ? "default" : "outline"}
+                        onClick={() => setUseSavedMethod(true)}
+                        className="flex-1"
+                      >
+                        Saved Card
+                      </Button>
+                      <Button
+                        type="button"
+                        variant={!useSavedMethod ? "default" : "outline"}
+                        onClick={() => setUseSavedMethod(false)}
+                        className="flex-1"
+                      >
+                        Check / New Card
+                      </Button>
+                    </div>
+
+                    {useSavedMethod && (
+                      <div className="space-y-4 animate-in fade-in">
+                        <Label>Select Payment Method</Label>
+                        <Select value={selectedMethodId} onValueChange={setSelectedMethodId}>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select card..." />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {savedMethods.map((m: any) => (
+                              <SelectItem key={m.id} value={m.id}>
+                                {m.label || `${m.brand} •••• ${m.last4}`} {m.is_default && "(Default)"}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
                   </div>
-                ) : solaConfig && account ? (
-                  <div className="space-y-4">
-                    <div className="space-y-1.5">
-                      <Label className="text-sm font-medium text-muted-foreground">Cardholder Name</Label>
-                      <Input
-                        placeholder="Name on card"
-                        value={cardholderName}
-                        onChange={(e) => setCardholderName(e.target.value)}
-                        className="h-11 bg-muted/30 border-border/50 focus:border-primary/50"
-                        required
-                        autoComplete="cc-name"
+                )}
+
+                {!useSavedMethod && activeProcessor && (
+                  (activeProcessor as any).payment_processors?.processor_type === 'stripe' ? (
+                    <div className="space-y-4">
+                      <Alert className="bg-blue-50 border-blue-200">
+                        <AlertDescription className="text-blue-800">
+                          You will be redirected to Stripe to securely complete your donation.
+                        </AlertDescription>
+                      </Alert>
+                    </div>
+                  ) : (
+                    <div className="space-y-4 pt-2">
+                      <CardknoxPaymentForm
+                        ref={cardknoxFormRef}
+                        processorAccountId={activeProcessor.id}
+                        disabled={submitting}
                       />
                     </div>
+                  )
+                )}
 
-                    <div className="space-y-1.5">
-                      <Label className="text-sm font-medium text-muted-foreground">Card Number</Label>
-                      <FieldShell disabled={submitting}>
-                        <IField
-                          ref={cardFieldRef}
-                          type="card"
-                          account={account}
-                          options={iFieldOptions}
-                          onToken={handleCardToken}
-                          onUpdate={handleCardUpdate}
-                          onLoad={() => setCardFieldReady(true)}
-                        />
-                      </FieldShell>
-                      {cardIssuer && <p className="text-xs text-muted-foreground capitalize mt-1">{cardIssuer}</p>}
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="space-y-1.5">
-                        <Label className="text-sm font-medium text-muted-foreground">CVV</Label>
-                        <FieldShell disabled={submitting}>
-                          <IField
-                            ref={cvvFieldRef}
-                            type="cvv"
-                            account={account}
-                            options={iFieldOptions}
-                            onToken={handleCvvToken}
-                            onLoad={() => setCvvFieldReady(true)}
-                          />
-                        </FieldShell>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <Label className="text-sm font-medium text-muted-foreground">ZIP Code</Label>
-                        <Input
-                          value={zip}
-                          onChange={(e) => setZip(e.target.value)}
-                          placeholder="12345"
-                          className="h-11 bg-muted/30 border-border/50 focus:border-primary/50"
-                          required
-                          autoComplete="postal-code"
-                        />
-                      </div>
-                    </div>
-
-                    <p className="text-xs text-center text-muted-foreground flex items-center justify-center gap-1 pt-2">
-                      <Lock className="h-3 w-3" />
-                      Secure payment processed by Cardknox
-                    </p>
-                  </div>
-                ) : (
+                {!useSavedMethod && processors.length === 0 && (
                   <Alert>
                     <AlertDescription>
-                      Online payments are being configured. Please check back later.
+                      Online payments are being configured.
                     </AlertDescription>
                   </Alert>
                 )}
@@ -780,13 +828,9 @@ export default function ShulDonatePage() {
               {/* Submit Button */}
               <Button
                 type="submit"
-                className="w-full h-14 text-lg font-semibold bg-primary"
+                className="w-full h-14 text-lg font-semibold bg-primary shadow-lg hover:shadow-xl transition-all"
                 disabled={submitting || (
-                  // Disabled if:
-                  // 1. Submitting
-                  // 2. OR (Cardknox selected AND (config missing OR fields not ready))
-                  // 3. OR (Stripe NOT selected AND Cardknox NOT selected - covering "no processor" case)
-                  !((processors.length > 0 && (processors[0] as any).payment_processors?.processor_type === 'stripe') || (solaConfig && cardFieldReady && cvvFieldReady))
+                  !((activeProcessor && (activeProcessor as any).payment_processors?.processor_type === 'stripe') || (activeProcessor) || (useSavedMethod && selectedMethodId))
                 )}
               >
                 {submitting ? (
@@ -795,7 +839,7 @@ export default function ShulDonatePage() {
                     Processing...
                   </>
                 ) : (
-                  processors.length > 0 && (processors[0] as any).payment_processors?.processor_type === 'stripe'
+                  activeProcessor && (activeProcessor as any).payment_processors?.processor_type === 'stripe'
                     ? `Proceed to Payment ${amount ? `($${parseFloat(amount).toFixed(2)})` : ""}`
                     : `Donate ${amount ? `$${parseFloat(amount).toFixed(2)}` : ""}`
                 )}

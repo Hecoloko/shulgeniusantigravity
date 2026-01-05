@@ -2,7 +2,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { Resend } from "https://esm.sh/resend@2.0.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
+
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -22,6 +22,16 @@ const handler = async (req: Request): Promise<Response> => {
   }
 
   try {
+    const resendApiKey = Deno.env.get("RESEND_API_KEY");
+    if (!resendApiKey) {
+      console.error("[send-welcome-email] RESEND_API_KEY not configured");
+      return new Response(
+        JSON.stringify({ error: "RESEND_API_KEY not configured" }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+    const resend = new Resend(resendApiKey);
+
     const { shulId, userId, userEmail, userName }: WelcomeEmailRequest = await req.json();
 
     console.log("[send-welcome-email] Request received:", { shulId, userId, userEmail, userName });
@@ -37,7 +47,7 @@ const handler = async (req: Request): Promise<Response> => {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const projectUrl = Deno.env.get("PROJECT_URL");
-    
+
     if (!projectUrl) {
       console.error("[send-welcome-email] PROJECT_URL not configured");
       return new Response(
@@ -45,7 +55,7 @@ const handler = async (req: Request): Promise<Response> => {
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
-    
+
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
     // Fetch shul details
@@ -70,10 +80,10 @@ const handler = async (req: Request): Promise<Response> => {
     // We'll construct tenant URLs using subdomain pattern
     const baseUrl = projectUrl.replace(/^https?:\/\//, '');
     const isSubdomainEnabled = Deno.env.get("USE_SUBDOMAIN_ROUTING") === 'true';
-    
+
     let memberPortalUrl: string;
     let adminPortalUrl: string;
-    
+
     if (isSubdomainEnabled) {
       // Subdomain routing: {slug}.{baseUrl}
       memberPortalUrl = `https://${shul.slug}.${baseUrl}`;
@@ -85,7 +95,7 @@ const handler = async (req: Request): Promise<Response> => {
     }
 
     const emailSubject = `Welcome to ShulGenius - ${shul.name} is ready!`;
-    
+
     const emailHtml = `
       <!DOCTYPE html>
       <html>
@@ -94,51 +104,51 @@ const handler = async (req: Request): Promise<Response> => {
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
       </head>
       <body style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #f9fafb;">
-        <div style="background: linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%); padding: 40px 30px; border-radius: 12px 12px 0 0; text-align: center;">
-          <h1 style="color: white; margin: 0; font-size: 28px;">🎉 Welcome to ShulGenius!</h1>
-          <p style="color: rgba(255,255,255,0.9); margin-top: 10px; font-size: 16px;">Your shul is ready to go</p>
+          <div style="background-color: #0f172a; padding: 40px 30px; border-radius: 12px 12px 0 0; text-align: center; border-bottom: 4px solid #d97706;">
+          <h1 style="color: white; margin: 0; font-family: Georgia, serif; font-size: 32px;">Welcome to ShulGenius!</h1>
+          <p style="color: #94a3b8; margin-top: 10px; font-size: 16px; font-style: italic;">Your community platform is ready</p>
         </div>
         
         <div style="background: white; padding: 30px; border-radius: 0 0 12px 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
-          <p style="font-size: 16px; color: #374151;">Dear ${userName || 'Admin'},</p>
+          <p style="font-size: 16px; color: #334155;">Dear ${userName || 'Admin'},</p>
           
-          <p style="font-size: 16px; color: #374151;">
-            Congratulations! <strong>${shul.name}</strong> has been successfully created on ShulGenius. 
-            You're now the administrator of your shul's digital management platform.
+          <p style="font-size: 16px; color: #334155; line-height: 1.6;">
+            Congratulations! <strong style="color: #0f172a;">${shul.name}</strong> has been successfully created. 
+            You now have a powerful digital home for your congregation.
           </p>
           
-          <div style="background: #f3f4f6; border-radius: 8px; padding: 20px; margin: 25px 0;">
-            <h3 style="color: #1f2937; margin-top: 0; margin-bottom: 15px;">Your Shul's URLs</h3>
+          <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 25px; margin: 25px 0;">
+            <h3 style="color: #0f172a; margin-top: 0; margin-bottom: 20px; font-family: Georgia, serif; border-bottom: 1px solid #cbd5e1; padding-bottom: 10px;">Your New Portal</h3>
             
-            <div style="margin-bottom: 15px;">
-              <p style="margin: 0 0 5px 0; font-weight: 600; color: #4F46E5;">📱 Member Portal:</p>
-              <a href="${memberPortalUrl}" style="color: #4F46E5; word-break: break-all;">${memberPortalUrl}</a>
-              <p style="margin: 5px 0 0 0; font-size: 13px; color: #6b7280;">Share this with your members</p>
+            <div style="margin-bottom: 20px;">
+              <p style="margin: 0 0 5px 0; font-weight: 700; color: #0f172a; text-transform: uppercase; font-size: 12px; letter-spacing: 0.05em;">Member Portal</p>
+              <a href="${memberPortalUrl}" style="color: #2563eb; text-decoration: none; font-weight: 500; font-size: 16px;">${memberPortalUrl}</a>
+              <p style="margin: 5px 0 0 0; font-size: 13px; color: #64748b;">Share this link with your members</p>
             </div>
             
             <div>
-              <p style="margin: 0 0 5px 0; font-weight: 600; color: #4F46E5;">⚙️ Admin Dashboard:</p>
-              <a href="${adminPortalUrl}" style="color: #4F46E5; word-break: break-all;">${adminPortalUrl}</a>
-              <p style="margin: 5px 0 0 0; font-size: 13px; color: #6b7280;">Manage your shul here</p>
+              <p style="margin: 0 0 5px 0; font-weight: 700; color: #0f172a; text-transform: uppercase; font-size: 12px; letter-spacing: 0.05em;">Admin Dashboard</p>
+              <a href="${adminPortalUrl}" style="color: #2563eb; text-decoration: none; font-weight: 500; font-size: 16px;">${adminPortalUrl}</a>
+              <p style="margin: 5px 0 0 0; font-size: 13px; color: #64748b;">Log in here to manage everything</p>
             </div>
           </div>
           
-          <h3 style="color: #1f2937; margin-bottom: 15px;">🚀 Getting Started</h3>
+          <h3 style="color: #0f172a; margin-bottom: 15px; font-family: Georgia, serif;">Getting Started Checklist</h3>
           
-          <ol style="color: #374151; padding-left: 20px; line-height: 1.8;">
-            <li><strong>Add Members:</strong> Import or manually add your congregation members</li>
-            <li><strong>Invite Admins:</strong> Add other administrators to help manage the shul</li>
-            <li><strong>Configure Payment Processing:</strong> Set up Cardknox or other payment processors to accept donations and payments</li>
-            <li><strong>Create Campaigns:</strong> Set up fundraising campaigns for appeals, building funds, etc.</li>
-            <li><strong>Customize Settings:</strong> Add your shul's logo, contact info, and schedule</li>
+          <ol style="color: #334155; padding-left: 20px; line-height: 1.8;">
+            <li><strong>Add Members:</strong> Import your congregation roster.</li>
+            <li><strong>Invite Admins:</strong> Add your team to help manage the shul.</li>
+            <li><strong>Configure Payments:</strong> Connect Cardknox/Stripe to accept donations.</li>
+            <li><strong>Create Campaigns:</strong> Launch your first fundraising appeal.</li>
+            <li><strong>Customize:</strong> Upload your logo and set your schedule.</li>
           </ol>
           
-          <div style="text-align: center; margin: 30px 0;">
+          <div style="text-align: center; margin: 35px 0;">
             <a href="${adminPortalUrl}" 
-               style="display: inline-block; background: linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%); 
-                      color: white; padding: 14px 32px; text-decoration: none; border-radius: 8px; 
-                      font-weight: bold; font-size: 16px;">
-              Go to Admin Dashboard
+               style="display: inline-block; background-color: #0f172a; 
+                      color: white; padding: 16px 36px; text-decoration: none; border-radius: 6px; 
+                      font-weight: 600; font-size: 16px; border: 1px solid #0f172a; transition: all 0.2s;">
+              Access Admin Dashboard &rarr;
             </a>
           </div>
           
@@ -162,7 +172,7 @@ const handler = async (req: Request): Promise<Response> => {
     console.log("[send-welcome-email] Sending email to:", userEmail);
 
     const emailResponse = await resend.emails.send({
-      from: "ShulGenius <notifications@notifications.primeairupstate.com>",
+      from: "ShulGenius <notifications@notifications.shulgenius.com>",
       to: [userEmail],
       subject: emailSubject,
       html: emailHtml,
@@ -193,14 +203,14 @@ const handler = async (req: Request): Promise<Response> => {
     }
 
     return new Response(
-      JSON.stringify({ 
+      JSON.stringify({
         success: true,
         message: "Welcome email sent successfully",
         emailResponse
       }),
-      { 
-        status: 200, 
-        headers: { ...corsHeaders, "Content-Type": "application/json" } 
+      {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json" }
       }
     );
   } catch (error: unknown) {

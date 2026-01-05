@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useOutletContext, useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import IField from "@cardknox/react-ifields";
+import { CardknoxPaymentForm } from "@/components/payments/CardknoxPaymentForm";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -62,41 +62,15 @@ type PaymentMethod = "credit_card" | "charity_card" | "ach";
 export default function ShulPayInvoicePage() {
   const { shul } = useOutletContext<ShulContext>();
   const { invoiceId } = useParams<{ invoiceId: string }>();
-  
+
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
   const [invoice, setInvoice] = useState<InvoiceData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Processor config
-  const [processorInfo, setProcessorInfo] = useState<ProcessorInfo | null>(null);
-  const [solaConfig, setSolaConfig] = useState<SolaConfig | null>(null);
-
-  // Payment type and method
-  const [paymentType, setPaymentType] = useState<PaymentType>("one_time");
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("credit_card");
-
-  // Payment form
-  const [cardIssuer, setCardIssuer] = useState("");
-  const [cardFieldReady, setCardFieldReady] = useState(false);
-  const [cvvFieldReady, setCvvFieldReady] = useState(false);
-  const [cardholderName, setCardholderName] = useState("");
-  const [zip, setZip] = useState("");
-  const [notes, setNotes] = useState("");
-  const [saveCard, setSaveCard] = useState(false);
-  const [editingAmount, setEditingAmount] = useState(false);
-  const [customAmount, setCustomAmount] = useState<number | null>(null);
-
-  // Recurring/Installment options
-  const [installmentCount, setInstallmentCount] = useState(3);
-
-  const cardFieldRef = useRef<any>(null);
-  const cvvFieldRef = useRef<any>(null);
-  
-  // Token resolver refs for promise-based flow
-  const cardTokenResolverRef = useRef<((token: string) => void) | null>(null);
-  const cvvTokenResolverRef = useRef<((token: string) => void) | null>(null);
+  // Cardknox Form Ref
+  const cardknoxFormRef = useRef<any>(null);
 
   useEffect(() => {
     if (invoiceId && shul?.id) {
@@ -107,7 +81,7 @@ export default function ShulPayInvoicePage() {
   const fetchInvoice = async () => {
     try {
       console.log('Fetching invoice:', invoiceId, 'for shul:', shul.id);
-      
+
       // Fetch invoice with person details
       const { data: invoiceData, error: invoiceError } = await supabase
         .from('invoices')
@@ -132,7 +106,7 @@ export default function ShulPayInvoicePage() {
         console.error('Invoice query error:', invoiceError);
         throw invoiceError;
       }
-      
+
       if (!invoiceData) {
         console.log('Invoice not found for id:', invoiceId);
         setError("Invoice not found");
@@ -266,31 +240,13 @@ export default function ShulPayInvoicePage() {
 
       if (processorAccountId && processorType) {
         setProcessorInfo({ id: processorAccountId, type: processorType });
-        
-        // Only fetch Sola config for Cardknox
-        if (processorType === 'cardknox') {
-          await fetchSolaConfig(processorAccountId);
-        }
       }
     } catch (err) {
       console.error('Error fetching processor:', err);
     }
   };
 
-  const fetchSolaConfig = async (processorAccountId: string) => {
-    try {
-      const { data, error } = await supabase.functions.invoke('sola-config', {
-        body: { processor_account_id: processorAccountId }
-      });
-
-      if (error) throw error;
-      if (data?.ifieldsKey) {
-        setSolaConfig(data);
-      }
-    } catch (error: any) {
-      console.error('Error fetching Sola config:', error);
-    }
-  };
+  // Removed fetchSolaConfig as it is now in CardknoxPaymentForm
 
   const handleStripeCheckout = async () => {
     if (!invoice || !processorInfo) return;
@@ -372,57 +328,11 @@ export default function ShulPayInvoicePage() {
     }
   }, []);
 
-  const getCardToken = (): Promise<string> => {
-    return new Promise((resolve, reject) => {
-      if (!cardFieldRef.current) {
-        reject(new Error("Card field not ready"));
-        return;
-      }
-
-      cardTokenResolverRef.current = resolve;
-
-      const timeout = setTimeout(() => {
-        cardTokenResolverRef.current = null;
-        reject(new Error("Card tokenization timed out"));
-      }, 10000);
-
-      const originalResolver = cardTokenResolverRef.current;
-      cardTokenResolverRef.current = (token: string) => {
-        clearTimeout(timeout);
-        if (originalResolver) originalResolver(token);
-      };
-
-      cardFieldRef.current.getToken();
-    });
-  };
-
-  const getCvvToken = (): Promise<string> => {
-    return new Promise((resolve, reject) => {
-      if (!cvvFieldRef.current) {
-        reject(new Error("CVV field not ready"));
-        return;
-      }
-
-      cvvTokenResolverRef.current = resolve;
-
-      const timeout = setTimeout(() => {
-        cvvTokenResolverRef.current = null;
-        reject(new Error("CVV tokenization timed out"));
-      }, 10000);
-
-      const originalResolver = cvvTokenResolverRef.current;
-      cvvTokenResolverRef.current = (token: string) => {
-        clearTimeout(timeout);
-        if (originalResolver) originalResolver(token);
-      };
-
-      cvvFieldRef.current.getToken();
-    });
-  };
+  // Removed inline obsolete getters
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (!invoice || !processorInfo) {
       toast.error("Payment is not available for this invoice");
       return;
@@ -435,9 +345,11 @@ export default function ShulPayInvoicePage() {
     }
 
     // Cardknox flow
-    if (!solaConfig) {
-      toast.error("Payment configuration not available");
-      return;
+    if (processorInfo.type === 'cardknox') {
+      if (!cardknoxFormRef.current) {
+        toast.error("Payment form not intialized");
+        return;
+      }
     }
 
     if (!cardholderName.trim()) {
@@ -455,13 +367,19 @@ export default function ShulPayInvoicePage() {
     try {
       console.log("Starting tokenization...");
 
-      // Get tokens using promise-based approach
-      const [cardToken, cvvToken] = await Promise.all([getCardToken(), getCvvToken()]);
+      let cardTok = "";
+      let cvvTok = "";
+      let paymentDetails = {
+        cardholderName: "",
+        zip: ""
+      };
 
-      console.log("Tokens received, processing payment...");
-
-      if (!cardToken) {
-        throw new Error("Failed to tokenize card");
+      if (processorInfo.type === 'cardknox') {
+        const tokens = await cardknoxFormRef.current.getTokens();
+        cardTok = tokens.cardToken;
+        cvvTok = tokens.cvvToken;
+        paymentDetails.cardholderName = tokens.cardholderName;
+        paymentDetails.zip = tokens.zip;
       }
 
       const paymentAmount = customAmount ?? (invoice.balance_due || invoice.total_amount || 0);
@@ -474,10 +392,10 @@ export default function ShulPayInvoicePage() {
             invoice_id: invoice.id,
             amount: paymentAmount,
             processor_account_id: processorInfo.id,
-            payment_token: cardToken,
-            cvv_token: cvvToken || "",
-            name: cardholderName.trim(),
-            zip: zip.trim(),
+            payment_token: cardTok,
+            cvv_token: cvvTok || "",
+            name: paymentDetails.cardholderName || cardholderName, // Fallback to state if legacy/stripe (though stripe doesn't use this here)
+            zip: paymentDetails.zip || zip,
             campaign_id: invoice.items[0]?.campaign_id || null,
             save_card: saveCard,
             notes: notes || undefined,
@@ -740,7 +658,7 @@ export default function ShulPayInvoicePage() {
               </p>
             </CardContent>
           </Card>
-        ) : isCardknox && solaConfig ? (
+        ) : isCardknox ? (
           /* Cardknox Payment */
           <Card className="border shadow-sm">
             <CardHeader className="pb-2">
@@ -756,79 +674,14 @@ export default function ShulPayInvoicePage() {
                 </TabsList>
               </Tabs>
 
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <div className="space-y-1.5">
-                  <Label className="text-sm font-medium text-muted-foreground">Cardholder Name</Label>
-                  <Input
-                    value={cardholderName}
-                    onChange={(e) => setCardholderName(e.target.value)}
-                    placeholder="Name on card"
-                    className="h-11 bg-muted/30 border-border/50 focus:border-primary/50"
-                    required
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label className="text-sm font-medium text-muted-foreground">Card Number</Label>
-                  {account && (
-                    <div className="rounded-md overflow-hidden border border-border bg-background h-11">
-                      <IField
-                        ref={cardFieldRef}
-                        type="card"
-                        account={account}
-                        options={iFieldOptions}
-                        onToken={handleCardToken}
-                        onUpdate={handleCardUpdate}
-                        onLoad={() => {
-                          console.log("Card field loaded");
-                          setCardFieldReady(true);
-                        }}
-                        onError={(error: any) => {
-                          console.error("Card iField error:", error);
-                        }}
-                      />
-                    </div>
-                  )}
-                  {cardIssuer && (
-                    <p className="text-xs text-muted-foreground capitalize mt-1">Card type: {cardIssuer}</p>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <Label className="text-sm font-medium text-muted-foreground">CVV</Label>
-                    {account && (
-                      <div className="rounded-md overflow-hidden border border-border bg-background h-11">
-                        <IField
-                          ref={cvvFieldRef}
-                          type="cvv"
-                          account={account}
-                          options={iFieldOptions}
-                          issuer={cardIssuer}
-                          onToken={handleCvvToken}
-                          onLoad={() => {
-                            console.log("CVV field loaded");
-                            setCvvFieldReady(true);
-                          }}
-                          onError={(error: any) => {
-                            console.error("CVV iField error:", error);
-                          }}
-                        />
-                      </div>
-                    )}
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-sm font-medium text-muted-foreground">ZIP Code</Label>
-                    <Input
-                      value={zip}
-                      onChange={(e) => setZip(e.target.value)}
-                      placeholder="12345"
-                      className="h-11"
-                      maxLength={10}
-                      required
-                    />
-                  </div>
-                </div>
+              <div className="space-y-4">
+                <CardknoxPaymentForm
+                  ref={cardknoxFormRef}
+                  processorAccountId={processorInfo.id}
+                  disabled={submitting}
+                  defaultName={cardholderName}
+                  defaultZip={zip}
+                />
 
                 {/* Save Card Option */}
                 {(paymentType === "recurring" || paymentType === "installments") && (
@@ -845,9 +698,9 @@ export default function ShulPayInvoicePage() {
                 )}
 
                 <Button
-                  type="submit"
+                  onClick={(e) => handleSubmit(e as any)}
                   className="w-full h-12 text-lg font-semibold mt-4"
-                  disabled={submitting || !cardFieldReady || !cvvFieldReady}
+                  disabled={submitting}
                 >
                   {submitting ? (
                     <>
@@ -857,18 +710,13 @@ export default function ShulPayInvoicePage() {
                   ) : (
                     <>
                       <Lock className="mr-2 h-5 w-5" />
-                      Pay ${paymentType === "installments" 
-                        ? (displayAmount / installmentCount).toFixed(2) 
+                      Pay ${paymentType === "installments"
+                        ? (displayAmount / installmentCount).toFixed(2)
                         : displayAmount.toFixed(2)}
                     </>
                   )}
                 </Button>
-
-                <p className="text-xs text-center text-muted-foreground flex items-center justify-center gap-1">
-                  <Lock className="h-3 w-3" />
-                  Secure payment processed by Cardknox
-                </p>
-              </form>
+              </div>
             </CardContent>
           </Card>
         ) : (

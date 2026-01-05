@@ -24,7 +24,7 @@ export function ItemsSettings() {
         .from('items')
         .select(`
           *,
-          default_campaign:campaigns!items_default_campaign_id_fkey(name)
+          campaign:campaigns!items_campaign_id_fkey(name)
         `)
         .order('name');
 
@@ -76,8 +76,8 @@ export function ItemsSettings() {
               </CardDescription>
             </div>
             <div className="flex gap-2">
-              <Button 
-                variant="outline" 
+              <Button
+                variant="outline"
                 onClick={async () => {
                   if (!confirm('Activate all items?')) return;
                   try {
@@ -85,7 +85,7 @@ export function ItemsSettings() {
                       .from('items')
                       .update({ is_active: true })
                       .eq('is_active', false);
-                    
+
                     if (error) throw error;
                     toast.success('All items activated');
                     fetchItems();
@@ -131,7 +131,7 @@ export function ItemsSettings() {
                       {item.price ? `$${Number(item.price).toFixed(2)}` : '-'}
                     </TableCell>
                     <TableCell>
-                      {item.default_campaign?.name || '-'}
+                      {item.campaign?.name || '-'}
                     </TableCell>
                     <TableCell>
                       <Badge className={item.is_active ? 'bg-green-500' : 'bg-gray-500'}>

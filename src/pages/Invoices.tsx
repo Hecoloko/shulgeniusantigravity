@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -28,34 +29,50 @@ const Invoices = () => {
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [showBulkPaymentDialog, setShowBulkPaymentDialog] = useState(false);
 
+  const [sortConfig, setSortConfig] = useState<{ key: string; direction: 'asc' | 'desc' }>({
+    key: 'invoice_date',
+    direction: 'desc'
+  });
+
   useEffect(() => {
     if (activeShulId) {
       fetchAllRequests();
     }
-  }, [activeShulId]);
+  }, [activeShulId, sortConfig]);
 
   const fetchAllRequests = async () => {
     setLoading(true);
     await Promise.all([fetchInvoices(), fetchSubscriptions(), fetchPayments(), fetchDonations(), fetchLineItems()]);
+    refetchStats();
     setLoading(false);
   };
 
   const fetchInvoices = async () => {
     try {
-      const { data, error } = await supabase
+      let query = supabase
         .from('invoices')
         .select(`
           *,
           people:person_id (
             first_name,
             last_name,
+            legacy_name,
+            member_number,
             email,
             phone,
             mobile
           )
         `)
-        .eq('shul_id', activeShulId)
-        .order('invoice_date', { ascending: false });
+        .eq('shul_id', activeShulId);
+
+      if (sortConfig.key === 'name') {
+        // Sort by person's last name
+        query = query.order('last_name', { foreignTable: 'people', ascending: sortConfig.direction === 'asc' });
+      } else {
+        query = query.order(sortConfig.key, { ascending: sortConfig.direction === 'asc' });
+      }
+
+      const { data, error } = await query;
 
       if (error) throw error;
       setInvoices(data || []);
@@ -123,18 +140,39 @@ const Invoices = () => {
     }
   };
 
+  // Fetch overall stats via RPC for accuracy (avoids 100 limit)
+  const { data: stats, refetch: refetchStats } = useQuery({
+    queryKey: ['shul-financial-stats', activeShulId],
+    queryFn: async () => {
+      if (!activeShulId) return null;
+      const { data, error } = await supabase.rpc('get_shul_stats', { p_shul_id: activeShulId });
+      if (error) throw error;
+      return data as any;
+    },
+    enabled: !!activeShulId
+  });
+
+  const refreshAll = () => {
+    fetchInvoices();
+    fetchSubscriptions();
+    fetchPayments();
+    fetchDonations();
+    fetchLineItems();
+    refetchStats(); // Refresh the stats request
+  };
+
   const fetchLineItems = async () => {
     try {
       const { data, error } = await supabase
         .from('invoice_items')
         .select(`
           *,
-          invoice:invoice_id (
+          invoice:invoices (
             invoice_number,
             invoice_date,
             people:person_id (first_name, last_name)
           ),
-          campaign:campaign_id (name)
+          campaign:campaigns (name)
         `)
         .eq('shul_id', activeShulId)
         .order('created_at', { ascending: false })
@@ -166,10 +204,9 @@ const Invoices = () => {
     );
   }
 
-  // Calculate stats
-  const totalPledged = invoices.reduce((sum, inv) => sum + (inv.total_amount || 0), 0);
-  const totalPayments = payments.reduce((sum, p) => sum + (p.amount || 0), 0);
-  const totalBalance = invoices.reduce((sum, inv) => sum + (inv.balance_due || 0), 0);
+  const totalPledged = stats?.total_pledged || 0;
+  const totalPayments = stats?.total_collected || 0;
+  const totalBalance = stats?.total_outstanding || 0;
 
   return (
     <div className="">
@@ -281,7 +318,12 @@ const Invoices = () => {
 
               {/* Invoices Table */}
               {filteredInvoices.length > 0 ? (
-                <InvoicesTable invoices={filteredInvoices} onInvoiceUpdated={fetchInvoices} />
+                <InvoicesTable
+                  invoices={filteredInvoices}
+                  onInvoiceUpdated={refreshAll}
+                  sortConfig={sortConfig}
+                  onSortChange={setSortConfig}
+                />
               ) : (
                 <Card className="shadow-elegant">
                   <CardContent className="flex flex-col items-center justify-center py-12">
@@ -365,13 +407,13 @@ const Invoices = () => {
       <CreateInvoiceDialog
         open={showCreateDialog}
         onOpenChange={setShowCreateDialog}
-        onInvoiceCreated={fetchInvoices}
+        onInvoiceCreated={refreshAll}
       />
 
       <BulkPaymentDialog
         open={showBulkPaymentDialog}
         onOpenChange={setShowBulkPaymentDialog}
-        onPaymentRecorded={fetchInvoices}
+        onPaymentRecorded={refreshAll}
       />
     </div>
   );

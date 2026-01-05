@@ -9,6 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 
 interface Campaign {
   id: string;
@@ -32,7 +33,7 @@ export function EditCampaignDialog({ open, onOpenChange, campaign, onCampaignUpd
   const [loading, setLoading] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [campaignType, setCampaignType] = useState("membership");
+  const [campaignType, setCampaignType] = useState<"bucket" | "drive">("bucket");
   const [goalAmount, setGoalAmount] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
@@ -42,7 +43,10 @@ export function EditCampaignDialog({ open, onOpenChange, campaign, onCampaignUpd
     if (campaign) {
       setName(campaign.name || "");
       setDescription(campaign.description || "");
-      setCampaignType(campaign.campaign_type || "membership");
+      // Map legacy types/strings to new union
+      const cType = (campaign.campaign_type === 'drive' ? 'drive' : 'bucket');
+      setCampaignType(cType);
+
       setGoalAmount(campaign.goal_amount?.toString() || "");
       setStartDate(campaign.start_date || "");
       setEndDate(campaign.end_date || "");
@@ -52,13 +56,24 @@ export function EditCampaignDialog({ open, onOpenChange, campaign, onCampaignUpd
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (!name) {
       toast.error("Please enter a campaign name");
       return;
     }
 
     if (!campaign) return;
+
+    // Validation Rules
+    if (campaignType === 'drive') {
+      const hasGoal = !!goalAmount && parseFloat(goalAmount) > 0;
+      const hasEndDate = !!endDate;
+
+      if (!hasGoal && !hasEndDate) {
+        toast.error("Drive campaigns must have a Goal Amount OR an End Date (or both).");
+        return;
+      }
+    }
 
     try {
       setLoading(true);
@@ -77,7 +92,7 @@ export function EditCampaignDialog({ open, onOpenChange, campaign, onCampaignUpd
         .eq('id', campaign.id);
 
       if (error) throw error;
-      
+
       toast.success("Campaign updated successfully");
       onOpenChange(false);
       onCampaignUpdated();
@@ -122,26 +137,38 @@ export function EditCampaignDialog({ open, onOpenChange, campaign, onCampaignUpd
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="space-y-4 border rounded-md p-3 bg-muted/20">
             <div className="space-y-2">
-              <Label htmlFor="edit-campaign_type">Type</Label>
-              <Select value={campaignType} onValueChange={setCampaignType}>
+              <Label htmlFor="campaign_type">Campaign Type</Label>
+              <Select value={campaignType} onValueChange={(v) => setCampaignType(v as "bucket" | "drive")}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="membership">Membership</SelectItem>
-                  <SelectItem value="building_fund">Building Fund</SelectItem>
-                  <SelectItem value="rav_fund">Rav Fund</SelectItem>
-                  <SelectItem value="kibbudim">Kibbudim</SelectItem>
-                  <SelectItem value="general">General</SelectItem>
-                  <SelectItem value="other">Other</SelectItem>
+                  <SelectItem value="bucket">
+                    <span className="font-medium">Bucket</span>
+                    <span className="block text-xs text-muted-foreground">Ongoing designation (Building Fund, Membership)</span>
+                  </SelectItem>
+                  <SelectItem value="drive">
+                    <span className="font-medium">Drive</span>
+                    <span className="block text-xs text-muted-foreground">Goal/Time-bound (Charidy, Dinner, Raffle)</span>
+                  </SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
+            {campaignType === 'drive' && (
+              <Alert variant="default" className="bg-blue-50 border-blue-200 text-blue-900 py-2">
+                <AlertDescription className="text-xs">
+                  Drives require a <strong>Goal Amount</strong> or an <strong>End Date</strong> (or both) to track progress.
+                </AlertDescription>
+              </Alert>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="edit-goal_amount">Goal Amount</Label>
+              <Label htmlFor="edit-goal_amount">Goal Amount {campaignType === 'drive' && <span className="text-muted-foreground text-xs">(Recommended)</span>}</Label>
               <Input
                 id="edit-goal_amount"
                 type="number"
@@ -153,22 +180,8 @@ export function EditCampaignDialog({ open, onOpenChange, campaign, onCampaignUpd
                 disabled={loading}
               />
             </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="edit-start_date">Start Date</Label>
-              <Input
-                id="edit-start_date"
-                type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                disabled={loading}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="edit-end_date">End Date</Label>
+              <Label htmlFor="edit-end_date">End Date {campaignType === 'drive' && <span className="text-muted-foreground text-xs">(Suggested)</span>}</Label>
               <Input
                 id="edit-end_date"
                 type="date"
@@ -179,15 +192,30 @@ export function EditCampaignDialog({ open, onOpenChange, campaign, onCampaignUpd
             </div>
           </div>
 
-          <div className="flex items-center justify-between">
-            <Label htmlFor="edit-is_active">Active</Label>
-            <Switch
-              id="edit-is_active"
-              checked={isActive}
-              onCheckedChange={setIsActive}
-              disabled={loading}
-            />
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="edit-start_date">Start Date (Optional)</Label>
+              <Input
+                id="edit-start_date"
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                disabled={loading}
+              />
+            </div>
+            <div className="flex items-center justify-between pt-8">
+              <div className="flex items-center gap-2">
+                <Label htmlFor="edit-is_active" className="cursor-pointer">Active</Label>
+                <Switch
+                  id="edit-is_active"
+                  checked={isActive}
+                  onCheckedChange={setIsActive}
+                  disabled={loading}
+                />
+              </div>
+            </div>
           </div>
+
 
           <div className="flex justify-end gap-2 pt-4">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>

@@ -33,6 +33,7 @@ WHERE NOT EXISTS (SELECT 1 FROM public.payment_processors WHERE name = 'Authoriz
 
 -- Ensure RLS allows reading these types
 DROP POLICY IF EXISTS "Everyone can view payment processor types" ON "public"."payment_processors";
+DROP POLICY IF EXISTS "Everyone can view payment processor types" ON public."payment_processors";
 CREATE POLICY "Everyone can view payment processor types"
 ON "public"."payment_processors" FOR SELECT TO authenticated
 USING (true);

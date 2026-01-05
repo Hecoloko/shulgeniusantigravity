@@ -18,21 +18,24 @@ const Dashboard = () => {
   const { data: stats } = useQuery({
     queryKey: ["dashboard-stats", shul?.id],
     queryFn: async () => {
-      // Logic (same as before)
       if (!shul?.id) return { memberCount: 0, campaignCount: 0, outstandingAmount: 0 };
 
-      const [membersResult, campaignsResult, invoicesResult] = await Promise.all([
-        supabase.from("people").select("id", { count: "exact", head: true }).eq('shul_id', shul.id),
-        supabase.from("campaigns").select("id", { count: "exact", head: true }).eq('shul_id', shul.id),
-        supabase.from("invoices").select("balance_due").eq('shul_id', shul.id).neq("status", "paid").neq("status", "cancelled"),
-      ]);
+      const { data, error } = await supabase
+        .rpc('get_shul_stats', { p_shul_id: shul.id });
 
-      const totalOutstanding = invoicesResult.data?.reduce((sum, inv) => sum + (inv.balance_due || 0), 0) || 0;
+      if (error) {
+        console.error('Error fetching dashboard stats:', error);
+        throw error;
+      }
+
+      // data is returned as JSON object based on our SQL function
+      const stats = data as any;
 
       return {
-        memberCount: membersResult.count || 0,
-        campaignCount: campaignsResult.count || 0,
-        outstandingAmount: totalOutstanding,
+        memberCount: stats?.member_count || 0,
+        campaignCount: stats?.campaign_count || 0,
+        outstandingAmount: stats?.total_outstanding || 0,
+        // We can expose more stats here later if needed
       };
     },
     enabled: !!shul?.id,

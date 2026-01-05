@@ -2,7 +2,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Mail, Phone, MapPin, Edit, Trash2, MessageSquare, ExternalLink, DollarSign, FileText, Eye, UserPlus } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Mail, Phone, MapPin, Edit, Trash2, MessageSquare, ExternalLink, DollarSign, FileText, Eye, UserPlus, ArrowUp, ArrowDown, ArrowUpDown } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useState, useEffect } from "react";
@@ -21,13 +22,28 @@ import { EditMemberDialog } from "./EditMemberDialog";
 import { QuickActionsDropdown, QuickAction } from "@/components/ui/quick-actions-dropdown";
 import { BulkPaymentDialog } from "@/components/payments/BulkPaymentDialog";
 import { InviteMemberDialog } from "./InviteMemberDialog";
+import { SortConfig, SortField } from "./MemberSortMenu";
+import { ColumnId } from "./MemberColumnsMenu";
 
 interface MembersTableProps {
   members: any[];
+  visibleColumns: ColumnId[];
   onMemberUpdated: () => void;
+  sortConfig: SortConfig;
+  onSortChange: (sort: SortConfig) => void;
+  selectedIds: string[];
+  onSelectionChange: (ids: string[]) => void;
 }
 
-export function MembersTable({ members, onMemberUpdated }: MembersTableProps) {
+export function MembersTable({
+  members,
+  visibleColumns,
+  onMemberUpdated,
+  sortConfig,
+  onSortChange,
+  selectedIds,
+  onSelectionChange
+}: MembersTableProps) {
   const navigate = useNavigate();
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -52,7 +68,7 @@ export function MembersTable({ members, onMemberUpdated }: MembersTableProps) {
 
   const handleDelete = async () => {
     if (!deleteId) return;
-    
+
     try {
       setDeleting(true);
       const { error } = await supabase
@@ -70,6 +86,37 @@ export function MembersTable({ members, onMemberUpdated }: MembersTableProps) {
     } finally {
       setDeleting(false);
       setDeleteId(null);
+    }
+  };
+
+  const handleSort = (key: SortField) => {
+    if (sortConfig.key === key) {
+      onSortChange({
+        key,
+        direction: sortConfig.direction === "asc" ? "desc" : "asc",
+      });
+    } else {
+      const defaultDesc = ["last_donation_date", "last_donation", "balance", "created_at", "last_login"].includes(key);
+      onSortChange({
+        key,
+        direction: defaultDesc ? "desc" : "asc",
+      });
+    }
+  };
+
+  const handleSelectAll = (checked: boolean) => {
+    if (checked) {
+      onSelectionChange(members.map(m => m.id));
+    } else {
+      onSelectionChange([]);
+    }
+  };
+
+  const toggleSelection = (id: string) => {
+    if (selectedIds.includes(id)) {
+      onSelectionChange(selectedIds.filter(selectedId => selectedId !== id));
+    } else {
+      onSelectionChange([...selectedIds, id]);
     }
   };
 
@@ -160,6 +207,32 @@ export function MembersTable({ members, onMemberUpdated }: MembersTableProps) {
     return actions;
   };
 
+  const formatCurrency = (amount: number | null) => {
+    if (amount === null || amount === undefined) return "-";
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
+  };
+
+  const formatDate = (dateString: string | null) => {
+    if (!dateString) return "-";
+    return new Date(dateString).toLocaleDateString();
+  };
+
+  const SortableHead = ({ label, field, className = "" }: { label: string; field: SortField; className?: string }) => {
+    const isSorted = sortConfig.key === field;
+    return (
+      <TableHead className={`cursor-pointer transition-colors hover:text-foreground ${className}`} onClick={() => handleSort(field)}>
+        <div className={`flex items-center gap-1 ${className.includes("text-right") ? "justify-end" : ""}`}>
+          {label}
+          {isSorted ? (
+            sortConfig.direction === "asc" ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />
+          ) : (
+            <ArrowUpDown className="h-3 w-3 opacity-30" />
+          )}
+        </div>
+      </TableHead>
+    );
+  };
+
   return (
     <>
       <Card className="shadow-elegant overflow-hidden">
@@ -167,61 +240,163 @@ export function MembersTable({ members, onMemberUpdated }: MembersTableProps) {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Contact</TableHead>
-                <TableHead>Location</TableHead>
-                <TableHead>Balance</TableHead>
+                <TableHead className="w-[40px]">
+                  <Checkbox
+                    checked={members.length > 0 && selectedIds.length === members.length}
+                    onCheckedChange={(checked) => handleSelectAll(!!checked)}
+                    aria-label="Select all"
+                  />
+                </TableHead>
+                {visibleColumns.includes("id") && <SortableHead label="ID" field="id" />}
+                {visibleColumns.includes("name") && <SortableHead label="Name" field="last_name" />}
+                {visibleColumns.includes("gender") && <SortableHead label="Gender" field="gender" />}
+                {visibleColumns.includes("contact") && <SortableHead label="Contact" field="email" />}
+                {visibleColumns.includes("location") && <SortableHead label="Location" field="state" />}
+                {visibleColumns.includes("dob") && <SortableHead label="Date of Birth" field="date_of_birth" />}
+                {visibleColumns.includes("spouse") && <SortableHead label="Spouse" field="spouse_last_name" />}
+                {visibleColumns.includes("jewish") && <SortableHead label="Jewish Info" field="hebrew_last_name" />}
+                {visibleColumns.includes("tags") && <TableHead>Tags</TableHead>}
+                {visibleColumns.includes("financials") && <SortableHead label="Last Activity" field="last_donation_date" />}
+                {visibleColumns.includes("balance") && <SortableHead label="Balance" field="balance" />}
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {members.map((member) => (
-                <TableRow key={member.id} className="hover:bg-muted/50">
+                <TableRow key={member.id} className="hover:bg-muted/50" data-state={selectedIds.includes(member.id) ? "selected" : undefined}>
+
                   <TableCell>
-                    <div>
-                      <button
-                        onClick={() => navigate(`/members/${member.id}`)}
-                        className="font-medium text-primary hover:underline cursor-pointer text-left"
-                      >
-                        {member.first_name} {member.last_name}
-                      </button>
-                      {member.hebrew_name && (
-                        <div className="text-sm text-muted-foreground">{member.hebrew_name}</div>
-                      )}
-                    </div>
+                    <Checkbox
+                      checked={selectedIds.includes(member.id)}
+                      onCheckedChange={() => toggleSelection(member.id)}
+                      aria-label="Select row"
+                      onClick={(e) => e.stopPropagation()}
+                    />
                   </TableCell>
-                  <TableCell>
-                    <div className="space-y-1">
-                      {member.email && (
-                        <div className="flex items-center gap-2 text-sm">
-                          <Mail className="h-3 w-3 text-muted-foreground" />
-                          <span>{member.email}</span>
-                        </div>
-                      )}
-                      {(member.phone || member.mobile) && (
-                        <div className="flex items-center gap-2 text-sm">
-                          <Phone className="h-3 w-3 text-muted-foreground" />
-                          <span>{member.mobile || member.phone}</span>
-                        </div>
-                      )}
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    {(member.city || member.state) && (
-                      <div className="flex items-center gap-2 text-sm">
-                        <MapPin className="h-3 w-3 text-muted-foreground" />
-                        <span>
-                          {[member.city, member.state].filter(Boolean).join(", ")}
-                        </span>
+
+                  {visibleColumns.includes("id") && (
+                    <TableCell>
+                      <span className="text-xs text-muted-foreground font-mono">#{member.member_number || member.id.substring(0, 6)}</span>
+                    </TableCell>
+                  )}
+
+                  {visibleColumns.includes("name") && (
+                    <TableCell>
+                      <div>
+                        <button
+                          onClick={() => navigate(`/members/${member.id}`)}
+                          className="font-medium text-primary hover:underline cursor-pointer text-left"
+                        >
+                          {member.title && <span className="text-muted-foreground mr-1">{member.title}</span>}
+                          {member.first_name} {member.last_name}
+                        </button>
+                        {member.hebrew_name && visibleColumns.includes("name") && (
+                          <div className="text-sm text-muted-foreground">{member.hebrew_name}</div>
+                        )}
                       </div>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={member.balance > 0 ? "default" : member.balance < 0 ? "destructive" : "secondary"}>
-                      ${Math.abs(member.balance || 0).toFixed(2)}
-                      {member.balance < 0 ? " CR" : ""}
-                    </Badge>
-                  </TableCell>
+                    </TableCell>
+                  )}
+
+                  {visibleColumns.includes("gender") && (
+                    <TableCell>
+                      <span className="text-sm capitalize">{member.gender || "-"}</span>
+                    </TableCell>
+                  )}
+
+                  {visibleColumns.includes("contact") && (
+                    <TableCell>
+                      <div className="space-y-1">
+                        {member.email && (
+                          <div className="flex items-center gap-2 text-sm">
+                            <Mail className="h-3 w-3 text-muted-foreground" />
+                            <span className="truncate max-w-[150px]">{member.email}</span>
+                          </div>
+                        )}
+                        {(member.phone || member.mobile) && (
+                          <div className="flex items-center gap-2 text-sm">
+                            <Phone className="h-3 w-3 text-muted-foreground" />
+                            <span>{member.mobile || member.phone}</span>
+                          </div>
+                        )}
+                      </div>
+                    </TableCell>
+                  )}
+
+                  {visibleColumns.includes("location") && (
+                    <TableCell>
+                      {(member.city || member.state) && (
+                        <div className="flex items-center gap-2 text-sm">
+                          <MapPin className="h-3 w-3 text-muted-foreground" />
+                          <span>
+                            {[member.city, member.state].filter(Boolean).join(", ")}
+                          </span>
+                        </div>
+                      )}
+                    </TableCell>
+                  )}
+
+                  {visibleColumns.includes("dob") && (
+                    <TableCell>
+                      <span className="text-sm">{member.date_of_birth ? formatDate(member.date_of_birth) : "-"}</span>
+                    </TableCell>
+                  )}
+
+                  {visibleColumns.includes("spouse") && (
+                    <TableCell>
+                      {member.spouse_first_name ? (
+                        <div className="text-sm">
+                          <div>{member.spouse_title} {member.spouse_first_name} {member.spouse_last_name}</div>
+                        </div>
+                      ) : (
+                        <span className="text-muted-foreground text-sm">-</span>
+                      )}
+                    </TableCell>
+                  )}
+
+                  {visibleColumns.includes("jewish") && (
+                    <TableCell>
+                      <div className="text-sm space-y-0.5">
+                        {member.hebrew_last_name && <div><span className="text-muted-foreground text-xs">Fam:</span> {member.hebrew_last_name}</div>}
+                        {member.kohen_levi_yisroel && <Badge variant="outline" className="text-[10px] h-4 px-1">{member.kohen_levi_yisroel}</Badge>}
+                      </div>
+                    </TableCell>
+                  )}
+
+                  {visibleColumns.includes("tags") && (
+                    <TableCell>
+                      <div className="flex flex-wrap gap-1">
+                        {member.company && <Badge variant="secondary" className="text-[10px]">{member.company}</Badge>}
+                        {member.tags_raw && member.tags_raw.split(',').map((tag: string) => (
+                          <Badge key={tag} variant="outline" className="text-[10px]">{tag.trim()}</Badge>
+                        ))}
+                      </div>
+                    </TableCell>
+                  )}
+
+                  {visibleColumns.includes("financials") && (
+                    <TableCell>
+                      <div className="text-xs space-y-1">
+                        {member.last_donation_date && (
+                          <div title={`Amount: ${formatCurrency(member.last_donation)}`}>
+                            <span className="text-muted-foreground">Donated:</span> {formatDate(member.last_donation_date)}
+                          </div>
+                        )}
+                        {member.last_login && (
+                          <div><span className="text-muted-foreground">Login:</span> {formatDate(member.last_login)}</div>
+                        )}
+                      </div>
+                    </TableCell>
+                  )}
+
+                  {visibleColumns.includes("balance") && (
+                    <TableCell>
+                      <Badge variant={member.balance > 0 ? "default" : member.balance < 0 ? "destructive" : "secondary"}>
+                        ${Math.abs(member.balance || 0).toFixed(2)}
+                        {member.balance < 0 ? " CR" : ""}
+                      </Badge>
+                    </TableCell>
+                  )}
+
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-1">
                       <Button variant="ghost" size="sm" onClick={() => setEditMember(member)}>
@@ -247,7 +422,7 @@ export function MembersTable({ members, onMemberUpdated }: MembersTableProps) {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
-            <AlertDialogAction 
+            <AlertDialogAction
               onClick={handleDelete}
               disabled={deleting}
               className="bg-destructive hover:bg-destructive/90"
@@ -259,7 +434,7 @@ export function MembersTable({ members, onMemberUpdated }: MembersTableProps) {
       </AlertDialog>
 
       {editMember && (
-        <EditMemberDialog 
+        <EditMemberDialog
           open={!!editMember}
           onOpenChange={(open) => !open && setEditMember(null)}
           onMemberUpdated={onMemberUpdated}

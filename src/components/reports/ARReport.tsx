@@ -11,19 +11,48 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 type SortKey = 'invoice_number' | 'member' | 'invoice_date' | 'due_date' | 'total_amount' | 'amount_paid' | 'balance_due' | 'days0_30' | 'days31_60' | 'days61_90' | 'days91Plus';
 type SortDirection = 'asc' | 'desc';
 
+import { useState, useEffect, useMemo } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Download, Loader2, DollarSign, Clock, AlertTriangle, CheckCircle, ArrowUpDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { toast } from "sonner";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { exportToCSV } from "@/lib/export-utils";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useNavigate } from "react-router-dom";
+
+// Types based on view_ar_stats
+interface ARSummaryRow {
+  person_id: string;
+  first_name: string;
+  last_name: string;
+  hebrew_name?: string;
+  balance: number;
+  current_due: number; // 0-30 days
+  past_30: number;     // 31-60 days
+  past_60: number;     // 61-90 days
+  past_90: number;     // 90+ days
+}
+
+type SortKey = 'member' | 'balance' | 'current' | 'past30' | 'past60' | 'past90';
+type SortDirection = 'asc' | 'desc';
+
 export function ARReport() {
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
-  const [invoices, setInvoices] = useState<any[]>([]);
+  const [data, setData] = useState<ARSummaryRow[]>([]);
   const [stats, setStats] = useState({
     totalAR: 0,
-    days0_30: 0,
-    days31_60: 0,
-    days61_90: 0,
-    days91Plus: 0,
-    overdueCount: 0,
+    current: 0,
+    past30: 0,
+    past60: 0,
+    past90: 0,
+    memberCount: 0,
   });
-  const [sortKey, setSortKey] = useState<SortKey>('due_date');
-  const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
+
+  const [sortKey, setSortKey] = useState<SortKey>('balance');
+  const [sortDirection, setSortDirection] = useState<SortDirection>('desc'); // Default to highest debtors
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(25);
 
@@ -33,119 +62,63 @@ export function ARReport() {
 
   const fetchData = async () => {
     try {
-      const { data, error } = await supabase
-        .from('invoices')
-        .select('*, people(first_name, last_name, email)')
-        .gt('balance_due', 0)
-        .order('due_date', { ascending: true });
+      // Query the view directly
+      const { data: viewData, error } = await supabase
+        .from('view_ar_stats' as any)
+        .select('*');
 
       if (error) throw error;
-      
-      setInvoices(data || []);
-      calculateStats(data || []);
+
+      const rows = (viewData || []) as ARSummaryRow[];
+      setData(rows);
+
+      // aggregations
+      const newStats = rows.reduce((acc, row) => ({
+        totalAR: acc.totalAR + (row.balance || 0),
+        current: acc.current + (row.current_due || 0),
+        past30: acc.past30 + (row.past_30 || 0),
+        past60: acc.past60 + (row.past_60 || 0),
+        past90: acc.past90 + (row.past_90 || 0),
+        memberCount: acc.memberCount + 1
+      }), { totalAR: 0, current: 0, past30: 0, past60: 0, past90: 0, memberCount: 0 });
+
+      setStats(newStats);
     } catch (error: any) {
-      console.error('Error fetching AR data:', error);
+      console.error('Error fetching AR view:', error);
       toast.error('Failed to load AR data');
     } finally {
       setLoading(false);
     }
   };
 
-  const calculateStats = (data: any[]) => {
-    const now = new Date();
-    let days0_30 = 0, days31_60 = 0, days61_90 = 0, days91Plus = 0, overdueCount = 0;
-
-    data.forEach(inv => {
-      const balance = inv.balance_due || 0;
-      const dueDate = inv.due_date ? new Date(inv.due_date) : new Date(inv.invoice_date);
-      const daysPast = Math.floor((now.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24));
-
-      if (daysPast <= 30) {
-        days0_30 += balance;
-      } else if (daysPast <= 60) {
-        days31_60 += balance;
-        overdueCount++;
-      } else if (daysPast <= 90) {
-        days61_90 += balance;
-        overdueCount++;
-      } else {
-        days91Plus += balance;
-        overdueCount++;
-      }
-    });
-
-    setStats({
-      totalAR: days0_30 + days31_60 + days61_90 + days91Plus,
-      days0_30,
-      days31_60,
-      days61_90,
-      days91Plus,
-      overdueCount,
-    });
-  };
-
-  const getAgingBuckets = (invoice: any) => {
-    const now = new Date();
-    const dueDate = invoice.due_date ? new Date(invoice.due_date) : new Date(invoice.invoice_date);
-    const daysPast = Math.floor((now.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24));
-    const balance = invoice.balance_due || 0;
-
-    return {
-      days0_30: daysPast <= 30 ? balance : 0,
-      days31_60: daysPast > 30 && daysPast <= 60 ? balance : 0,
-      days61_90: daysPast > 60 && daysPast <= 90 ? balance : 0,
-      days91Plus: daysPast > 90 ? balance : 0,
-    };
-  };
-
-  const sortedInvoices = useMemo(() => {
-    const sorted = [...invoices].sort((a, b) => {
+  const sortedData = useMemo(() => {
+    const sorted = [...data].sort((a, b) => {
       let aVal: any, bVal: any;
 
       switch (sortKey) {
-        case 'invoice_number':
-          aVal = a.invoice_number || '';
-          bVal = b.invoice_number || '';
-          break;
         case 'member':
-          aVal = `${a.people?.first_name || ''} ${a.people?.last_name || ''}`.trim();
-          bVal = `${b.people?.first_name || ''} ${b.people?.last_name || ''}`.trim();
+          aVal = `${a.last_name || ''} ${a.first_name || ''}`.trim();
+          bVal = `${b.last_name || ''} ${b.first_name || ''}`.trim();
           break;
-        case 'invoice_date':
-          aVal = new Date(a.invoice_date).getTime();
-          bVal = new Date(b.invoice_date).getTime();
+        case 'balance':
+          aVal = a.balance;
+          bVal = b.balance;
           break;
-        case 'due_date':
-          aVal = a.due_date ? new Date(a.due_date).getTime() : new Date(a.invoice_date).getTime();
-          bVal = b.due_date ? new Date(b.due_date).getTime() : new Date(b.invoice_date).getTime();
+        case 'current':
+          aVal = a.current_due;
+          bVal = b.current_due;
           break;
-        case 'total_amount':
-          aVal = a.total_amount || 0;
-          bVal = b.total_amount || 0;
+        case 'past30':
+          aVal = a.past_30;
+          bVal = b.past_30;
           break;
-        case 'amount_paid':
-          aVal = a.amount_paid || 0;
-          bVal = b.amount_paid || 0;
+        case 'past60':
+          aVal = a.past_60;
+          bVal = b.past_60;
           break;
-        case 'balance_due':
-          aVal = a.balance_due || 0;
-          bVal = b.balance_due || 0;
-          break;
-        case 'days0_30':
-          aVal = getAgingBuckets(a).days0_30;
-          bVal = getAgingBuckets(b).days0_30;
-          break;
-        case 'days31_60':
-          aVal = getAgingBuckets(a).days31_60;
-          bVal = getAgingBuckets(b).days31_60;
-          break;
-        case 'days61_90':
-          aVal = getAgingBuckets(a).days61_90;
-          bVal = getAgingBuckets(b).days61_90;
-          break;
-        case 'days91Plus':
-          aVal = getAgingBuckets(a).days91Plus;
-          bVal = getAgingBuckets(b).days91Plus;
+        case 'past90':
+          aVal = a.past_90;
+          bVal = b.past_90;
           break;
         default:
           return 0;
@@ -157,10 +130,10 @@ export function ARReport() {
       return sortDirection === 'asc' ? aVal - bVal : bVal - aVal;
     });
     return sorted;
-  }, [invoices, sortKey, sortDirection]);
+  }, [data, sortKey, sortDirection]);
 
-  const totalPages = Math.ceil(sortedInvoices.length / itemsPerPage);
-  const paginatedInvoices = sortedInvoices.slice(
+  const totalPages = Math.ceil(sortedData.length / itemsPerPage);
+  const paginatedData = sortedData.slice(
     (currentPage - 1) * itemsPerPage,
     currentPage * itemsPerPage
   );
@@ -170,7 +143,7 @@ export function ARReport() {
       setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
     } else {
       setSortKey(key);
-      setSortDirection('asc');
+      setSortDirection('desc'); // Default desc for numbers usually
     }
     setCurrentPage(1);
   };
@@ -190,31 +163,18 @@ export function ARReport() {
   );
 
   const handleExport = () => {
-    const exportData = invoices.map(inv => {
-      const buckets = getAgingBuckets(inv);
-      return {
-        ...inv,
-        days0_30: buckets.days0_30 || '',
-        days31_60: buckets.days31_60 || '',
-        days61_90: buckets.days61_90 || '',
-        days91Plus: buckets.days91Plus || '',
-      };
-    });
+    const exportData = sortedData.map(row => ({
+      ...row,
+      full_name: `${row.first_name} ${row.last_name}`,
+    }));
 
-    exportToCSV(exportData, 'ar-aging-report', [
-      { key: 'invoice_number', label: 'Invoice #' },
-      { key: 'people.first_name', label: 'First Name' },
-      { key: 'people.last_name', label: 'Last Name' },
-      { key: 'people.email', label: 'Email' },
-      { key: 'invoice_date', label: 'Invoice Date' },
-      { key: 'due_date', label: 'Due Date' },
-      { key: 'total_amount', label: 'Total Amount' },
-      { key: 'amount_paid', label: 'Amount Paid' },
-      { key: 'balance_due', label: 'Balance Due' },
-      { key: 'days0_30', label: '0-30' },
-      { key: 'days31_60', label: '31-60' },
-      { key: 'days61_90', label: '61-90' },
-      { key: 'days91Plus', label: '91+' },
+    exportToCSV(exportData, 'ar-aging-summary', [
+      { key: 'full_name', label: 'Member' },
+      { key: 'balance', label: 'Total Balance' },
+      { key: 'current_due', label: 'Current (0-30)' },
+      { key: 'past_30', label: '31-60 Days' },
+      { key: 'past_60', label: '61-90 Days' },
+      { key: 'past_90', label: '90+ Days' },
     ]);
     toast.success('AR report exported');
   };
@@ -231,7 +191,7 @@ export function ARReport() {
 
   return (
     <div className="space-y-6">
-      {/* AR Aging Summary */}
+      {/* AR Aging Summary Cards */}
       <div className="grid md:grid-cols-5 gap-4">
         <Card className="shadow-elegant border-l-4 border-l-primary">
           <CardHeader className="pb-3">
@@ -242,7 +202,7 @@ export function ARReport() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">${stats.totalAR.toFixed(2)}</div>
-            <p className="text-xs text-muted-foreground mt-1">{invoices.length} open invoices</p>
+            <p className="text-xs text-muted-foreground mt-1">{stats.memberCount} members with balance</p>
           </CardContent>
         </Card>
 
@@ -250,11 +210,11 @@ export function ARReport() {
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
               <CheckCircle className="h-4 w-4" />
-              0-30 Days
+              Current
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-green-600">${stats.days0_30.toFixed(2)}</div>
+            <div className="text-2xl font-bold text-green-600">${stats.current.toFixed(2)}</div>
           </CardContent>
         </Card>
 
@@ -266,7 +226,7 @@ export function ARReport() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-yellow-600">${stats.days31_60.toFixed(2)}</div>
+            <div className="text-2xl font-bold text-yellow-600">${stats.past30.toFixed(2)}</div>
           </CardContent>
         </Card>
 
@@ -278,7 +238,7 @@ export function ARReport() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-orange-600">${stats.days61_90.toFixed(2)}</div>
+            <div className="text-2xl font-bold text-orange-600">${stats.past60.toFixed(2)}</div>
           </CardContent>
         </Card>
 
@@ -290,7 +250,7 @@ export function ARReport() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-destructive">${stats.days91Plus.toFixed(2)}</div>
+            <div className="text-2xl font-bold text-destructive">${stats.past90.toFixed(2)}</div>
           </CardContent>
         </Card>
       </div>
@@ -299,16 +259,16 @@ export function ARReport() {
       <Card className="shadow-elegant">
         <CardHeader className="flex flex-row items-center justify-between">
           <div>
-            <CardTitle>Accounts Receivable Aging</CardTitle>
-            <CardDescription>Outstanding invoices by aging bucket</CardDescription>
+            <CardTitle>A/R Aging Summary</CardTitle>
+            <CardDescription>Outstanding balances by member and age</CardDescription>
           </div>
           <Button onClick={handleExport} variant="outline" size="sm">
             <Download className="h-4 w-4 mr-2" />
-            Export
+            Export CSV
           </Button>
         </CardHeader>
         <CardContent>
-          {/* Pagination Controls - Top */}
+          {/* Pagination Controls */}
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2">
               <span className="text-sm text-muted-foreground">Show</span>
@@ -327,7 +287,7 @@ export function ARReport() {
             </div>
             <div className="flex items-center gap-2">
               <span className="text-sm text-muted-foreground">
-                {sortedInvoices.length > 0 ? `${(currentPage - 1) * itemsPerPage + 1}-${Math.min(currentPage * itemsPerPage, sortedInvoices.length)} of ${sortedInvoices.length}` : '0 results'}
+                {sortedData.length > 0 ? `${(currentPage - 1) * itemsPerPage + 1}-${Math.min(currentPage * itemsPerPage, sortedData.length)} of ${sortedData.length}` : '0 results'}
               </span>
               <Button
                 variant="outline"
@@ -351,44 +311,36 @@ export function ARReport() {
           <Table>
             <TableHeader>
               <TableRow>
-                <SortableHeader column="invoice_number" label="Invoice #" />
                 <SortableHeader column="member" label="Member" />
-                <SortableHeader column="invoice_date" label="Invoice Date" />
-                <SortableHeader column="due_date" label="Due Date" />
-                <SortableHeader column="total_amount" label="Total" className="text-right" />
-                <SortableHeader column="amount_paid" label="Paid" className="text-right" />
-                <SortableHeader column="balance_due" label="Balance" className="text-right" />
-                <SortableHeader column="days0_30" label="0-30" className="text-right" />
-                <SortableHeader column="days31_60" label="31-60" className="text-right" />
-                <SortableHeader column="days61_90" label="61-90" className="text-right" />
-                <SortableHeader column="days91Plus" label="91+" className="text-right" />
+                <SortableHeader column="balance" label="Total Due" className="text-right" />
+                <SortableHeader column="current" label="Current" className="text-right" />
+                <SortableHeader column="past30" label="31-60" className="text-right" />
+                <SortableHeader column="past60" label="61-90" className="text-right" />
+                <SortableHeader column="past90" label="91+" className="text-right" />
               </TableRow>
             </TableHeader>
             <TableBody>
-              {paginatedInvoices.map((inv) => {
-                const buckets = getAgingBuckets(inv);
-                return (
-                  <TableRow key={inv.id}>
-                    <TableCell className="font-medium">{inv.invoice_number}</TableCell>
-                    <TableCell>
-                      {inv.people?.first_name} {inv.people?.last_name}
-                    </TableCell>
-                    <TableCell>{new Date(inv.invoice_date).toLocaleDateString()}</TableCell>
-                    <TableCell>{inv.due_date ? new Date(inv.due_date).toLocaleDateString() : '-'}</TableCell>
-                    <TableCell className="text-right">${(inv.total_amount || 0).toFixed(2)}</TableCell>
-                    <TableCell className="text-right">${(inv.amount_paid || 0).toFixed(2)}</TableCell>
-                    <TableCell className="text-right font-semibold">${(inv.balance_due || 0).toFixed(2)}</TableCell>
-                    <TableCell className="text-right">{buckets.days0_30 ? `$${buckets.days0_30.toFixed(2)}` : ''}</TableCell>
-                    <TableCell className="text-right text-yellow-600">{buckets.days31_60 ? `$${buckets.days31_60.toFixed(2)}` : ''}</TableCell>
-                    <TableCell className="text-right text-orange-600">{buckets.days61_90 ? `$${buckets.days61_90.toFixed(2)}` : ''}</TableCell>
-                    <TableCell className="text-right text-destructive">{buckets.days91Plus ? `$${buckets.days91Plus.toFixed(2)}` : ''}</TableCell>
-                  </TableRow>
-                );
-              })}
-              {invoices.length === 0 && (
+              {paginatedData.map((row) => (
+                <TableRow
+                  key={row.person_id}
+                  className="cursor-pointer hover:bg-muted/50"
+                  onClick={() => navigate(`/members/${row.person_id}`)}
+                >
+                  <TableCell className="font-medium">
+                    {row.last_name}, {row.first_name}
+                    {row.hebrew_name && <span className="text-muted-foreground text-xs ml-1">({row.hebrew_name})</span>}
+                  </TableCell>
+                  <TableCell className="text-right font-bold">${(row.balance || 0).toFixed(2)}</TableCell>
+                  <TableCell className="text-right text-green-600">${(row.current_due || 0).toFixed(2)}</TableCell>
+                  <TableCell className="text-right text-yellow-600">${(row.past_30 || 0).toFixed(2)}</TableCell>
+                  <TableCell className="text-right text-orange-600">${(row.past_60 || 0).toFixed(2)}</TableCell>
+                  <TableCell className="text-right text-destructive font-semibold">${(row.past_90 || 0).toFixed(2)}</TableCell>
+                </TableRow>
+              ))}
+              {sortedData.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={11} className="text-center text-muted-foreground py-8">
-                    No outstanding invoices
+                  <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
+                    No matching records found
                   </TableCell>
                 </TableRow>
               )}

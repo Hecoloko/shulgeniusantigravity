@@ -171,7 +171,7 @@ export function InvoicePDFDocument({
   shulAddress = "",
   paymentUrl,
 }: InvoicePDFProps) {
-  const memberName = invoice.people 
+  const memberName = invoice.people
     ? `${invoice.people.first_name} ${invoice.people.last_name}`
     : "Member";
 
@@ -304,5 +304,19 @@ export async function downloadInvoicePDF(props: InvoicePDFProps, filename?: stri
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
+  link.click();
+  document.body.removeChild(link);
   URL.revokeObjectURL(url);
+}
+
+export async function printInvoicePDF(props: InvoicePDFProps) {
+  const blob = await generateInvoicePDF(props);
+  const url = URL.createObjectURL(blob);
+  const windowRef = window.open(url, '_blank');
+  // Note: automatic printing from JS is restricted in some browsers/contexts for blobs
+  // but opening the PDF is sufficient for the user to click Print.
+  if (windowRef) {
+    // Optional: attempt to trigger print when loaded (doesn't always work for PDF blobs)
+    // windowRef.onload = () => windowRef.print(); 
+  }
 }

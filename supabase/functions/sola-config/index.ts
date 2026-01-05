@@ -14,16 +14,16 @@ const RATE_LIMIT_WINDOW_MS = 60000; // 1 minute window
 function checkRateLimit(ip: string): boolean {
   const now = Date.now();
   const record = rateLimitStore.get(ip);
-  
+
   if (!record || now > record.resetTime) {
     rateLimitStore.set(ip, { count: 1, resetTime: now + RATE_LIMIT_WINDOW_MS });
     return true;
   }
-  
+
   if (record.count >= RATE_LIMIT_MAX) {
     return false;
   }
-  
+
   record.count++;
   return true;
 }
@@ -45,10 +45,10 @@ serve(async (req) => {
 
   try {
     // Rate limiting based on IP
-    const clientIP = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 
-                     req.headers.get('cf-connecting-ip') || 
-                     'unknown';
-    
+    const clientIP = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+      req.headers.get('cf-connecting-ip') ||
+      'unknown';
+
     if (!checkRateLimit(clientIP)) {
       console.warn(`Rate limit exceeded for IP: ${clientIP}`);
       return new Response(
@@ -112,13 +112,13 @@ serve(async (req) => {
 
     // Decrypt processor credentials server-side
     const { data: credentials, error: decryptError } = await supabase
-      .rpc('decrypt_processor_credentials', {
+      .rpc('get_processor_credentials', {
         p_processor_account_id: processor_account_id
       });
 
     if (decryptError) {
       console.error('Decryption error:', decryptError);
-      throw new Error('Failed to retrieve processor configuration');
+      throw new Error(`Failed to retrieve processor configuration: ${decryptError.message} (${decryptError.details || 'no details'})`);
     }
 
     if (!credentials) {

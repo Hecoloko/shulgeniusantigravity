@@ -1,6 +1,7 @@
 -- Add RLS policies for members to view their own data
 
 -- Members can view their own invoices (via linked person_id)
+DROP POLICY IF EXISTS "Members can view their own invoices" ON public.invoices;
 CREATE POLICY "Members can view their own invoices" 
 ON public.invoices 
 FOR SELECT 
@@ -14,6 +15,7 @@ USING (
 );
 
 -- Members can view their own invoice items
+DROP POLICY IF EXISTS "Members can view their own invoice items" ON public.invoice_items;
 CREATE POLICY "Members can view their own invoice items" 
 ON public.invoice_items 
 FOR SELECT 
@@ -28,6 +30,7 @@ USING (
 );
 
 -- Members can view their own payments
+DROP POLICY IF EXISTS "Members can view their own payments" ON public.payments;
 CREATE POLICY "Members can view their own payments" 
 ON public.payments 
 FOR SELECT 
@@ -41,6 +44,7 @@ USING (
 );
 
 -- Members can view their own subscriptions
+DROP POLICY IF EXISTS "Members can view their own subscriptions" ON public.subscriptions;
 CREATE POLICY "Members can view their own subscriptions" 
 ON public.subscriptions 
 FOR SELECT 
@@ -54,6 +58,7 @@ USING (
 );
 
 -- Members can view their own payment methods
+DROP POLICY IF EXISTS "Members can view their own payment methods" ON public.payment_methods;
 CREATE POLICY "Members can view their own payment methods" 
 ON public.payment_methods 
 FOR SELECT 
@@ -67,6 +72,7 @@ USING (
 );
 
 -- Members can view their own person record
+DROP POLICY IF EXISTS "Members can view their own person record" ON public.people;
 CREATE POLICY "Members can view their own person record" 
 ON public.people 
 FOR SELECT 
@@ -80,6 +86,7 @@ USING (
 );
 
 -- Members can view their shul info (for portal header)
+DROP POLICY IF EXISTS "Members can view their shul" ON public.shuls;
 CREATE POLICY "Members can view their shul" 
 ON public.shuls 
 FOR SELECT 
@@ -93,6 +100,7 @@ USING (
 );
 
 -- Members can view campaigns (for subscription details)
+DROP POLICY IF EXISTS "Members can view campaigns in their shul" ON public.campaigns;
 CREATE POLICY "Members can view campaigns in their shul" 
 ON public.campaigns 
 FOR SELECT 

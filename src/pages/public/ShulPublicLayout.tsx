@@ -139,20 +139,31 @@ export default function ShulPublicLayout() {
 
 
 
-  const isActive = (path: string) => location.pathname === path;
+  const isActive = (path: string) => {
+    if (path === `/s/${slug}`) return location.pathname === path && !location.hash;
+    if (path.includes('#')) {
+      return location.hash === path.split('#')[1] || (location.pathname === `/s/${slug}` && location.hash === `#${path.split('#')[1]}`);
+    }
+    return location.pathname === path;
+  };
 
   // Extract campaign ID if we are on a campaign page
   const campaignMatch = location.pathname.match(/\/campaign\/([^\/]+)/);
   const currentCampaignId = campaignMatch ? campaignMatch[1] : null;
+
+  // Donate link logic: 
+  // If on campaign page, keep existing behavior (link to specific campaign page)
+  // If on home page, scroll to donate section
   const donateLink = currentCampaignId
     ? `/s/${slug}/donate?campaignId=${currentCampaignId}`
-    : `/s/${slug}/donate`;
+    : `/s/${slug}#donate`;
 
   const navItems = [
     { to: `/s/${slug}`, label: "Home", icon: Home, show: true },
-    { to: `/s/${slug}/schedule`, label: "Schedule", icon: Calendar, show: true },
+    { to: `/s/${slug}#schedule`, label: "Schedule", icon: Calendar, show: true },
+    { to: `/s/${slug}/events`, label: "Events", icon: Calendar, show: true },
     { to: donateLink, label: "Donate", icon: Heart, show: donationsEnabled },
-    { to: `/s/${slug}/forms`, label: "Forms", icon: FileText, show: true },
+    { to: `/s/${slug}#forms`, label: "Forms", icon: FileText, show: true },
   ].filter(item => item.show);
 
   return (
@@ -188,6 +199,17 @@ export default function ShulPublicLayout() {
                 <Link
                   key={item.to}
                   to={item.to}
+                  onClick={(e) => {
+                    if (item.to.includes('#')) {
+                      const id = item.to.split('#')[1];
+                      const element = document.getElementById(id);
+                      if (element && location.pathname === `/s/${slug}`) {
+                        e.preventDefault();
+                        element.scrollIntoView({ behavior: 'smooth' });
+                        window.history.pushState(null, '', item.to);
+                      }
+                    }
+                  }}
                   className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${isActive(item.to)
                     ? "bg-primary/10 text-primary"
                     : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
@@ -265,7 +287,18 @@ export default function ShulPublicLayout() {
                 <Link
                   key={item.to}
                   to={item.to}
-                  onClick={() => setMenuOpen(false)}
+                  onClick={(e) => {
+                    setMenuOpen(false);
+                    if (item.to.includes('#')) {
+                      const id = item.to.split('#')[1];
+                      const element = document.getElementById(id);
+                      if (element && location.pathname === `/s/${slug}`) {
+                        e.preventDefault();
+                        element.scrollIntoView({ behavior: 'smooth' });
+                        window.history.pushState(null, '', item.to);
+                      }
+                    }
+                  }}
                   className={`flex items-center gap-3 px-4 py-4 text-foreground transition-colors border-b border-border/50 ${isActive(item.to)
                     ? "bg-primary/10 text-primary"
                     : "hover:bg-secondary/50"
