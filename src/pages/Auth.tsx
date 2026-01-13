@@ -162,25 +162,35 @@ const Auth = () => {
       if (data.user) {
         console.log("Debug: user created, checking shul_id");
         // Check if shul was actually created
-        let userData = null;
-        let attempts = 0;
-        const maxAttempts = 15;
+        if (!userData?.shul_id) {
+          console.log("Debug: entering polling loop");
+          let attempts = 0;
+          const maxAttempts = 15;
 
-        while (attempts < maxAttempts) {
-          const { data, error } = await supabase
-            .from("users")
-            .select("shul_id")
-            .eq("id", data.user.id)
-            .maybeSingle();
+          while (attempts < maxAttempts) {
+            console.log(`Debug: loop attempt ${attempts}`);
+            try {
+              console.log("Debug: calling supabase.from('users')");
+              const { data, error } = await supabase
+                .from("users")
+                .select("shul_id")
+                .eq("id", data.user.id)
+                .maybeSingle();
+              console.log("Debug: supabase response", { data, error });
 
-          if (data?.shul_id) {
-            userData = data;
-            break;
+              if (data?.shul_id) {
+                console.log("Debug: shul_id found:", data.shul_id);
+                userData = data;
+                break;
+              }
+            } catch (err) {
+              console.error("Debug: error in loop attempt", err);
+            }
+
+            // Wait 1 second before retrying
+            await new Promise(resolve => setTimeout(resolve, 1000));
+            attempts++;
           }
-
-          // Wait 1 second before retrying
-          await new Promise(resolve => setTimeout(resolve, 1000));
-          attempts++;
         }
 
         if (!userData?.shul_id) {
