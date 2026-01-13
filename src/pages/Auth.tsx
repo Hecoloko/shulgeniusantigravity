@@ -122,7 +122,7 @@ const Auth = () => {
         // Check if shul was actually created
         let userData = null;
         let attempts = 0;
-        const maxAttempts = 5;
+        const maxAttempts = 15;
 
         while (attempts < maxAttempts) {
           const { data, error } = await supabase
