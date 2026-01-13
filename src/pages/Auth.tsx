@@ -8,7 +8,22 @@ import { Building2, Loader2, Users } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { z } from "zod";
-import { buildTenantUrl } from "@/hooks/useTenantRouting";
+// import { buildTenantUrl } from "@/hooks/useTenantRouting";
+
+// Inline helper to avoid circular dependency risks
+const buildTenantUrl = (slug: string, path: string = ''): string => {
+  const BASE_DOMAIN = 'shulgenius.primeairupstate.com';
+  const useSubdomainRouting = import.meta.env.VITE_USE_SUBDOMAIN_ROUTING === 'true';
+
+  if (useSubdomainRouting) {
+    const protocol = window.location.protocol;
+    return `${protocol}//${slug}.${BASE_DOMAIN}${path}`;
+  }
+
+  // Fall back to path-based routing
+  const origin = window.location.origin;
+  return `${origin}/s/${slug}${path}`;
+};
 
 const signupSchema = z.object({
   email: z.string().trim().email({ message: "Invalid email address" }).max(255),
@@ -91,11 +106,14 @@ const Auth = () => {
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
+    console.log("Debug: Starting signup handleSignup");
 
     try {
+      console.log("Debug: validating data");
       const validatedData = signupSchema.parse({ email, password, shulName, name });
       setLoading(true);
 
+      console.log("Debug: calling supabase.auth.signUp");
       const { data, error } = await supabase.auth.signUp({
         email: validatedData.email,
         password: validatedData.password,
@@ -107,6 +125,7 @@ const Auth = () => {
           }
         }
       });
+      console.log("Debug: supabase.auth.signUp result", { data, error });
 
       if (error) {
         if (error.message.includes("already exists")) {
@@ -141,6 +160,7 @@ const Auth = () => {
 
       // Verify the user was created and has a shul
       if (data.user) {
+        console.log("Debug: user created, checking shul_id");
         // Check if shul was actually created
         let userData = null;
         let attempts = 0;
@@ -193,6 +213,7 @@ const Auth = () => {
 
         // Send welcome email to the new shul admin
         try {
+          console.log("Debug: sending welcome email");
           console.log("[Auth] Sending welcome email for new shul:", shulData.name);
           const { error: emailError } = await supabase.functions.invoke('send-welcome-email', {
             body: {
@@ -222,9 +243,11 @@ const Auth = () => {
         // Navigate to dashboard
         const useSubdomainRouting = import.meta.env.VITE_USE_SUBDOMAIN_ROUTING === 'true';
 
+        console.log("Debug: navigating to dashboard", { useSubdomainRouting });
         if (useSubdomainRouting) {
           // In subdomain mode, we need to do a full page load to switch subdomains
           const dashboardUrl = buildTenantUrl(shulData.slug, '/dashboard');
+          console.log("Debug: built dashboardUrl", dashboardUrl);
           window.location.href = dashboardUrl;
         } else {
           // In path-based mode (local/preview), dashboard is always at root /dashboard
