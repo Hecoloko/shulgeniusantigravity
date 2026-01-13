@@ -106,7 +106,10 @@ const Auth = () => {
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
-    console.log("Debug: Starting signup handleSignup");
+    console.log("Debug: Starting signup handleSignup - v1.0.5 (Sonner Removed)");
+
+    // Hoist userData to top of scope to avoid any possible block-scope/minification issues
+    let userData: any = null;
 
     try {
       console.log("Debug: validating data");
@@ -162,7 +165,6 @@ const Auth = () => {
       if (data.user) {
         console.log("Debug: user created, checking shul_id");
         // Check if shul was actually created
-        let userData: any = null;
         if (!userData?.shul_id) {
           console.log("Debug: entering polling loop");
           let attempts = 0;
