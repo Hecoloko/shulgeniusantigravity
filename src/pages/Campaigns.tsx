@@ -112,12 +112,12 @@ const Campaigns = () => {
       <main className="container mx-auto px-4 py-8">
         <div className="flex items-center justify-between mb-8">
           <div>
-            <h2 className="text-3xl font-bold mb-2">Campaigns</h2>
+            <h2 className="text-3xl font-bold mb-2">Drives & Funds</h2>
             <p className="text-muted-foreground">Manage fundraising buckets and drives</p>
           </div>
           <Button onClick={() => setShowCreateDialog(true)}>
             <Plus className="h-4 w-4 mr-2" />
-            Create Campaign
+            Create Drive / Fund
           </Button>
         </div>
 
@@ -126,7 +126,7 @@ const Campaigns = () => {
           <Card className="shadow-elegant">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">
-                Active Campaigns
+                Active Drives/Funds
               </CardTitle>
               <DollarSign className="h-4 w-4 text-primary" />
             </CardHeader>
@@ -163,7 +163,7 @@ const Campaigns = () => {
               <div className="text-2xl font-bold">
                 {campaigns.filter(c => c.campaign_processors?.length > 0).length}
               </div>
-              <p className="text-xs text-muted-foreground mt-1">Campaigns with connected processors</p>
+              <p className="text-xs text-muted-foreground mt-1">Drives with connected processors</p>
             </CardContent>
           </Card>
         </div>
@@ -171,7 +171,7 @@ const Campaigns = () => {
         {/* Campaigns Table */}
         <Card className="shadow-elegant">
           <CardHeader>
-            <CardTitle>All Campaigns</CardTitle>
+            <CardTitle>All Drives & Funds</CardTitle>
             <CardDescription>
               View and manage your buckets and drives
             </CardDescription>
@@ -181,7 +181,7 @@ const Campaigns = () => {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Campaign Name</TableHead>
+                    <TableHead>Name</TableHead>
                     <TableHead>Type</TableHead>
                     <TableHead>Payment Processors</TableHead>
                     <TableHead>Goal</TableHead>
@@ -207,7 +207,7 @@ const Campaigns = () => {
                           variant={campaign.campaign_type === 'drive' ? "default" : "secondary"}
                           className="capitalize"
                         >
-                          {campaign.campaign_type === 'bucket' ? 'Bucket' : 'Drive'}
+                          {campaign.campaign_type === 'bucket' ? 'Fund (Bucket)' : 'Drive'}
                         </Badge>
                       </TableCell>
                       <TableCell>
@@ -298,13 +298,13 @@ const Campaigns = () => {
             ) : (
               <div className="text-center py-12">
                 <DollarSign className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-                <h3 className="text-lg font-semibold mb-2">No Campaigns Yet</h3>
+                <h3 className="text-lg font-semibold mb-2">No Drives or Funds Yet</h3>
                 <p className="text-muted-foreground mb-4">
                   Create your first bucket or drive to start fundraising
                 </p>
                 <Button onClick={() => setShowCreateDialog(true)}>
                   <Plus className="h-4 w-4 mr-2" />
-                  Create Campaign
+                  Create Drive / Fund
                 </Button>
               </div>
             )}
@@ -315,12 +315,12 @@ const Campaigns = () => {
         <div className="grid md:grid-cols-2 gap-6 mt-8">
           <Card>
             <CardHeader>
-              <CardTitle className="text-lg">Buckets (Ongoing)</CardTitle>
+              <CardTitle className="text-lg">Funds (Buckets)</CardTitle>
               <CardDescription>For designations that never end</CardDescription>
             </CardHeader>
             <CardContent>
               <p className="text-sm text-muted-foreground">
-                Use buckets for things like <strong>General Fund</strong>, <strong>Kibbudim</strong>, or <strong>Membership Dues</strong>. These are always available and don't usually have a specific target goal.
+                Use buckets for things like <strong>General Fund</strong>, <strong>Kibbudim</strong>, or <strong>Membership</strong>. These are always available and don't usually have a specific target goal.
               </p>
             </CardContent>
           </Card>

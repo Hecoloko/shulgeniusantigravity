@@ -51,7 +51,7 @@ export function PaymentMethodsList({ shulId, personId, processorAccountId }: Pay
         setLoading(true);
         const { data, error } = await supabase
             .from('sola_payment_methods')
-            .select('*')
+            .select('id, brand, last4, label, cardholder_name, sola_payment_method_id, is_default')
             .eq('person_id', personId)
             .eq('status', 'active')
             .order('is_default', { ascending: false });
@@ -68,15 +68,24 @@ export function PaymentMethodsList({ shulId, personId, processorAccountId }: Pay
         // Logical delete in DB
         // Optionally call Sola API to delete?
         // Let's just update status to 'deleted'
-        const { error } = await supabase
+        const { error: error1 } = await supabase
             .from('sola_payment_methods')
             .update({ status: 'deleted' })
             .eq('id', id);
 
-        if (error) {
-            toast.error("Failed to delete method");
+        // Also delete from public payment_methods table
+        const { error: error2 } = await supabase
+            .from('payment_methods')
+            .delete()
+            .eq('sola_payment_method_id', solaId);
+
+        if (error1 || error2) {
+            console.error("Delete failed", error1, error2);
+            toast.error("Failed to delete method completely");
         } else {
             toast.success("Method deleted");
+            // clear from local state immediately to force UI update
+            setMethods(prev => prev.filter(m => m.id !== id));
             fetchMethods();
         }
     };
@@ -136,7 +145,7 @@ export function PaymentMethodsList({ shulId, personId, processorAccountId }: Pay
                                     </div>
                                     <div>
                                         <div className="font-medium flex items-center gap-2">
-                                            {method.label || `${method.brand} ending in ${method.last4}`}
+                                            {method.cardholder_name || method.label || `${method.brand} ending in ${method.last4}`}
                                             {method.is_default && <Badge variant="secondary" className="text-xs">Default</Badge>}
                                         </div>
                                         <div className="text-sm text-muted-foreground">

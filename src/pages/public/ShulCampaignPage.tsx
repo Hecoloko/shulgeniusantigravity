@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Loader2, Share2, Heart, Clock, TrendingUp, Target } from "lucide-react";
 import { toast } from "sonner";
+import { DonationModal } from "@/components/campaigns/DonationModal";
 
 interface ShulContext {
   id: string;
@@ -194,10 +195,12 @@ const ShulCampaignPage = () => {
     toast.success('Link copied to clipboard!');
   };
 
+  const [showDonateModal, setShowDonateModal] = useState(false);
+
   const handleDonate = () => {
-    // Navigate to donate page with campaign pre-selected
-    window.location.href = `/s/${shul.slug}/donate?campaignId=${campaignId}`;
+    setShowDonateModal(true);
   };
+
 
   if (loading) {
     return (
@@ -211,7 +214,7 @@ const ShulCampaignPage = () => {
     return (
       <div className="min-h-[60vh] flex flex-col items-center justify-center text-center px-4">
         <Target className="h-16 w-16 text-muted-foreground mb-4" />
-        <h2 className="text-2xl font-bold mb-2">Campaign Not Found</h2>
+        <h2 className="text-2xl font-bold mb-2">Fundraiser Not Found</h2>
         <p className="text-muted-foreground">This campaign may have ended or is not available.</p>
       </div>
     );
@@ -383,7 +386,7 @@ const ShulCampaignPage = () => {
             {campaignStatus === 'ended' && (
               <div className="mb-8 text-center p-6 bg-muted/30 rounded-xl border border-border">
                 <Heart className="h-8 w-8 mx-auto text-primary mb-2" />
-                <p className="text-lg font-semibold text-foreground">Campaign Ended</p>
+                <p className="text-lg font-semibold text-foreground">Fundraiser Ended</p>
                 <p className="text-muted-foreground">All donations are welcome!</p>
               </div>
             )}
@@ -420,6 +423,18 @@ const ShulCampaignPage = () => {
           </p>
         </div>
       </div>
+      {/* Donation Modal */}
+      {
+        campaign && shul && (
+          <DonationModal
+            open={showDonateModal}
+            onOpenChange={setShowDonateModal}
+            campaignId={campaign.id}
+            campaignName={campaign.name}
+            shulSlug={shul.slug}
+          />
+        )
+      }
     </div>
   );
 };

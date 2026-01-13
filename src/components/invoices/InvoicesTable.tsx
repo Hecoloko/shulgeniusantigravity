@@ -169,21 +169,6 @@ export function InvoicesTable({ invoices, onInvoiceUpdated, sortConfig, onSortCh
     toast.success(`Emailing ${emails.length} members`);
   };
 
-  const handleBulkMarkPaid = async () => {
-    try {
-      const { error } = await supabase
-        .from('invoices')
-        .update({ status: 'paid', balance_due: 0 })
-        .in('id', Array.from(selectedIds));
-
-      if (error) throw error;
-      toast.success(`Marked ${selectedIds.size} invoices as paid`);
-      clearSelection();
-      onInvoiceUpdated();
-    } catch (error) {
-      toast.error('Failed to update invoices');
-    }
-  };
 
   const handleBulkDelete = async () => {
     if (!confirm(`Delete ${selectedIds.size} invoices? This cannot be undone.`)) return;
@@ -457,10 +442,6 @@ export function InvoicesTable({ invoices, onInvoiceUpdated, sortConfig, onSortCh
                 }}>
                   <Phone className="h-4 w-4 mr-2" />
                   Text Invoice
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={handleBulkMarkPaid}>
-                  <Check className="h-4 w-4 mr-2" />
-                  Mark as Paid
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={handleBulkDelete} className="text-destructive">
                   <X className="h-4 w-4 mr-2" />

@@ -108,14 +108,14 @@ export function EditCampaignDialog({ open, onOpenChange, campaign, onCampaignUpd
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Edit Campaign</DialogTitle>
+          <DialogTitle>Edit Drive / Fund</DialogTitle>
           <DialogDescription>
-            Update campaign details and settings
+            Update details and settings
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="edit-name">Campaign Name *</Label>
+            <Label htmlFor="edit-name">Name *</Label>
             <Input
               id="edit-name"
               value={name}
@@ -131,7 +131,7 @@ export function EditCampaignDialog({ open, onOpenChange, campaign, onCampaignUpd
               id="edit-description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Campaign description"
+              placeholder="Description"
               disabled={loading}
               rows={3}
             />
@@ -139,7 +139,7 @@ export function EditCampaignDialog({ open, onOpenChange, campaign, onCampaignUpd
 
           <div className="space-y-4 border rounded-md p-3 bg-muted/20">
             <div className="space-y-2">
-              <Label htmlFor="campaign_type">Campaign Type</Label>
+              <Label htmlFor="campaign_type">Type</Label>
               <Select value={campaignType} onValueChange={(v) => setCampaignType(v as "bucket" | "drive")}>
                 <SelectTrigger>
                   <SelectValue />

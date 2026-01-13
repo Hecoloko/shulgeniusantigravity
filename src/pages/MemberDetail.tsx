@@ -10,7 +10,7 @@ import { MemberProfileTab } from "@/components/members/detail/MemberProfileTab";
 import { MemberInvoicesTab } from "@/components/members/detail/MemberInvoicesTab";
 import { MemberPaymentsTab } from "@/components/members/detail/MemberPaymentsTab";
 import { MemberFamilyTab } from "@/components/members/detail/MemberFamilyTab";
-import { MemberSchedulesTab } from "@/components/members/detail/MemberSchedulesTab";
+import { MemberSubscriptionsTab } from "@/components/members/detail/MemberSubscriptionsTab";
 import { MemberPaymentMethodsTab } from "@/components/members/detail/MemberPaymentMethodsTab";
 import { BulkPaymentDialog } from "@/components/payments/BulkPaymentDialog";
 
@@ -257,7 +257,11 @@ const MemberDetail = () => {
             </TabsContent>
 
             <TabsContent value="subscriptions">
-              <MemberSchedulesTab memberId={member.id} shulId={member.shul_id} />
+              <MemberSubscriptionsTab
+                memberId={member.id}
+                memberEmail={member.email}
+                memberPhone={member.mobile || member.phone}
+              />
             </TabsContent>
 
             <TabsContent value="payment-methods">

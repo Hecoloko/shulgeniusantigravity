@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ShulSwitcher } from "@/components/ShulSwitcher";
 import { AdminNav } from "@/components/AdminNav";
 import { useShulContext } from "@/contexts/ShulContext";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const Dashboard = () => {
   const navigate = useNavigate();
@@ -74,7 +75,9 @@ const Dashboard = () => {
               <Users className="h-4 w-4 text-primary" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{stats?.memberCount || 0}</div>
+              <div className="text-2xl font-bold">
+                {stats ? stats.memberCount : <Skeleton className="h-8 w-16" />}
+              </div>
               <p className="text-xs text-muted-foreground mt-1">
                 {stats?.memberCount === 0 ? "No members yet" : "Click to view all"}
               </p>
@@ -93,7 +96,9 @@ const Dashboard = () => {
               <DollarSign className="h-4 w-4 text-primary" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{stats?.campaignCount || 0}</div>
+              <div className="text-2xl font-bold">
+                {stats ? stats.campaignCount : <Skeleton className="h-8 w-16" />}
+              </div>
               <p className="text-xs text-muted-foreground mt-1">
                 {stats?.campaignCount === 0 ? "Start your first campaign" : "Click to view all"}
               </p>
@@ -113,7 +118,7 @@ const Dashboard = () => {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">
-                ${(stats?.outstandingAmount || 0).toFixed(2)}
+                {stats ? `$${(stats.outstandingAmount || 0).toFixed(2)}` : <Skeleton className="h-8 w-24" />}
               </div>
               <p className="text-xs text-muted-foreground mt-1">
                 {stats?.outstandingAmount === 0 ? "All clear" : "Click to view invoices"}

@@ -106,14 +106,14 @@ export function CreateCampaignDialog({ open, onOpenChange, onCampaignCreated }: 
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Create New Campaign</DialogTitle>
+          <DialogTitle>Create New Drive / Fund</DialogTitle>
           <DialogDescription>
-            Create a fundraising campaign or ongoing allocation
+            Create a fundraising drive or ongoing fund
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="name">Campaign Name *</Label>
+            <Label htmlFor="name">Name *</Label>
             <Input
               id="name"
               value={name}
@@ -129,7 +129,7 @@ export function CreateCampaignDialog({ open, onOpenChange, onCampaignCreated }: 
               id="description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Campaign description"
+              placeholder="Description"
               disabled={loading}
               rows={2}
             />
@@ -137,14 +137,14 @@ export function CreateCampaignDialog({ open, onOpenChange, onCampaignCreated }: 
 
           <div className="space-y-4 border rounded-md p-3 bg-muted/20">
             <div className="space-y-2">
-              <Label htmlFor="campaign_type">Campaign Type</Label>
+              <Label htmlFor="campaign_type">Type</Label>
               <Select value={campaignType} onValueChange={(v) => setCampaignType(v as "bucket" | "drive")}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="bucket">
-                    <span className="font-medium">Bucket</span>
+                    <span className="font-medium">Fund (Bucket)</span>
                     <span className="block text-xs text-muted-foreground">Ongoing designation (Building Fund, Membership)</span>
                   </SelectItem>
                   <SelectItem value="drive">
@@ -221,7 +221,7 @@ export function CreateCampaignDialog({ open, onOpenChange, onCampaignCreated }: 
             </Button>
             <Button type="submit" disabled={loading} className="bg-gradient-primary">
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Create Campaign
+              Create
             </Button>
           </div>
         </form>

@@ -119,7 +119,7 @@ const App = () => (
             <Route path="login" element={<ShulAuthPage />} />
 
             <Route path="portal" element={<ShulMemberPortal />} />
-            <Route path="pay/:invoiceId" element={<ShulPayInvoicePage />} />
+            <Route path="pay/:token" element={<ShulPayInvoicePage />} />
           </Route>
 
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}

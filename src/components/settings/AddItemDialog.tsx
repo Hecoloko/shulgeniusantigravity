@@ -230,10 +230,10 @@ export function AddItemDialog({ open, onOpenChange, onItemSaved, editingItem }: 
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="campaign">Campaign (Optional)</Label>
+            <Label htmlFor="campaign">Drive / Fund (Optional)</Label>
             <Select value={campaignId || "none"} onValueChange={(value) => setCampaignId(value === "none" ? "" : value)}>
               <SelectTrigger>
-                <SelectValue placeholder="Select campaign" />
+                <SelectValue placeholder="Select drive or fund" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">No Campaign</SelectItem>

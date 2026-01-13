@@ -36,17 +36,30 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().split('T')[0]);
   const [processorAccounts, setProcessorAccounts] = useState<any[]>([]);
   const [selectedTab, setSelectedTab] = useState("manual");
-  const [recommendedProcessor, setRecommendedProcessor] = useState<RecommendedProcessor | null>(null);
   const [selectedProcessorId, setSelectedProcessorId] = useState<string>("");
+  const [recommendedProcessor, setRecommendedProcessor] = useState<RecommendedProcessor | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
 
   const cardknoxFormRef = useRef<CardknoxPaymentFormRef>(null);
 
   useEffect(() => {
+    checkAdminStatus();
     if (open && invoice) {
       fetchProcessorAccounts();
       fetchRecommendedProcessor();
+      setAmount(invoice.balance_due?.toString() || "");
     }
   }, [open, invoice]);
+
+  const checkAdminStatus = async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+      setIsAdmin(!!user);
+    } catch (e) {
+      console.error("Error checking admin status", e);
+    }
+  };
 
   const fetchRecommendedProcessor = async () => {
     if (!invoice) return;
@@ -96,17 +109,8 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
     }
   };
 
-  // Get the currently selected processor details
-  const getSelectedProcessor = () => {
-    if (selectedProcessorId) {
-      return processorAccounts.find(p => p.id === selectedProcessorId);
-    }
-    return null;
-  };
-
-  const selectedProcessor = getSelectedProcessor();
-  const stripeProcessor = processorAccounts.find(p => p.payment_processors?.processor_type === 'stripe');
   const cardknoxProcessors = processorAccounts.filter(p => p.payment_processors?.processor_type === 'cardknox');
+  const stripeProcessor = processorAccounts.find(p => p.payment_processors?.processor_type === 'stripe');
 
   const handleManualPayment = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -117,17 +121,9 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
       return;
     }
 
-    if (paymentAmount <= 0) {
-      toast.error("Please enter a valid payment amount");
-      return;
-    }
-
-    // Removed balance check to allow overpayments (donations)
-
     try {
       setLoading(true);
 
-      // Use Atomic RPC to process payment
       const { error } = await supabase.rpc('process_payment', {
         p_shul_id: invoice.shul_id,
         p_person_id: invoice.person_id,
@@ -141,12 +137,35 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
 
       if (error) throw error;
 
+      // Log Activity
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        await supabase.from('activity_logs').insert({
+          shul_id: invoice.shul_id,
+          type: 'payment',
+          status: 'completed',
+          person_id: invoice.person_id,
+          entity_type: 'payment',
+          entity_id: invoice.id,
+          description: `Recorded manual payment of $${paymentAmount.toFixed(2)} (${paymentMethod})`,
+          created_by: user?.id,
+          metadata: {
+            invoice_id: invoice.id,
+            amount: paymentAmount,
+            method: paymentMethod,
+            reference: referenceNumber
+          }
+        });
+      } catch (logErr) {
+        console.error("Log error:", logErr);
+      }
+
       toast.success("Payment recorded successfully");
       onOpenChange(false);
       onPaymentRecorded();
     } catch (error: any) {
       console.error('Error recording payment:', error);
-      toast.error(error.message || "Failed to record payment");
+      toast.error(error.message || error.details || error.hint || "Failed to record payment");
     } finally {
       setLoading(false);
     }
@@ -162,23 +181,21 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
         return;
       }
 
-      // Find Stripe processor account
-      const stripeProcessor = processorAccounts.find(p => p.payment_processors?.processor_type === 'stripe');
+      const stripeProcessorEl = processorAccounts.find(p => p.payment_processors?.processor_type === 'stripe');
 
-      if (!stripeProcessor) {
+      if (!stripeProcessorEl) {
         throw new Error('No Stripe processor configured. Please add one in Settings.');
       }
 
       const response = await supabase.functions.invoke('create-checkout-session', {
         body: {
           invoiceId: invoice.id,
-          processorAccountId: stripeProcessor.id
+          processorAccountId: stripeProcessorEl.id
         },
       });
 
       if (response.error) throw response.error;
 
-      // Redirect to Stripe Checkout
       if (response.data?.url) {
         window.location.href = response.data.url;
       } else {
@@ -202,7 +219,7 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
         </DialogHeader>
 
         {/* Processor Selection Info */}
-        {recommendedProcessor && recommendedProcessor.source !== 'none' && (
+        {recommendedProcessor && recommendedProcessor.source !== 'none' && isAdmin && (
           <Alert className="border-primary/30 bg-primary/5">
             <Info className="h-4 w-4 text-primary" />
             <AlertDescription className="text-sm">
@@ -217,7 +234,7 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
           </Alert>
         )}
 
-        {cardknoxProcessors.length > 1 && (
+        {cardknoxProcessors.length > 1 && isAdmin && (
           <div className="space-y-2">
             <Label>Payment Processor</Label>
             <Select value={selectedProcessorId} onValueChange={setSelectedProcessorId}>
@@ -244,22 +261,26 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
               <Banknote className="h-4 w-4" />
               Manual
             </TabsTrigger>
-            <TabsTrigger
-              value="stripe"
-              className="flex items-center gap-2"
-              disabled={!stripeProcessor}
-            >
-              <CreditCard className="h-4 w-4" />
-              Stripe
-            </TabsTrigger>
-            <TabsTrigger
-              value="cardknox"
-              className="flex items-center gap-2"
-              disabled={cardknoxProcessors.length === 0}
-            >
-              <CreditCard className="h-4 w-4" />
-              Cardknox
-            </TabsTrigger>
+            {isAdmin && (
+              <>
+                <TabsTrigger
+                  value="stripe"
+                  className="flex items-center gap-2"
+                  disabled={!stripeProcessor}
+                >
+                  <CreditCard className="h-4 w-4" />
+                  Stripe
+                </TabsTrigger>
+                <TabsTrigger
+                  value="cardknox"
+                  className="flex items-center gap-2"
+                  disabled={cardknoxProcessors.length === 0}
+                >
+                  <CreditCard className="h-4 w-4" />
+                  Sola
+                </TabsTrigger>
+              </>
+            )}
           </TabsList>
 
           <TabsContent value="manual">
@@ -330,7 +351,7 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
           </TabsContent>
 
           <TabsContent value="stripe">
-            {processorAccounts.find(p => p.payment_processors?.processor_type === 'stripe') ? (
+            {stripeProcessor ? (
               <div className="space-y-4 py-8">
                 <p className="text-center text-muted-foreground">
                   Online payment processing via Stripe
@@ -363,6 +384,11 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
           <TabsContent value="cardknox">
             {cardknoxProcessors.length > 0 ? (
               <div className="space-y-4 py-4">
+                <div className="bg-muted/30 p-3 rounded-md mb-2">
+                  <p className="text-sm text-muted-foreground text-center">
+                    Secure payment via Sola
+                  </p>
+                </div>
                 <CardknoxPaymentForm
                   ref={cardknoxFormRef}
                   processorAccountId={selectedProcessorId || cardknoxProcessors[0]?.id}
@@ -386,7 +412,6 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
 
                         const tokens = await cardknoxFormRef.current.getTokens();
 
-                        // Process payment
                         const { data, error } = await supabase.functions.invoke("process-cardknox-payment", {
                           body: {
                             invoice_id: invoice.id,

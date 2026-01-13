@@ -6,11 +6,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Search, Plus, Loader2, Users, Send, ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { Skeleton } from "@/components/ui/skeleton";
 import { AddMemberDialog } from "@/components/members/AddMemberDialog";
-import { MembersTable } from "@/components/members/MembersTable";
-import { SortConfig } from "@/components/members/MemberSortMenu"; // SortConfig type still needed for state type definition, or move it.
-// If MemberSortMenu is being deleted, we should move the type definition or redefine it. 
-// For now, I'll keep the import of the TYPE, but remove the component import.
+import { MembersTable, SortConfig } from "@/components/members/MembersTable";
+// import { MemberSortMenu } from "@/components/members/MemberSortMenu"; // Deleted
 import { MemberColumnsMenu, ColumnId } from "@/components/members/MemberColumnsMenu";
 import { BulkInviteDialog } from "@/components/members/BulkInviteDialog";
 
@@ -176,8 +175,24 @@ const Members = () => {
 
   if (loading && !members.length) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      <div className="min-h-screen bg-gradient-hero">
+        <main className="container mx-auto px-4 py-8">
+          <div className="mb-8 space-y-4">
+            <Skeleton className="h-10 w-1/3 mb-6" />
+            <div className="grid md:grid-cols-4 gap-4 mb-6">
+              <Skeleton className="h-32 w-full rounded-lg" />
+              <Skeleton className="h-32 w-full rounded-lg" />
+              <Skeleton className="h-32 w-full rounded-lg" />
+              <Skeleton className="h-32 w-full rounded-lg" />
+            </div>
+            <Skeleton className="h-24 w-full rounded-lg" />
+            <div className="space-y-4 mt-8">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <Skeleton key={i} className="h-16 w-full rounded-lg" />
+              ))}
+            </div>
+          </div>
+        </main>
       </div>
     );
   }

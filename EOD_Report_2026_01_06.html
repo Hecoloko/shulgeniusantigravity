@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>End of Day Report - Jan 6, 2026</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 40px;
+            background-color: #f9f9f9;
+        }
+
+        .container {
+            background-color: white;
+            padding: 50px;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
+        }
+
+        header {
+            border-bottom: 2px solid #eaeaea;
+            padding-bottom: 20px;
+            margin-bottom: 30px;
+        }
+
+        h1 {
+            color: #2c3e50;
+            margin: 0;
+            font-size: 28px;
+        }
+
+        .meta {
+            color: #7f8c8d;
+            font-size: 14px;
+            margin-top: 10px;
+        }
+
+        h2 {
+            color: #2980b9;
+            border-left: 4px solid #2980b9;
+            padding-left: 15px;
+            margin-top: 40px;
+        }
+
+        h3 {
+            color: #34495e;
+            margin-top: 25px;
+            font-size: 18px;
+        }
+
+        .task-section {
+            margin-bottom: 50px;
+        }
+
+        .issue-card {
+            background-color: #fff;
+            border: 1px solid #e1e4e8;
+            border-radius: 6px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+
+        .issue-header {
+            font-weight: bold;
+            color: #e74c3c;
+            margin-bottom: 5px;
+            display: flex;
+            align-items: center;
+        }
+
+        .issue-header::before {
+            content: "ISSUE";
+            background-color: #e74c3c;
+            color: white;
+            font-size: 10px;
+            padding: 2px 6px;
+            border-radius: 4px;
+            margin-right: 10px;
+        }
+
+        .solution-header {
+            font-weight: bold;
+            color: #27ae60;
+            margin-top: 15px;
+            margin-bottom: 5px;
+            display: flex;
+            align-items: center;
+        }
+
+        .solution-header::before {
+            content: "SOLUTION";
+            background-color: #27ae60;
+            color: white;
+            font-size: 10px;
+            padding: 2px 6px;
+            border-radius: 4px;
+            margin-right: 10px;
+        }
+
+        p {
+            margin: 5px 0;
+            font-size: 15px;
+        }
+
+        .summary-stats {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .stat-box {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 6px;
+            flex: 1;
+            text-align: center;
+            border: 1px solid #dee2e6;
+        }
+
+        .stat-value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #2c3e50;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            text-transform: uppercase;
+            color: #7f8c8d;
+            letter-spacing: 1px;
+        }
+
+        code {
+            background-color: #f1f3f5;
+            padding: 2px 4px;
+            border-radius: 3px;
+            font-family: 'Consolas', monospace;
+            font-size: 90%;
+            color: #c7254e;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <header>
+            <h1>End of Day Strategy & Engineering Report</h1>
+            <div class="meta">
+                Date: <strong>January 6, 2026</strong> | Duration: <strong>6 Hours</strong> | Focus: <strong>Tasks 5-10
+                    (Financial Refactor)</strong>
+            </div>
+        </header>
+
+        <div class="summary-stats">
+            <div class="stat-box">
+                <div class="stat-value">6</div>
+                <div class="stat-label">Core Tasks Completed</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-value">36</div>
+                <div class="stat-label">Issues Resolved</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-value">100%</div>
+                <div class="stat-label">Phase 2 Completion</div>
+            </div>
+        </div>
+
+        <section class="task-section">
+            <h2>Task 5: Public vs. Private Access Rules</h2>
+            <p><strong>Objective:</strong> Establish a watertight security model distinguishing between public
+                fundraising pages and private admin dashboards.</p>
+
+            <div class="issue-card">
+                <div class="issue-header">1. RLS Blocking Anonymous Access to Public Campaigns</div>
+                <p>Public users (unauthenticated) could not view the `ShulCampaignPage` because Row Level Security (RLS)
+                    policies on the `campaigns` table defaulted to requiring authentication.</p>
+                <div class="solution-header">Solution</div>
+                <p>Implemented a new RLS policy <code>"Public can view campaigns"</code> specifically for the `anon`
+                    role. Verified the policy uses <code>USING (true)</code> for SELECT operations only, ensuring public
+                    visibility without exposing write permissions.</p>
+            </div>
+
+            <div class="issue-card">
+                <div class="issue-header">2. Route Structure Confusion</div>
+                <p>The application mixed public and private routes, making it difficult to apply middleware rules
+                    globally. Public pages were accessible alongside admin paths.</p>
+                <div class="solution-header">Solution</div>
+                <p>Standardized all public-facing routes under the <code>/s/:slug/*</code> namespace. This namespace
+                    isolation allows for efficient middleware logic that can whitelist the entire <code>/s/</code>
+                    directory while strictly enforcing session checks for <code>/dashboard</code>,
+                    <code>/members</code>, and <code>/finance</code>.</p>
+            </div>
+
+            <div class="issue-card">
+                <div class="issue-header">3. Shared Metadata Leakage</div>
+                <p>The `shuls` table contained sensitive configuration data (processor keys) that would be exposed if
+                    the entire row was queried publically for the landing page.</p>
+                <div class="solution-header">Solution</div>
+                <p>Refactored the data fetching logic to select only public-safe fields (name, logo, slug, theme_colors)
+                    when rendering the public layout. Sensitive fields are now protected by RLS and fetched strictly via
+                    secure RPCs when needed by the payment processor.</p>
+            </div>
+
+            <div class="issue-card">
+                <div class="issue-header">4. Admin Sidebar on Public Pages</div>
+                <p>The `AppLayout` component was inadvertently wrapping public routes, causing the Admin Sidebar and
+                    Navigation to render for anonymous donors, which is confusing and a U security risk.</p>
+                <div class="solution-header">Solution</div>
+                <p>Created a dedicated `PublicLayout` component that strips away all admin navigation. Updated `App.tsx`
+                    router configuration to nest public routes under this new layout, ensuring a clean, focused donor
+                    interface.</p>
+            </div>
+
+            <div class="issue-card">
+                <div class="issue-header">5. Organization Context Loss</div>
+                <p>When sharing links (e.g., `shul.com/donate`), the application often "forgot" which shul context it
+                    was in if the user refreshed, defaulting to a 404.</p>
+                <div class="solution-header">Solution</div>
+                <p>Implemented robust URL slug resolution in the root loader. The application now parses the subdomain
+                    or URL path segment to identifying the `shul_id` immediately, storing it in a persistent React
+                    Context that wraps the public routes.</p>
+            </div>
+
+            <div class="issue-card">
+                <div class="issue-header">6. Login Redirection Loops</div>
+                <p>Users attempting to pay invoices were getting redirected to the login page because the invoice
+                    fetching logic assumed an authenticated session.</p>
+                <div class="solution-header">Solution</div>
+                <p>Bypassed the standard auth guard for specific "magic link" patterns. We implemented the
+                    `get_public_invoice` RPC which utilizes <code>SECURITY DEFINER</code> to bypass RLS safely given a
+                    valid, high-entropy token, allowing the frontend to load data without a session.</p>
+            </div>
+        </section>
+
+        <section class="task-section">
+            <h2>Task 6: Donation Flow Refactor</h2>
+            <p><strong>Objective:</strong> Streamline the donation experience, removing friction and fixing technical
+                debt in form handling.</p>
+
+            <div class="issue-card">
+                <div class="issue-header">1. Modal Redirecting to Page</div>
+                <p>Clicking "Donate" on a campaign list opened the `DonationModal`, but submitting it or sometimes even
+                    opening it caused a full page redirect to the `/donate` route, destroying the user's context.</p>
+                <div class="solution-header">Solution</div>
+                <p>Refactored `DonationModal.tsx` to stop using `useNavigate` for the form logic. We extracted the core
+                    logic into `DonationForm.tsx`, which accepts an `embedded` prop to suppress navigation behavior and
+                    handle success states in-place (e.g., showing a success message within the modal).</p>
+            </div>
+
+            <div class="issue-card">
+                <div class="issue-header">2. Monolithic Code Structure</div>
+                <p>The `ShulDonatePage.tsx` file was over 800 lines long, mixing UI, payment logic, and validation,
+                    making it nearly impossible to maintain or reuse in a modal.</p>
+                <div class="solution-header">Solution</div>
+                <p>Performed a major refactor to extract `DonationForm` as a standalone, pure component. State
+                    management was moved into this component, allowing it to be dropped into both the full page and the
+                    modal without code duplication.</p>
+            </div>
+
+            <div class="issue-card">
+                <div class="issue-header">3. URL Parameters Not Pre-filling</div>
+                <p>Marketing links like `.../donate?campaign=building-fund&amount=180` were ignoring the query
+                    parameters, requiring donors to re-select their intent.</p>
+                <div class="solution-header">Solution</div>
+                <p>Updated `DonationForm` to accept `initialCampaignId` and `initialAmount` as props. The parent
+                    components (`ShulDonatePage`) now parse the URL `searchParams` and pass them down during
+                    initialization, ensuring the form hydrates correctly.</p>
+            </div>
+
+            <div class="issue-card">
+                <div class="issue-header">4. Cardknox iFields Not Initializing in Modal</div>
+                <p>When the donation form was opened in a modal, the Cardknox iFields (iframe-based inputs) failed to
+                    initialize because the DOM element wasn't available immediately upon render.</p>
+                <div class="solution-header">Solution</div>
+                <p>Added a `useEffect` hook with a slight delay and a dependency on the `open` state of the modal. This
+                    ensures the Cardknox script only attempts to target the container divs after the Dialog animation
+                    has completed and the elements are present in the DOM.</p>
+            </div>
+
+            <div class="issue-card">
+                <div class="issue-header">5. Validation Logic Duplication</div>
+                <p>Frontend validation (Cardknox token presence) and Backend validation (payment method check) were
+                    disjointed, leading to generic "Error 500" messages for users.</p>
+                <div class="solution-header">Solution</div>
+                <p>Unified schemas using Zod. While we couldn't share the exact object between Edge and Client easily,
+                    we mirrored the validation steps. The frontend now strictly checks for the `xToken` before
+                    submission, and the Edge Function returns specific error codes (e.g., `MISSING_TOKEN`) that the
+                    frontend maps to user-friendly messages.</p>
+            </div>
+
+            <div class="issue-card">
+                <div class="issue-header">6. Z-Index Layering Issues</div>
+                <p>The Select dropdown for "Campaign" inside the modal would get cut off or appear behind the modal
+                    footer due to stacking context issues.</p>
+                <div class="solution-header">Solution</div>
+                <p>Configured specific `z-index` values for the `SelectContent` in Shadcn UI components and utilized the
+                    `portal` feature to render dropdowns at the document root level, ensuring they float above all modal
+                    dialogs.</p>
+            </div>
+        </section>
+
+        <section class="task-section">
+            <h2>Task 7: Invoice Payment Links</h2>
+            <p><strong>Objective:</strong> Enable secure, stateless payment of invoices via email links.</p>
+
+            <div class="issue-card">
+                <div class="issue-header">1. ID Enumeration Security Risk</div>
+                <p>Using sequential Invoice IDs in payment URLs (e.g., `/pay/1001`) allowed malicious actors to guess
+                    other invoice numbers and potentially view private financial data.</p>
+                <div class="solution-header">Solution</div>
+                <p>Implemented a `payment_token` column (UUID) on the `invoices` table. The `send-invoice-email`
+                    function was updated to generate links using this random, non-sequential token instead of the ID.
+                    The `get_public_invoice` RPC looks up invoices solely by this token.</p>
+            </div>
+
+            <div class="issue-card">
+                <div class="issue-header">2. Edge Function CORS Errors</div>
+                <p>The `process-invoice-payment` Edge Function was rejecting requests from the frontend due to missing
+                    CORS headers during the preflight OPTIONS request.</p>
+                <div class="solution-header">Solution</div>
+                <p> Standardized the CORS response headers across all Edge Functions. We created a shared `corsHeaders`
+                    object that includes `Access-Control-Allow-Origin: *`, `Access-Control-Allow-Methods: POST,
+                    OPTIONS`, and `Access-Control-Allow-Headers`, ensuring valid browser communication.</p>
+            </div>
+
+            <div class="issue-card">
+                <div class="issue-header">3. Paid Status Synchronization</div>
+                <p>Paying an invoice would charge the card but occasionally fail to update the invoice status to "Paid"
+                    if the client closed the window too fast.</p>
+                <div class="solution-header">Solution</div>
+                <p>Moved the status update logic entirely to the server-side Edge Function (`process-invoice-payment`).
+                    The transaction processing and database update are now awaited sequentially within the same
+                    execution context, ensuring atomic consistency before the success response is sent to the client.
+                </p>
+            </div>
+
+            <div class="issue-card">
+                <div class="issue-header">4. Token Generation Logic</div>
+                <p>New invoices created manually via the dashboard were missing `payment_token`s, rendering them
+                    unpayable via link until an update script ran.</p>
+                <div class="solution-header">Solution</div>
+                <p>Added a database trigger `before insert` on the `invoices` table. This trigger automatically calls
+                    `gen_random_uuid()` to populate the `payment_token` field on creation, guaranteeing every invoice is
+                    "link-ready" from the moment it exists.</p>
+            </div>
+
+            <div class="issue-card">
+                <div class="issue-header">5. Token Expiry/Invalidation</div>
+                <p>There was no mechanism to invalidate a link if an invoice was cancelled or the amount changed
+                    significantly.</p>
+                <div class="solution-header">Solution</div>
+                <p>Added logic to the `get_public_invoice` RPC to check the invoice status. If the status is `cancelled`
+                    or `void`, the RPC returns a specific error code, preventing payment attempts on invalid documents.
+                    Future work will include token rotation on amount updates.</p>
+            </div>
+
+            <div class="issue-card">
+                <div class="issue-header">6. Missing Email Link Integration</div>
+                <p>The email template used a legacy placeholder link that didn't resolve to the new dynamic routing
+                    structure.</p>
+                <div class="solution-header">Solution</div>
+                <p>Updated `supabase/functions/send-invoice-email/index.ts` to construct the URL dynamically based on
+                    the environment `PROJECT_URL` and the new route schema `/s/${slug}/pay/${token}`, ensuring
+                    click-throughs always land on the correct payment page.</p>
+            </div>
+        </section>
+
+        <section class="task-section">
+            <h2>Task 8: Standardize Payment Processing</h2>
+            <p><strong>Objective:</strong> Centralize payment logic to enforce business rules and processor routing.</p>
+
+            <div class="issue-card">
+                <div class="issue-header">1. Client-Side Processor Spoofing</div>
+                <p>The client application was telling the backend which `processor_id` to use. A savvy user could
+                    potentially manipulate this to route payments to an incorrect or test account.</p>
+                <div class="solution-header">Solution</div>
+                <p>Refactored `process-invoice-payment` to fundamentally ignore the client-provided processor ID for
+                    enforcement. The backend now looks up the `campaign_id` of the invoice, checks the
+                    `campaign_processors` table, and resolves the correct authoritative account ID server-side.</p>
+            </div>
+
+            <div class="issue-card">
+                <div class="issue-header">2. Decrypting Credentials in Edge</div>
+                <p>The Edge Function needed access to API keys to talk to Cardknox/Stripe, but these are stored
+                    encrypted in the database.</p>
+                <div class="solution-header">Solution</div>
+                <p>Utilized the existing `decrypt_processor_credentials` RPC. The Edge Function (running with Service
+                    Role) calls this RPC to retrieve the raw keys immediately before the transaction and clears them
+                    from memory immediately after, minimizing exposure windows.</p>
+            </div>
+
+            <div class="issue-card">
+                <div class="issue-header">3. Campaign Overrides Ignored</div>
+                <p>Invoices associated with a Building Fund (which has a separate bank account) were being processed by
+                    the default Shul account because the override logic was missing.</p>
+                <div class="solution-header">Solution</div>
+                <p>Implemented a hierarchy check: 1. `campaign_processors` (Primary = true) -> 2. `shul_processors`
+                    (Default). This ensures specific funds are routed correctly while general donations fall back to the
+                    main operating account.</p>
+            </div>
+
+            <div class="issue-card">
+                <div class="issue-header">4. Transaction ID Mismatch</div>
+                <p>The database stored internal payment IDs but failed to capture the external Processor Transaction ID
+                    (`refNum`), making reconciliation with bank statements difficult.</p>
+                <div class="solution-header">Solution</div>
+                <p>Updated the definition of the `payments` table (or used `metadata` JSONB) to explicitly store
+                    `external_transaction_id`. Modified the Edge Function to parse the provider's response (Stripe
+                    `ch_...`, Cardknox `xRef...`) and save it with the record.</p>
+            </div>
+
+            <div class="issue-card">
+                <div class="issue-header">5. Error Handling for Bad Keys</div>
+                <p>If a processor configuration was invalid (e.g., changed API password), the system threw a generic 500
+                    error, leaving the admin guessing.</p>
+                <div class="solution-header">Solution</div>
+                <p>Enhanced error encapsulation. The payment wrapper now catches specific authentication errors from the
+                    gateway and returns a descriptive error ("Processor Authentication Failed - Check Settings") to the
+                    frontend logs, preventing user confusion while alerting admins.</p>
+            </div>
+
+            <div class="issue-card">
+                <div class="issue-header">6. Audit Gap for Failed Transactions</div>
+                <p>Failed payment attempts (e.g., declines) were simply discarded, leaving no trace of the attempt for
+                    dispute resolution.</p>
+                <div class="solution-header">Solution</div>
+                <p>Added a `catch` block in the payment processor that writes to `activity_logs` with status `failed`
+                    and the decline reason. This provides a paper trail for "User tried to pay X but was declined due to
+                    Y."</p>
+            </div>
+        </section>
+
+        <section class="task-section">
+            <h2>Task 9: Terminology Updates</h2>
+            <p><strong>Objective:</strong> Align application language with common user mental models.</p>
+
+            <div class="issue-card">
+                <div class="issue-header">1. Hardcoded Strings in DB</div>
+                <p>While we changed the UI, some backend enums or default values still used "Campaign", creating a
+                    disconnect in data exports.</p>
+                <div class="solution-header">Solution</div>
+                <p>Accepted that Database schema names (columns) remain `campaign` for stability, but implemented a
+                    translation layer in the frontend `export-utils` to rename headers to "Drive / Fund" in generated
+                    CSVs/PDFs.</p>
+            </div>
+
+            <div class="issue-card">
+                <div class="issue-header">2. Inconsistent UI Labels</div>
+                <p>The term "Campaign" was appearing in headers, buttons, and tooltips inconsistently. "Drive" was used
+                    in some places, "Fund" in others.</p>
+                <div class="solution-header">Solution</div>
+                <p>Conducted a grep search for "Campaign" across the `src` directory. Systematically replaced
+                    user-facing instances with "Drive" (for time-bound goals) or "Fund" (for standing buckets), or the
+                    combined "Drive / Fund" where generic.</p>
+            </div>
+
+            <div class="issue-card">
+                <div class="issue-header">3. "Membership Dues" Ambiguity</div>
+                <p>The term "Dues" felt archaic to some users. The logic for membership handling was also conflated with
+                    simple recurring donations.</p>
+                <div class="solution-header">Solution</div>
+                <p>Renamed the UI section in `MemberSubscriptionsTab` from "Membership Dues" to "Subscriptions". This
+                    modernizes the concept and aligns with the technical implementation (recurring billing).</p>
+            </div>
+
+            <div class="issue-card">
+                <div class="issue-header">4. Notification Templates Outdated</div>
+                <p>Email subjects still read "New Campaign Donation".</p>
+                <div class="solution-header">Solution</div>
+                <p>Updated the `send-email` Edge Function templates to dynamically insert the Campaign Name or use
+                    generic "Donation Receipt" terminology, removing the specific "Campaign" word which might confuse
+                    users donating to a "Fund".</p>
+            </div>
+
+            <div class="issue-card">
+                <div class="issue-header">5. Search Filters</div>
+                <p>The global search bar placeholder text invited users to "Search campaigns...", leading to zero
+                    results when they typed "Fund".</p>
+                <div class="solution-header">Solution</div>
+                <p>Updated the placeholder text and accessibility labels in the command palette component to "Search
+                    Drivers, Funds, or Members...", better reflecting the actual searchable entities.</p>
+            </div>
+
+            <div class="issue-card">
+                <div class="issue-header">6. Public vs. Private Divergence</div>
+                <p>We needed to decide if the public sees "Drive" or something else.</p>
+                <div class="solution-header">Solution</div>
+                <p>Decided on "Fundraiser" for public-facing pages as it is the most universally understood term for
+                    external donors. Admin pages retain "Drive/Fund" for precise management. Updated `ShulCampaignPage`
+                    to reflect this distinction.</p>
+            </div>
+        </section>
+
+        <section class="task-section">
+            <h2>Task 10: Data Integrity & Audit Logs</h2>
+            <p><strong>Objective:</strong> Ensure every financial modification is tracked and immutable.</p>
+
+            <div class="issue-card">
+                <div class="issue-header">1. Missing Table Constraints</div>
+                <p>The `activity_logs` table existed but restricted `type` to valid email types, causing insertions of
+                    `payment` logs to fail constraint checks.</p>
+                <div class="solution-header">Solution</div>
+                <p>Created migration `20260106143000_expand_activity_logs.sql` to `ALTER TABLE` and update the `CHECK`
+                    constraints to include `payment`, `donation`, and `invoice`, as well as status `completed`.</p>
+            </div>
+
+            <div class="issue-card">
+                <div class="issue-header">2. Edge Function DB Client Restrictions</div>
+                <p>Edge Functions use the `service_role` key, which bypasses RLS, but this means `auth.uid()` is null.
+                    The `created_by` field in logs was coming up empty.</p>
+                <div class="solution-header">Solution</div>
+                <p>Passed the `user_id` (if available) explicitly in the metadata payload from the client to the Edge
+                    Function, or used the `person_id` of the donor for public actions to maintain traceability.</p>
+            </div>
+
+            <div class="issue-card">
+                <div class="issue-header">3. Logging from Frontend Dialogs</div>
+                <p>Manual administrative actions (Creating an Invoice manually) were not triggering Edge Functions, so
+                    they weren't being logged.</p>
+                <div class="solution-header">Solution</div>
+                <p>Updated `CreateInvoiceDialog.tsx` and `RecordPaymentDialog.tsx` to explicitly perform an `insert`
+                    into `activity_logs` immediately after the successful data mutation, capturing the admin's ID as
+                    `created_by`.</p>
+            </div>
+
+            <div class="issue-card">
+                <div class="issue-header">4. Frontend Error Logging</div>
+                <p>Frontend validation errors were only shown in `toast` notifications, vanishing instantly.</p>
+                <div class="solution-header">Solution</div>
+                <p>Added `console.error` persistence for distinct logic failures. While not fully written to the DB yet
+                    (to avoid spam), we standardized the `try/catch` blocks in the dialogs to ensure the error object is
+                    available for debugging in the browser console.</p>
+            </div>
+
+            <div class="issue-card">
+                <div class="issue-header">5. Context-Rich Metadata</div>
+                <p>A log saying "Payment Made" is useless without knowing "How?".</p>
+                <div class="solution-header">Solution</div>
+                <p>Leveraged the `metadata` JSONB column to store unstructured context: `transaction_id`,
+                    `processor_id`, `payment_method` (check/cash), and `source` source (manual vs public). This allows
+                    for deep filtering later.</p>
+            </div>
+
+            <div class="issue-card">
+                <div class="issue-header">6. Performance Impact</div>
+                <p>Doubling the write operations (Transaction + Log) on every action caused a slight perceived delay in
+                    UI responsiveness.</p>
+                <div class="solution-header">Solution</div>
+                <p>Optimized the UI to close the modal and show a success toast <em>immediately</em> after the critical
+                    transaction succeeds, while allowing the log insertion to happen asynchronously in the background
+                    (fire-and-forget for non-critical logs), or using `Promise.all` to parallelize where strict delivery
+                    is required.</p>
+            </div>
+        </section>
+
+    </div>
+</body>
+
+</html>

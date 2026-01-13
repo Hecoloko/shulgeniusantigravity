@@ -1,8 +1,5 @@
-import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
-import { Resend } from "https://esm.sh/resend@2.0.0";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-
-const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -23,6 +20,15 @@ const handler = async (req: Request): Promise<Response> => {
   try {
     const { invoiceId, emailType, customMessage }: InvoiceEmailRequest = await req.json();
 
+    const resendApiKey = Deno.env.get("RESEND_API_KEY");
+    if (!resendApiKey) {
+      console.error("RESEND_API_KEY is not set");
+      return new Response(
+        JSON.stringify({ error: "Configuration Error: RESEND_API_KEY is missing" }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     if (!invoiceId || !emailType) {
       return new Response(
         JSON.stringify({ error: "Missing required fields: invoiceId and emailType" }),
@@ -30,8 +36,18 @@ const handler = async (req: Request): Promise<Response> => {
       );
     }
 
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    // Explicitly check Supabase keys
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+
+    if (!supabaseUrl || !supabaseServiceKey) {
+      console.error("Supabase configuration missing");
+      return new Response(
+        JSON.stringify({ error: "Configuration Error: SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is missing" }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
     // Fetch invoice with related data including shul slug for payment URL
@@ -64,12 +80,65 @@ const handler = async (req: Request): Promise<Response> => {
       .eq("id", invoiceId)
       .single();
 
+
     if (invoiceError || !invoice) {
       console.error("Error fetching invoice:", invoiceError);
       return new Response(
         JSON.stringify({ error: "Invoice not found" }),
         { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
+    }
+
+    // SECURITY PATCH: Verify ownership or admin status
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader) {
+      return new Response(
+        JSON.stringify({ error: "Missing Authorization header" }),
+        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const token = authHeader.replace("Bearer ", "");
+    const { data: { user }, error: userError } = await supabase.auth.getUser(token);
+
+    if (userError || !user) {
+      return new Response(
+        JSON.stringify({ error: "Invalid authentication token" }),
+        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // Check if user is owner
+    const isOwner = invoice.person_id === user.id;
+
+    if (!isOwner) {
+      // Not owner, check if admin
+      const { data: userRoles, error: rolesError } = await supabase
+        .from("user_roles")
+        .select("role, shul_id")
+        .eq("user_id", user.id);
+
+      if (rolesError) {
+        console.error("Error fetching user roles:", rolesError);
+        return new Response(
+          JSON.stringify({ error: "Error verifying permissions" }),
+          { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      const isPlatformAdmin = userRoles?.some(r => r.role === "platform_admin");
+      const isShulAdmin = userRoles?.some(r =>
+        (r.role === "shul_admin" || r.role === "super_admin") &&
+        r.shul_id === invoice.shul_id
+      );
+
+      if (!isPlatformAdmin && !isShulAdmin) {
+        console.error(`Unauthorized attempt by user ${user.id} to send invoice ${invoiceId}`);
+        return new Response(
+          JSON.stringify({ error: "Unauthorized: You do not have permission to access this invoice" }),
+          { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
     }
 
     const memberEmail = invoice.people?.email;
@@ -97,18 +166,27 @@ const handler = async (req: Request): Promise<Response> => {
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
-    
+
     // Check if subdomain routing is enabled
     const isSubdomainEnabled = Deno.env.get("USE_SUBDOMAIN_ROUTING") === 'true';
     let paymentUrl: string;
-    
+
+    // REQUIREMENT: Use secure token instead of ID
+    const invToken = invoice.payment_token;
+    if (!invToken) {
+      return new Response(
+        JSON.stringify({ error: "Invoice is missing payment token" }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     if (isSubdomainEnabled) {
-      // Subdomain routing: {slug}.{baseUrl}/pay/{invoiceId}
+      // Subdomain routing: {slug}.{baseUrl}/pay/{token}
       const baseUrl = projectUrl.replace(/^https?:\/\//, '');
-      paymentUrl = `https://${shulSlug}.${baseUrl}/pay/${invoiceId}`;
+      paymentUrl = `https://${shulSlug}.${baseUrl}/pay/${invToken}`;
     } else {
-      // Path-based routing: {projectUrl}/s/{slug}/pay/{invoiceId}
-      paymentUrl = `${projectUrl}/s/${shulSlug}/pay/${invoiceId}`;
+      // Path-based routing: {projectUrl}/s/${slug}/pay/{token}
+      paymentUrl = `${projectUrl}/s/${shulSlug}/pay/${invToken}`;
     }
 
     // Build line items HTML
@@ -228,14 +306,28 @@ const handler = async (req: Request): Promise<Response> => {
 
     console.log(`Sending ${emailType} email for invoice ${invoiceNumber} to:`, memberEmail);
 
-    const emailResponse = await resend.emails.send({
-      from: `${shulName} <noreply@notifications.primeairupstate.com>`,
-      to: [memberEmail],
-      subject: emailSubject,
-      html: emailHtml,
+    // Direct fetch to Resend API
+    const emailRes = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${resendApiKey}`
+      },
+      body: JSON.stringify({
+        from: `${shulName} <noreply@notifications.primeairupstate.com>`,
+        to: [memberEmail],
+        subject: emailSubject,
+        html: emailHtml,
+      })
     });
 
-    console.log("Email sent successfully:", emailResponse);
+    const emailData = await emailRes.json();
+
+    if (!emailRes.ok) {
+      throw new Error(`Resend API Error: ${JSON.stringify(emailData)}`);
+    }
+
+    console.log("Email sent successfully:", emailData);
 
     // Log the activity
     try {
@@ -253,7 +345,7 @@ const handler = async (req: Request): Promise<Response> => {
           email_type: emailType,
           invoice_number: invoiceNumber,
           amount: balanceDue,
-          resend_id: emailResponse?.data?.id
+          resend_id: emailData?.id
         }
       });
     } catch (logError) {
@@ -262,14 +354,14 @@ const handler = async (req: Request): Promise<Response> => {
     }
 
     return new Response(
-      JSON.stringify({ 
+      JSON.stringify({
         success: true,
         message: `${emailType} email sent successfully`,
-        emailResponse
+        emailResponse: { data: emailData }
       }),
-      { 
-        status: 200, 
-        headers: { ...corsHeaders, "Content-Type": "application/json" } 
+      {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json" }
       }
     );
   } catch (error: unknown) {

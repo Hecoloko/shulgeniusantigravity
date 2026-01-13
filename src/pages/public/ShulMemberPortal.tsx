@@ -20,7 +20,7 @@ interface ShulContext {
 export default function ShulMemberPortal() {
   const { shul } = useOutletContext<ShulContext>();
   const navigate = useNavigate();
-  
+
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
   const [member, setMember] = useState<any>(null);
@@ -32,9 +32,9 @@ export default function ShulMemberPortal() {
 
   useEffect(() => {
     if (!shul?.id || !shul?.slug) return;
-    
+
     checkAuthAndFetchData();
-    
+
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_OUT' || !session) {
         navigate(`/s/${shul.slug}/login`);
@@ -47,34 +47,34 @@ export default function ShulMemberPortal() {
   const checkAuthAndFetchData = async () => {
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      
+
       if (!session) {
         navigate(`/s/${shul.slug}/login`);
         return;
       }
-      
+
       setUser(session.user);
-      
+
       // Check user roles - admins are automatically members
       const { data: rolesData } = await supabase
         .from('user_roles')
         .select('role')
         .eq('user_id', session.user.id)
         .eq('shul_id', shul.id);
-      
+
       const userRoles = rolesData?.map(r => r.role) || [];
       const hasAdminRole = userRoles.includes('shul_admin') || userRoles.includes('super_admin');
       setIsAdmin(hasAdminRole);
-      
+
       // First try to find person via user record (for admins created via signup)
       const { data: userData } = await supabase
         .from('users')
         .select('person_id')
         .eq('id', session.user.id)
         .single();
-      
+
       let personData = null;
-      
+
       if (userData?.person_id) {
         // User has a linked person record
         const { data } = await supabase
@@ -84,7 +84,7 @@ export default function ShulMemberPortal() {
           .single();
         personData = data;
       }
-      
+
       // Fallback: find by email (for legacy members)
       if (!personData) {
         const { data } = await supabase
@@ -114,7 +114,7 @@ export default function ShulMemberPortal() {
           .eq('person_id', personData.id)
           .order('invoice_date', { ascending: false })
           .limit(50);
-        
+
         setInvoices(invoicesData || []);
 
         // Fetch member's payments
@@ -124,7 +124,7 @@ export default function ShulMemberPortal() {
           .eq('person_id', personData.id)
           .order('payment_date', { ascending: false })
           .limit(50);
-        
+
         setPayments(paymentsData || []);
 
         // Fetch member's subscriptions
@@ -133,7 +133,7 @@ export default function ShulMemberPortal() {
           .select('*, campaigns(name)')
           .eq('person_id', personData.id)
           .order('created_at', { ascending: false });
-        
+
         setSubscriptions(subscriptionsData || []);
 
         // Fetch member's payment methods
@@ -142,7 +142,7 @@ export default function ShulMemberPortal() {
           .select('*, processor:processor_accounts(account_name)')
           .eq('person_id', personData.id)
           .order('is_default', { ascending: false });
-        
+
         setPaymentMethods(paymentMethodsData || []);
       }
 
@@ -204,7 +204,7 @@ export default function ShulMemberPortal() {
       <div className="container mx-auto px-4 py-12 text-center">
         <h1 className="text-2xl font-bold mb-4">Account Not Linked</h1>
         <p className="text-muted-foreground mb-6">
-          Your account is not linked to a member record at {shul.name}. 
+          Your account is not linked to a member record at {shul.name}.
           Please contact the shul office for assistance.
         </p>
         <Button onClick={handleSignOut} variant="outline">
@@ -232,14 +232,14 @@ export default function ShulMemberPortal() {
             {(member.balance || 0) < 0 && <span className="text-xs font-normal ml-1">(Credit)</span>}
           </p>
         </div>
-        
+
         <div className="bg-card/50 border border-border/50 rounded-lg p-4">
           <p className="text-xs text-muted-foreground mb-1">Open Invoices</p>
           <p className="text-xl font-semibold text-foreground">
             {invoices.filter(i => i.status !== 'paid' && i.status !== 'cancelled').length}
           </p>
         </div>
-        
+
         <div className="bg-card/50 border border-border/50 rounded-lg p-4">
           <p className="text-xs text-muted-foreground mb-1">Active Subscriptions</p>
           <p className="text-xl font-semibold text-foreground">
@@ -402,7 +402,7 @@ export default function ShulMemberPortal() {
                           <TableCell className="text-sm py-2">${(sub.amount || 0).toFixed(2)}</TableCell>
                           <TableCell className="capitalize text-sm py-2">{sub.frequency}</TableCell>
                           <TableCell className="text-sm py-2">
-                            {sub.next_billing_date 
+                            {sub.next_billing_date
                               ? format(new Date(sub.next_billing_date), 'MMM d, yyyy')
                               : '-'}
                           </TableCell>
@@ -445,7 +445,9 @@ export default function ShulMemberPortal() {
                     <TableBody>
                       {paymentMethods.map((method) => (
                         <TableRow key={method.id} className="border-border/30">
-                          <TableCell className="font-medium capitalize text-sm py-2">{method.brand || 'Card'}</TableCell>
+                          <TableCell className="font-medium capitalize text-sm py-2">
+                            {method.label && method.label.trim() !== '' ? method.label : (method.brand || 'Card')}
+                          </TableCell>
                           <TableCell className="font-mono text-sm py-2">•••• {method.last4}</TableCell>
                           <TableCell className="text-sm py-2">
                             {method.exp_month && method.exp_year
@@ -509,6 +511,6 @@ export default function ShulMemberPortal() {
           </div>
         </TabsContent>
       </Tabs>
-    </div>
+    </div >
   );
 }

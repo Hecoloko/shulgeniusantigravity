@@ -42,17 +42,17 @@ export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated, pres
       fetchMembers();
       fetchItems();
       fetchCampaigns();
-      // Set default due date to 30 days from now
       const defaultDue = new Date();
       defaultDue.setDate(defaultDue.getDate() + 30);
       setDueDate(defaultDue.toISOString().split('T')[0]);
-
-      // Set preselected member if provided
-      if (preselectedMemberId) {
-        setSelectedMember(preselectedMemberId);
-      }
     }
-  }, [open, preselectedMemberId]);
+  }, [open]);
+
+  useEffect(() => {
+    if (open && preselectedMemberId && members.length > 0) {
+      setSelectedMember(preselectedMemberId);
+    }
+  }, [open, preselectedMemberId, members]);
 
   const fetchMembers = async () => {
     try {
@@ -245,6 +245,27 @@ export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated, pres
         }
       } else {
         toast.success("Invoice created successfully");
+      }
+
+      // Log Activity
+      try {
+        await supabase.from('activity_logs').insert({
+          shul_id: userData.shul_id,
+          type: 'invoice',
+          status: 'sent',
+          person_id: selectedMember,
+          entity_type: 'invoice',
+          entity_id: invoice.id,
+          message: `Created Invoice #${invoice.invoice_number} for $${total.toFixed(2)}`,
+          created_by: user.id,
+          metadata: {
+            invoice_number: invoiceNumber,
+            amount: total,
+            campaign_id: selectedCampaign
+          }
+        });
+      } catch (logErr) {
+        console.error("Log error:", logErr);
       }
 
       // Reset form

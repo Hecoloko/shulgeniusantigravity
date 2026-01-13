@@ -95,7 +95,21 @@ export function AddScheduleDialog({ open, onOpenChange, memberId, shulId, onSche
             onOpenChange(false);
         } catch (error: any) {
             console.error('Error creating schedule:', error);
-            toast.error(error.message || "Failed to create schedule");
+
+            let errorMessage = error.message || "Failed to create schedule";
+            // Check for Supabase FunctionsHttpError body
+            if ('context' in error && typeof (error as any).context.json === 'function') {
+                try {
+                    const errorBody = await (error as any).context.json();
+                    console.error("Schedule Error Body:", errorBody);
+                    if (errorBody.details) errorMessage = `Error: ${errorBody.details}`;
+                    else if (errorBody.error) errorMessage = errorBody.error;
+                } catch (e) {
+                    console.error("Failed to parse error body:", e);
+                }
+            }
+
+            toast.error(errorMessage);
         } finally {
             setLoading(false);
         }

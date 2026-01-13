@@ -53,17 +53,17 @@ export function AddSubscriptionDialog({ open, onOpenChange, memberId, onSubscrip
   const [subscriptionType, setSubscriptionType] = useState("recurring");
   const [billingType, setBillingType] = useState("invoiced");
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState("");
-  
+
   // Recurring options
   const [frequency, setFrequency] = useState("monthly");
   const [duration, setDuration] = useState("indefinitely");
   const [customDuration, setCustomDuration] = useState("12");
-  
+
   // Installment options
   const [installmentCount, setInstallmentCount] = useState("3");
   const [customInstallments, setCustomInstallments] = useState("6");
   const [installmentFrequency, setInstallmentFrequency] = useState("monthly");
-  
+
   const [startDate, setStartDate] = useState("");
 
   useEffect(() => {
@@ -94,14 +94,15 @@ export function AddSubscriptionDialog({ open, onOpenChange, memberId, onSubscrip
   const fetchPaymentMethods = async () => {
     try {
       const { data, error } = await supabase
-        .from('payment_methods')
-        .select('id, brand, last4, cardholder_name, is_default')
+        .from('sola_payment_methods')
+        .select('id, brand, last4, label, cardholder_name, sola_payment_method_id, is_default')
         .eq('person_id', memberId)
+        .eq('status', 'active')
         .order('is_default', { ascending: false });
 
       if (error) throw error;
       setPaymentMethods(data || []);
-      
+
       // Auto-select default payment method
       const defaultMethod = (data || []).find(m => m.is_default);
       if (defaultMethod) {
@@ -144,15 +145,15 @@ export function AddSubscriptionDialog({ open, onOpenChange, memberId, onSubscrip
 
   const getPaymentPerInstallment = () => {
     if (!amount) return "0.00";
-    const numInstallments = installmentCount === "custom" 
-      ? parseInt(customInstallments) || 1 
+    const numInstallments = installmentCount === "custom"
+      ? parseInt(customInstallments) || 1
       : parseInt(installmentCount);
     return (parseFloat(amount) / numInstallments).toFixed(2);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (!selectedCampaign || !subscriptionName || !amount || parseFloat(amount) <= 0) {
       toast.error("Please fill in all required fields");
       return;
@@ -178,14 +179,16 @@ export function AddSubscriptionDialog({ open, onOpenChange, memberId, onSubscrip
       if (!userData?.shul_id) throw new Error("No shul associated with user");
 
       const actualFrequency = subscriptionType === 'installments' ? installmentFrequency : frequency;
-      const durationMonths = subscriptionType === 'recurring' 
+      const durationMonths = subscriptionType === 'recurring'
         ? (duration === 'indefinitely' ? null : (duration === 'custom' ? parseInt(customDuration) : parseInt(duration)))
         : null;
       const numInstallments = subscriptionType === 'installments'
         ? (installmentCount === 'custom' ? parseInt(customInstallments) : parseInt(installmentCount))
         : null;
 
-      const { error } = await supabase
+      const selectedMethodDetails = paymentMethods.find(m => m.id === selectedPaymentMethod);
+
+      const { data: newSub, error } = await supabase
         .from('subscriptions')
         .insert({
           shul_id: userData.shul_id,
@@ -202,22 +205,41 @@ export function AddSubscriptionDialog({ open, onOpenChange, memberId, onSubscrip
           total_amount: numInstallments ? parseFloat(amount) : null,
           type: subscriptionType,
           billing_type: billingType,
-          payment_method_id: billingType === 'recurring_cc' ? selectedPaymentMethod : null,
+          payment_method_id: null, // Avoid FK violation (using Sola/Cardknox)
           status: 'active',
           metadata: {
             subscription_type: subscriptionType,
             duration: duration,
             custom_duration: customDuration,
+            saved_card: billingType === 'recurring_cc' && selectedMethodDetails ? {
+              token: selectedMethodDetails.sola_payment_method_id,
+              brand: selectedMethodDetails.brand,
+              last4: selectedMethodDetails.last4,
+              cardholder_name: selectedMethodDetails.cardholder_name
+            } : null
           }
-        });
+        }).select('id').single(); // Select the ID of the newly inserted subscription
 
       if (error) throw error;
 
+      // Trigger invoice generation (will only generate if start_date <= today)
+      // We use the Edge Function because it handles both Invoice generation AND Payment Processing
+      if (new Date(startDate) <= new Date()) {
+        try {
+          await supabase.functions.invoke('process-recurring-billing', {
+            body: { subscription_id: newSub.id }
+          });
+          toast.success("Processed initial billing");
+        } catch (genError) {
+          console.error("Error generating initial invoice:", genError);
+          // Don't block success - background process will pick it up
+        }
+      }
       toast.success("Subscription added successfully");
-      
+
       // Reset form
       setSelectedCampaign("");
-      setSubscriptionName("");
+      setSubscriptionName(""); // Will be auto-set when campaign is selected
       setAmount("");
       setSubscriptionType("recurring");
       setBillingType("invoiced");
@@ -225,7 +247,7 @@ export function AddSubscriptionDialog({ open, onOpenChange, memberId, onSubscrip
       setFrequency("monthly");
       setDuration("indefinitely");
       setInstallmentCount("3");
-      
+
       onOpenChange(false);
       onSubscriptionAdded();
     } catch (error: any) {
@@ -238,7 +260,7 @@ export function AddSubscriptionDialog({ open, onOpenChange, memberId, onSubscrip
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Add Subscription</DialogTitle>
           <DialogDescription>
@@ -248,7 +270,11 @@ export function AddSubscriptionDialog({ open, onOpenChange, memberId, onSubscrip
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="campaign">Campaign *</Label>
-            <Select value={selectedCampaign} onValueChange={setSelectedCampaign}>
+            <Select value={selectedCampaign} onValueChange={(val) => {
+              setSelectedCampaign(val);
+              const campaign = campaigns.find(c => c.id === val);
+              if (campaign) setSubscriptionName(campaign.name);
+            }}>
               <SelectTrigger>
                 <SelectValue placeholder="Select campaign" />
               </SelectTrigger>
@@ -262,16 +288,7 @@ export function AddSubscriptionDialog({ open, onOpenChange, memberId, onSubscrip
             </Select>
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="subscription_name">Subscription Name *</Label>
-            <Input
-              id="subscription_name"
-              value={subscriptionName}
-              onChange={(e) => setSubscriptionName(e.target.value)}
-              placeholder="e.g., Annual Membership, Building Fund Pledge"
-              disabled={loading}
-            />
-          </div>
+
 
           <div className="space-y-2">
             <Label htmlFor="amount">Total Amount *</Label>
@@ -331,8 +348,8 @@ export function AddSubscriptionDialog({ open, onOpenChange, memberId, onSubscrip
               ))}
             </div>
             <p className="text-xs text-muted-foreground">
-              {billingType === 'recurring_cc' 
-                ? 'Card will be charged automatically on billing date' 
+              {billingType === 'recurring_cc'
+                ? 'Card will be charged automatically on billing date'
                 : 'Invoice will be generated for manual payment'}
             </p>
           </div>
@@ -350,7 +367,7 @@ export function AddSubscriptionDialog({ open, onOpenChange, memberId, onSubscrip
                     {paymentMethods.map(method => (
                       <SelectItem key={method.id} value={method.id}>
                         {method.brand?.toUpperCase()} •••• {method.last4}
-                        {method.cardholder_name && ` - ${method.cardholder_name}`}
+                        {method.cardholder_name ? ` - ${method.cardholder_name}` : (method.label && ` - ${method.label}`)}
                         {method.is_default && ' (Default)'}
                       </SelectItem>
                     ))}

@@ -84,7 +84,8 @@ const Invoices = () => {
 
   const fetchSubscriptions = async () => {
     try {
-      const { data, error } = await supabase
+      // Fetch Legacy/Stripe Subscriptions
+      const { data: legacySubs, error: legacyError } = await supabase
         .from('subscriptions')
         .select(`
           *,
@@ -94,10 +95,42 @@ const Invoices = () => {
         .eq('shul_id', activeShulId)
         .order('created_at', { ascending: false });
 
-      if (error) throw error;
-      setSubscriptions(data || []);
+      if (legacyError) throw legacyError;
+
+      // Fetch Sola Schedules
+      const { data: solaSubs, error: solaError } = await supabase
+        .from('sola_schedules')
+        .select(`
+          *,
+          people:person_id (first_name, last_name, email)
+        `)
+        .eq('shul_id', activeShulId)
+        .order('created_at', { ascending: false });
+
+      if (solaError) throw solaError;
+
+      // Map Sola to common format
+      const formattedSola = (solaSubs || []).map(sub => ({
+        id: sub.id,
+        people: sub.people,
+        campaign: null,
+        subscription_name: sub.description || "Sola Recurring",
+        amount: sub.amount,
+        frequency: sub.interval_type,
+        status: sub.status,
+        created_at: sub.created_at,
+        source: 'sola'
+      }));
+
+      // Merge and Sort
+      const allSubs = [...(legacySubs || []), ...formattedSola].sort((a, b) =>
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      );
+
+      setSubscriptions(allSubs);
     } catch (error: any) {
       console.error('Error fetching subscriptions:', error);
+      toast.error('Failed to load subscriptions');
     }
   };
 
@@ -167,14 +200,15 @@ const Invoices = () => {
         .from('invoice_items')
         .select(`
           *,
-          invoice:invoices (
+          invoice:invoices!inner (
+            shul_id,
             invoice_number,
             invoice_date,
             people:person_id (first_name, last_name)
           ),
           campaign:campaigns (name)
         `)
-        .eq('shul_id', activeShulId)
+        .eq('invoice.shul_id', activeShulId)
         .order('created_at', { ascending: false })
         .limit(500);
 

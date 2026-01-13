@@ -11,15 +11,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 type SortKey = 'invoice_number' | 'member' | 'invoice_date' | 'due_date' | 'total_amount' | 'amount_paid' | 'balance_due' | 'days0_30' | 'days31_60' | 'days61_90' | 'days91Plus';
 type SortDirection = 'asc' | 'desc';
 
-import { useState, useEffect, useMemo } from "react";
-import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Download, Loader2, DollarSign, Clock, AlertTriangle, CheckCircle, ArrowUpDown, ChevronLeft, ChevronRight } from "lucide-react";
-import { toast } from "sonner";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { exportToCSV } from "@/lib/export-utils";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useNavigate } from "react-router-dom";
 
 // Types based on view_ar_stats

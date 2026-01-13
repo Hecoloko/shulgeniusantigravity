@@ -46,14 +46,14 @@ export const MemberInvoicesTab = ({ memberId, memberEmail, memberPhone, memberNa
         .select('shul_id')
         .eq('id', user.id)
         .single();
-      
+
       if (userData?.shul_id) {
         const { data: shulData } = await supabase
           .from('shuls')
           .select('slug, name')
           .eq('id', userData.shul_id)
           .single();
-        
+
         if (shulData?.slug) {
           setShulSlug(shulData.slug);
           setShulName(shulData.name || "Organization");
@@ -71,7 +71,16 @@ export const MemberInvoicesTab = ({ memberId, memberEmail, memberPhone, memberNa
         .order('invoice_date', { ascending: false });
 
       if (error) throw error;
-      setInvoices(data || []);
+      const newInvoices = data || [];
+      setInvoices(newInvoices);
+
+      // Refresh selected invoice if it exists
+      if (selectedInvoice) {
+        const updatedSelected = newInvoices.find(inv => inv.id === selectedInvoice.id);
+        if (updatedSelected) {
+          setSelectedInvoice(updatedSelected);
+        }
+      }
     } catch (error: any) {
       console.error('Error fetching invoices:', error);
       toast.error('Failed to load invoices');
@@ -104,27 +113,49 @@ export const MemberInvoicesTab = ({ memberId, memberEmail, memberPhone, memberNa
 
     try {
       toast.loading("Sending email...", { id: "send-email" });
-      
+
       const { data, error } = await supabase.functions.invoke('send-invoice-email', {
-        body: { 
-          invoiceId: invoice.id, 
-          emailType 
+        body: {
+          invoiceId: invoice.id,
+          emailType
         }
       });
 
       if (error) throw error;
-      
+
       toast.success(`Invoice email sent to ${memberEmail}`, { id: "send-email" });
     } catch (error: any) {
       console.error('Error sending invoice email:', error);
-      toast.error(error.message || "Failed to send email", { id: "send-email" });
+
+      let errorMessage = error.message || "Failed to send email";
+
+      // Try to parse detailed error from Edge Function response
+      if (error && typeof error === 'object' && 'context' in error) {
+        // Supabase FunctionsHttpError sometimes puts the response in context
+        // But easier to just check if it's a fetch error with a response
+      }
+
+      // If it's a FunctionsHttpError, the body might be readable?
+      // Supabase JS client throws an error that might contain the body text if it's not JSON?
+      // Actually, for 500 errors, the body is often in the error context or we need to rely on the server logs.
+      // But since I updated the server to return JSON even on 500, the client *should* try to parse it.
+
+      // Improve client-side error extraction
+      if (error.context && error.context.json) {
+        const errorBody = await error.context.json().catch(() => ({}));
+        if (errorBody.error) {
+          errorMessage = errorBody.error;
+        }
+      }
+
+      toast.error(errorMessage, { id: "send-email", duration: 5000 });
     }
   };
 
   const getQuickActions = (invoice: any): QuickAction[] => {
     const paymentUrl = shulSlug ? generateInvoicePaymentUrl(shulSlug, invoice.id) : null;
     const isUnpaid = invoice.status !== 'paid' && (invoice.balance_due || 0) > 0;
-    
+
     const actions: QuickAction[] = [
       {
         label: "View details",
@@ -147,14 +178,14 @@ export const MemberInvoicesTab = ({ memberId, memberEmail, memberPhone, memberNa
           else toast.error("Failed to copy link");
         },
       });
-      
+
       actions.push({
         label: "Send payment link (WhatsApp)",
         icon: <Link className="h-4 w-4" />,
         onClick: () => {
           const message = generatePaymentMessage(shulName, invoice.invoice_number, invoice.balance_due || 0, paymentUrl);
           const cleanPhone = memberPhone?.replace(/\D/g, '') || '';
-          const url = cleanPhone 
+          const url = cleanPhone
             ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`
             : `https://wa.me/?text=${encodeURIComponent(message)}`;
           window.open(url, '_blank');
@@ -182,7 +213,7 @@ export const MemberInvoicesTab = ({ memberId, memberEmail, memberPhone, memberNa
             .from('invoice_items')
             .select('*')
             .eq('invoice_id', invoice.id);
-          
+
           await downloadInvoicePDF({
             invoice: {
               invoice_number: invoice.invoice_number,

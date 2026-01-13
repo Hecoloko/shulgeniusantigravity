@@ -45,6 +45,7 @@ export function AddPaymentMethodDialog({
     const [label, setLabel] = useState("");
     const [isDefault, setIsDefault] = useState(false);
     const [zip, setZip] = useState("");
+    const [exp, setExp] = useState("");
 
     // iFields State
     const [cardIssuer, setCardIssuer] = useState<string>("");
@@ -126,15 +127,20 @@ export function AddPaymentMethodDialog({
         },
     };
 
-    const handleCardToken = useCallback((data: { xToken: string }) => {
+    const [maskedCard, setMaskedCard] = useState("");
+
+    // Moved up to ensure availability
+    const handleCardUpdate = useCallback((data: any) => {
+        // Handle issuer updates from iFields
+        if (data.issuer) setCardIssuer(data.issuer);
+    }, []);
+
+    const handleCardToken = useCallback((data: { xToken: string, xMaskedCardNumber?: string }) => {
+        if (data.xMaskedCardNumber) setMaskedCard(data.xMaskedCardNumber);
         if (cardTokenResolverRef.current && data.xToken) {
             cardTokenResolverRef.current(data.xToken);
             cardTokenResolverRef.current = null;
         }
-    }, []);
-
-    const handleCardUpdate = useCallback((data: any) => {
-        if (data.issuer) setCardIssuer(data.issuer);
     }, []);
 
     const getCardToken = (): Promise<string> => {
@@ -160,13 +166,17 @@ export function AddPaymentMethodDialog({
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!zip.trim()) return toast.error("Please enter ZIP code");
+        if (!exp.trim()) return toast.error("Please enter expiration date");
 
         setLoading(true);
         try {
             const token = await getCardToken();
             if (!token) throw new Error("Failed to tokenize card");
 
+            const { data: { session } } = await supabase.auth.getSession();
+
             // Call sola-methods
+            const effectiveLast4 = maskedCard ? maskedCard.slice(-4) : token.slice(-4);
             const { data, error } = await supabase.functions.invoke("sola-methods", {
                 body: {
                     action: 'add_payment_method',
@@ -174,10 +184,14 @@ export function AddPaymentMethodDialog({
                     person_id: personId,
                     processor_account_id: processorAccountId,
                     token: token,
+                    exp: exp.replace(/\D/g, ""),
                     token_type: 'cc',
-                    label: label || `${cardIssuer} *${token.slice(-4)}`,
+                    label: label || `${cardIssuer} *${effectiveLast4}`,
+                    brand: cardIssuer,
+                    last4: effectiveLast4,
                     is_default: isDefault,
-                    zip: zip
+                    zip: zip,
+                    user_token: session?.access_token // Explicitly pass token
                 }
             });
 
@@ -189,19 +203,10 @@ export function AddPaymentMethodDialog({
             onOpenChange(false);
         } catch (err: any) {
             console.error("Submission Error:", err);
-
-            let message = "Failed to save card";
-            if (err.context && typeof err.context.json === 'function') {
-                try {
-                    const body = await err.context.json();
-                    console.error("Submission Error Body:", body);
-                    if (body.error) message = body.error;
-                } catch (e) { /* ignore */ }
-            } else if (err.message) {
-                message = err.message;
+            if ('context' in err && typeof (err as any).context.json === 'function') {
+                (err as any).context.json().then((j: any) => console.error("Submission Error Body:", JSON.stringify(j, null, 2)));
             }
-
-            toast.error(message);
+            toast.error(err.message || "Error adding card");
         } finally {
             setLoading(false);
         }
@@ -285,11 +290,18 @@ export function AddPaymentMethodDialog({
                                     <div className="w-1/2 border-r border-input p-3 relative transition-colors focus-within:bg-muted/20">
                                         <Label className="text-xs font-medium text-muted-foreground block mb-1">Expires</Label>
                                         <div className="h-10 w-full">
-                                            <IField
-                                                className="w-full h-full"
-                                                type="exp"
-                                                account={account}
-                                                options={{ ...options, placeholder: "MM / YY" }}
+                                            <Input
+                                                value={exp}
+                                                onChange={(e) => {
+                                                    let v = e.target.value.replace(/\D/g, "");
+                                                    if (v.length >= 2) {
+                                                        v = v.slice(0, 2) + "/" + v.slice(2, 4);
+                                                    }
+                                                    setExp(v);
+                                                }}
+                                                placeholder="MM/YY"
+                                                className="h-full w-full border-none focus-visible:ring-0 px-0 bg-transparent"
+                                                maxLength={5}
                                             />
                                         </div>
                                     </div>

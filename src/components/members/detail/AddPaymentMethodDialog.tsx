@@ -16,11 +16,11 @@ interface AddPaymentMethodDialogProps {
   onPaymentMethodAdded: () => void;
 }
 
-export function AddPaymentMethodDialog({ 
-  open, 
-  onOpenChange, 
-  memberId, 
-  onPaymentMethodAdded 
+export function AddPaymentMethodDialog({
+  open,
+  onOpenChange,
+  memberId,
+  onPaymentMethodAdded
 }: AddPaymentMethodDialogProps) {
   const [loading, setLoading] = useState(false);
   const [processorAccounts, setProcessorAccounts] = useState<any[]>([]);
@@ -62,13 +62,13 @@ export function AddPaymentMethodDialog({
         .eq('is_active', true);
 
       if (error) throw error;
-      
+
       // Filter to only Cardknox processors
       const cardknoxProcessors = (data || []).filter(
         p => p.processor?.processor_type === 'cardknox'
       );
       setProcessorAccounts(cardknoxProcessors);
-      
+
       if (cardknoxProcessors.length === 1) {
         setSelectedProcessor(cardknoxProcessors[0].id);
       }
@@ -79,7 +79,7 @@ export function AddPaymentMethodDialog({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (!selectedProcessor || !cardholderName || !last4 || !expMonth || !expYear) {
       toast.error("Please fill in all required fields");
       return;
@@ -92,7 +92,7 @@ export function AddPaymentMethodDialog({
 
     const month = parseInt(expMonth);
     const year = parseInt(expYear);
-    
+
     if (month < 1 || month > 12) {
       toast.error("Invalid expiration month");
       return;
@@ -115,23 +115,52 @@ export function AddPaymentMethodDialog({
           .eq('person_id', memberId);
       }
 
-      const { error } = await supabase
-        .from('payment_methods')
-        .insert({
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        toast.error("User not authenticated.");
+        setLoading(false);
+        return;
+      }
+
+      const { data: userData, error: userError } = await supabase
+        .from('users')
+        .select('shul_id')
+        .eq('id', user.id)
+        .single();
+
+      if (userError || !userData?.shul_id) {
+        toast.error("Could not retrieve shul ID.");
+        setLoading(false);
+        return;
+      }
+
+      const { data: { session } } = await supabase.auth.getSession();
+
+      const { data, error } = await supabase.functions.invoke('sola-methods', {
+        body: {
+          action: 'add_payment_method',
           person_id: memberId,
+          shul_id: userData.shul_id,
           processor_account_id: selectedProcessor,
-          cardholder_name: cardholderName,
+          // Note: The original instruction snippet included 'token: token'.
+          // As 'token' is not defined in this context (we're manually entering card details, not using a payment token),
+          // and the primary instruction was to add 'user_token', I'm omitting 'token: token'.
+          // If a payment token is intended, it would need to be generated first.
+          token_type: 'cc', // Assuming 'cc' for credit card
+          exp: `${expMonth}${expYear.toString().slice(-2)}`, // Format MMYY
           last4: last4,
           brand: brand,
-          exp_month: month,
-          exp_year: year,
+          label: `${brand} ending in ${last4}`,
+          cardholder_name: cardholderName,
           is_default: isDefault,
-        });
+          user_token: session?.access_token // Explicitly pass token
+        }
+      });
 
       if (error) throw error;
 
       toast.success("Payment method added successfully");
-      
+
       // Reset form
       setCardholderName("");
       setLast4("");
@@ -139,7 +168,7 @@ export function AddPaymentMethodDialog({
       setExpMonth("");
       setExpYear("");
       setIsDefault(false);
-      
+
       onOpenChange(false);
       onPaymentMethodAdded();
     } catch (error: any) {
@@ -169,7 +198,7 @@ export function AddPaymentMethodDialog({
         <Alert className="bg-muted/50">
           <AlertCircle className="h-4 w-4" />
           <AlertDescription className="text-xs">
-            This creates a card reference for manual entry. For full tokenization, 
+            This creates a card reference for manual entry. For full tokenization,
             use the online payment form which securely captures card details.
           </AlertDescription>
         </Alert>

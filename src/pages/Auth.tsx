@@ -120,13 +120,28 @@ const Auth = () => {
       // Verify the user was created and has a shul
       if (data.user) {
         // Check if shul was actually created
-        const { data: userData, error: userError } = await supabase
-          .from("users")
-          .select("shul_id")
-          .eq("id", data.user.id)
-          .maybeSingle();
+        let userData = null;
+        let attempts = 0;
+        const maxAttempts = 5;
 
-        if (userError || !userData?.shul_id) {
+        while (attempts < maxAttempts) {
+          const { data, error } = await supabase
+            .from("users")
+            .select("shul_id")
+            .eq("id", data.user.id)
+            .maybeSingle();
+
+          if (data?.shul_id) {
+            userData = data;
+            break;
+          }
+
+          // Wait 1 second before retrying
+          await new Promise(resolve => setTimeout(resolve, 1000));
+          attempts++;
+        }
+
+        if (!userData?.shul_id) {
           toast.error("Account setup incomplete. Please try again or contact support.");
           // Clean up the auth user if shul wasn't created
           await supabase.auth.signOut();

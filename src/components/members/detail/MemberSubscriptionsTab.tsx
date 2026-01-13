@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, Plus, Pause, Play, X, Edit, ExternalLink, Download, Mail, MessageSquare, Phone } from "lucide-react";
+import { Loader2, Plus, Pause, Play, X, Edit, ExternalLink, Download, Mail, MessageSquare, Phone, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { AddSubscriptionDialog } from "./AddSubscriptionDialog";
@@ -59,6 +59,43 @@ export function MemberSubscriptionsTab({ memberId, memberEmail, memberPhone }: M
     } catch (error: any) {
       console.error('Error updating subscription:', error);
       toast.error('Failed to update subscription');
+    }
+  };
+
+  const deleteSubscription = async (subscriptionId: string) => {
+    if (!confirm("Are you sure you want to delete this subscription? This action cannot be undone.")) return;
+
+    try {
+      const { error } = await supabase
+        .from('subscriptions')
+        .delete()
+        .eq('id', subscriptionId);
+
+      if (error) {
+        // Check for Foreign Key Violation (Postgres code 23503 or HTTP 409)
+        if (error.code === '23503' || parseInt(error.code || '0') === 409 || error.message?.includes('foreign key')) {
+          toast.error("Cannot delete subscription with existing invoices.");
+          // Optional: Offer to cancel it? For now just stop.
+          // Or auto-cancel?
+          const { error: cancelError } = await supabase
+            .from('subscriptions')
+            .update({ status: 'cancelled' })
+            .eq('id', subscriptionId);
+
+          if (!cancelError) {
+            toast.success("Subscription marked as Cancelled instead.");
+            fetchSubscriptions();
+            return;
+          }
+        }
+        throw error;
+      }
+
+      toast.success("Subscription deleted");
+      fetchSubscriptions();
+    } catch (error: any) {
+      console.error('Error deleting subscription:', error);
+      toast.error('Failed to delete subscription');
     }
   };
 
@@ -144,6 +181,65 @@ export function MemberSubscriptionsTab({ memberId, memberEmail, memberPhone }: M
       });
     }
 
+    actions.push({
+      label: "Delete subscription",
+      icon: <Trash2 className="h-4 w-4" />,
+      onClick: () => deleteSubscription(subscription.id),
+      destructive: true,
+    });
+
+
+
+    if (subscription.status === 'active' || subscription.status === 'past_due') {
+      actions.push({
+        label: "Run billing now",
+        icon: <Play className="h-4 w-4" />,
+        onClick: async () => {
+          try {
+            toast.loading("Processing billing...", { id: "process-billing" });
+            const { data: { session } } = await supabase.auth.getSession();
+            const { data, error } = await supabase.functions.invoke('process-recurring-billing', {
+              body: { subscription_id: subscription.id },
+              headers: {
+                Authorization: `Bearer ${session?.access_token}`
+              }
+            });
+
+            if (error) throw error;
+            if (data.error) throw new Error(data.error);
+
+            console.log("Full Billing Response:", data); // DEBUGGING
+
+            // Check specifically for payment failures
+            const result = data.results?.[0];
+
+            if (result && result.status !== 'success' && result.status !== 'invoice_generated') {
+              // Catch-all for any non-success status
+              const debugInfo = result.debug ? JSON.stringify(result.debug) : "";
+              throw new Error(`Billing Error: ${result.error || result.status || "Unknown Status"} DEBUG_DATA: ${debugInfo}`);
+            }
+
+            if (result) {
+              if (result.status === 'payment_failed') {
+                const debugInfo = result.debug ? JSON.stringify(result.debug) : "";
+                throw new Error(`Payment Failed: ${result.error} DEBUG_DATA: ${debugInfo}`);
+              }
+
+              if (result.status === 'invoice_generated' && subscription.billing_type === 'recurring_cc') {
+                throw new Error("Billing ran, but NO CARD was found on file. Detailed Status: Invoice Generated Only.");
+              }
+            }
+
+            toast.success("Billing processed successfully", { id: "process-billing" });
+            fetchSubscriptions();
+          } catch (err: any) {
+            console.error('Error running billing:', err);
+            toast.error(err.message || "Failed to process billing", { id: "process-billing" });
+          }
+        },
+      });
+    }
+
     return actions;
   };
 
@@ -210,17 +306,17 @@ export function MemberSubscriptionsTab({ memberId, memberEmail, memberPhone }: M
                       {subscription.frequency}
                     </TableCell>
                     <TableCell>
-                      <Badge 
-                        variant="outline" 
-                        className={subscription.billing_type === 'recurring_cc' 
-                          ? 'border-green-500 text-green-700 bg-green-50' 
+                      <Badge
+                        variant="outline"
+                        className={subscription.billing_type === 'recurring_cc'
+                          ? 'border-green-500 text-green-700 bg-green-50'
                           : 'border-blue-500 text-blue-700 bg-blue-50'}
                       >
                         {subscription.billing_type === 'recurring_cc' ? 'Auto CC' : 'Invoiced'}
                       </Badge>
                     </TableCell>
                     <TableCell>
-                      {subscription.next_billing_date 
+                      {subscription.next_billing_date
                         ? format(new Date(subscription.next_billing_date), 'MMM dd, yyyy')
                         : '-'}
                     </TableCell>
@@ -269,7 +365,7 @@ export function MemberSubscriptionsTab({ memberId, memberEmail, memberPhone }: M
             <div className="text-center py-12">
               <h3 className="text-lg font-semibold mb-2">No Subscriptions</h3>
               <p className="text-muted-foreground mb-4">
-                Add recurring membership dues or campaign pledges for this member
+                Add recurring subscriptions or campaign pledges for this member
               </p>
               <Button onClick={() => setShowAddDialog(true)}>
                 <Plus className="h-4 w-4 mr-2" />

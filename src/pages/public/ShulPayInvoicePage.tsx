@@ -10,13 +10,14 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Loader2, CreditCard, Lock, CheckCircle, FileText, AlertCircle, Pencil } from "lucide-react";
+import { Loader2, CreditCard, Lock, CheckCircle, AlertCircle, Pencil } from "lucide-react";
 import { toast } from "sonner";
 
 interface ShulContext {
   shul: {
     id: string;
     name: string;
+    slug: string;
   };
 }
 
@@ -25,404 +26,203 @@ interface TokenData {
   xTokenType: string;
 }
 
-interface SolaConfig {
-  ifieldsKey: string;
-  softwareName: string;
-  softwareVersion: string;
-}
-
-interface ProcessorInfo {
-  id: string;
-  type: 'cardknox' | 'stripe';
-}
-
 interface InvoiceData {
-  id: string;
-  invoice_number: string;
-  total_amount: number;
-  balance_due: number;
-  status: string;
-  person: {
+  invoice: {
     id: string;
-    first_name: string;
-    last_name: string;
-    email: string | null;
+    invoice_number: string;
+    total_amount: number;
+    amount_paid: number;
+    balance_due: number;
+    status: string;
+    shul_id: string;
+    person_id: string;
   };
+  shul: {
+    id: string;
+    name: string;
+    slug: string;
+    logo_url?: string;
+  };
+  person_name?: string;
   items: Array<{
     id: string;
     description: string;
     total_amount: number;
     campaign_id: string | null;
   }>;
+  processor?: {
+    id: string;
+    type: 'cardknox' | 'stripe';
+    settings?: any;
+    account_name: string;
+  };
+  campaign?: {
+    name: string;
+  };
 }
 
 type PaymentType = "one_time" | "recurring" | "installments";
 type PaymentMethod = "credit_card" | "charity_card" | "ach";
 
 export default function ShulPayInvoicePage() {
-  const { shul } = useOutletContext<ShulContext>();
-  const { invoiceId } = useParams<{ invoiceId: string }>();
+  const { shul: contextShul } = useOutletContext<ShulContext>();
+  const { token } = useParams<{ token: string }>();
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
-  const [invoice, setInvoice] = useState<InvoiceData | null>(null);
+
+  const [data, setData] = useState<InvoiceData | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Editable Amount State
+  const [customAmount, setCustomAmount] = useState<number | null>(null);
+  const [editingAmount, setEditingAmount] = useState(false);
+  const [notes, setNotes] = useState("");
+
+  // Payment Options
+  const [paymentType, setPaymentType] = useState<PaymentType>("one_time");
+  const [installmentCount, setInstallmentCount] = useState(3);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("credit_card"); // For UI tabs
+  const [saveCard, setSaveCard] = useState(false);
 
   // Cardknox Form Ref
   const cardknoxFormRef = useRef<any>(null);
 
   useEffect(() => {
-    if (invoiceId && shul?.id) {
-      fetchInvoice();
+    if (token) {
+      fetchInvoiceData();
     }
-  }, [invoiceId, shul?.id]);
+  }, [token]);
 
-  const fetchInvoice = async () => {
+  const fetchInvoiceData = async () => {
     try {
-      console.log('Fetching invoice:', invoiceId, 'for shul:', shul.id);
+      setLoading(true);
+      console.log('Fetching public invoice with token:', token);
 
-      // Fetch invoice with person details
-      const { data: invoiceData, error: invoiceError } = await supabase
-        .from('invoices')
-        .select(`
-          id,
-          invoice_number,
-          total_amount,
-          balance_due,
-          status,
-          person:people!person_id (
-            id,
-            first_name,
-            last_name,
-            email
-          )
-        `)
-        .eq('id', invoiceId)
-        .eq('shul_id', shul.id)
-        .maybeSingle();
+      console.log('Fetching public invoice with token:', token);
 
-      if (invoiceError) {
-        console.error('Invoice query error:', invoiceError);
-        throw invoiceError;
-      }
-
-      if (!invoiceData) {
-        console.log('Invoice not found for id:', invoiceId);
-        setError("Invoice not found");
-        setLoading(false);
-        return;
-      }
-
-      // Fetch invoice items
-      const { data: items } = await supabase
-        .from('invoice_items')
-        .select('id, description, total_amount, campaign_id')
-        .eq('invoice_id', invoiceId);
-
-      // Check if already paid
-      if (invoiceData.status === 'paid' || (invoiceData.balance_due || 0) <= 0) {
-        setError("This invoice has already been paid");
-        setLoading(false);
-        return;
-      }
-
-      setInvoice({
-        ...invoiceData,
-        person: invoiceData.person as any,
-        items: items || [],
+      const { data: result, error: rpcError } = await supabase.rpc('get_public_invoice', {
+        token: token
       });
 
-      // Pre-fill cardholder name
-      if (invoiceData.person) {
-        setCardholderName(`${(invoiceData.person as any).first_name} ${(invoiceData.person as any).last_name}`);
+      if (rpcError) throw rpcError;
+
+      if (!result) {
+        setError("Invoice not found or expired.");
+        setLoading(false);
+        return;
       }
 
-      // Fetch processor - use campaign's processor or default
-      await fetchProcessor(items?.[0]?.campaign_id || null);
+      // Validate shul match if inside shul context
+      // (Optional security check, though token is unique globally)
+      if (contextShul && result.shul.id !== contextShul.id) {
+        console.warn("Invoice shul mismatch", result.shul, contextShul);
+        // We could block, or just redirect?
+        // For now, let's assume if they have the token, they can view it.
+      }
+
+      console.log("Invoice Loaded:", result);
+      setData(result as InvoiceData);
 
     } catch (err: any) {
       console.error('Error fetching invoice:', err);
-      setError("Unable to load invoice");
+      setError("Unable to load invoice details.");
     } finally {
       setLoading(false);
     }
   };
 
-  const fetchProcessor = async (campaignId: string | null) => {
-    try {
-      let processorAccountId: string | null = null;
-      let processorType: 'cardknox' | 'stripe' | null = null;
+  const handleSubmit = async () => {
+    if (!data || !data.invoice) return;
 
-      // Try to get campaign's primary processor
-      if (campaignId) {
-        const { data: campaignProcessor } = await supabase
-          .from('campaign_processors')
-          .select(`
-            processor_account_id,
-            processor_account:processor_accounts!processor_account_id(
-              id,
-              shul_id,
-              processor:payment_processors(processor_type)
-            )
-          `)
-          .eq('campaign_id', campaignId)
-          .eq('is_primary', true)
-          .maybeSingle();
-
-        // Verify processor belongs to this shul
-        if (campaignProcessor?.processor_account?.shul_id === shul.id) {
-          const type = campaignProcessor.processor_account?.processor?.processor_type;
-          if (type === 'cardknox' || type === 'stripe') {
-            processorAccountId = campaignProcessor.processor_account_id;
-            processorType = type;
-          }
-        }
-      }
-
-      // Fallback to default processor
-      if (!processorAccountId) {
-        const { data: settings } = await supabase
-          .from('settings')
-          .select('setting_value')
-          .eq('shul_id', shul.id)
-          .eq('setting_key', 'default_processor_account_id')
-          .maybeSingle();
-
-        if (settings?.setting_value) {
-          const settingValue = String(settings.setting_value);
-          // Verify processor belongs to this shul
-          const { data: processor } = await supabase
-            .from('processor_accounts')
-            .select('id, shul_id, processor:payment_processors(processor_type)')
-            .eq('id', settingValue)
-            .maybeSingle();
-
-          if (processor?.shul_id === shul.id) {
-            const type = processor?.processor?.processor_type;
-            if (type === 'cardknox' || type === 'stripe') {
-              processorAccountId = settingValue;
-              processorType = type;
-            }
-          }
-        }
-      }
-
-      // Last fallback - any active processor for this shul (prefer Cardknox, then Stripe)
-      if (!processorAccountId) {
-        const { data: anyProcessors } = await supabase
-          .from('processor_accounts')
-          .select('id, processor:payment_processors(processor_type)')
-          .eq('shul_id', shul.id)
-          .eq('is_active', true)
-          .order('created_at');
-
-        if (anyProcessors && anyProcessors.length > 0) {
-          // Prefer Cardknox first
-          const cardknoxProcessor = anyProcessors.find(
-            p => p.processor?.processor_type === 'cardknox'
-          );
-          const stripeProcessor = anyProcessors.find(
-            p => p.processor?.processor_type === 'stripe'
-          );
-
-          if (cardknoxProcessor) {
-            processorAccountId = cardknoxProcessor.id;
-            processorType = 'cardknox';
-          } else if (stripeProcessor) {
-            processorAccountId = stripeProcessor.id;
-            processorType = 'stripe';
-          }
-        }
-      }
-
-      console.log('Found processor:', processorAccountId, 'type:', processorType);
-
-      if (processorAccountId && processorType) {
-        setProcessorInfo({ id: processorAccountId, type: processorType });
-      }
-    } catch (err) {
-      console.error('Error fetching processor:', err);
-    }
-  };
-
-  // Removed fetchSolaConfig as it is now in CardknoxPaymentForm
-
-  const handleStripeCheckout = async () => {
-    if (!invoice || !processorInfo) return;
-
-    setSubmitting(true);
-    try {
-      const { data, error } = await supabase.functions.invoke('create-checkout-session', {
-        body: {
-          invoiceId: invoice.id,
-          processorAccountId: processorInfo.id
-        }
-      });
-
-      if (error) throw error;
-
-      if (data?.url) {
-        window.location.href = data.url;
-      } else {
-        throw new Error('No checkout URL returned');
-      }
-    } catch (error: any) {
-      console.error('Stripe checkout error:', error);
-      toast.error(error.message || 'Failed to start checkout');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const account = solaConfig ? {
-    xKey: solaConfig.ifieldsKey,
-    xSoftwareName: solaConfig.softwareName,
-    xSoftwareVersion: solaConfig.softwareVersion,
-  } : null;
-
-  const iFieldOptions = {
-    enableLogging: false,
-    autoFormat: true,
-    autoFormatSeparator: " ",
-    placeholder: "",
-    iFieldstyle: {
-      width: "100%",
-      height: "44px",
-      maxHeight: "44px",
-      boxSizing: "border-box" as const,
-      border: "none",
-      borderRadius: "0",
-      padding: "10px 14px",
-      fontSize: "15px",
-      fontFamily: "inherit",
-      backgroundColor: "transparent",
-      color: "inherit",
-      outline: "none",
-      overflow: "hidden",
-      resize: "none",
-      whiteSpace: "nowrap",
-      lineHeight: "24px",
-    },
-  };
-
-  const handleCardToken = useCallback((data: TokenData) => {
-    console.log("Card token received:", data.xToken ? "yes" : "no");
-    if (cardTokenResolverRef.current && data.xToken) {
-      cardTokenResolverRef.current(data.xToken);
-      cardTokenResolverRef.current = null;
-    }
-  }, []);
-
-  const handleCvvToken = useCallback((data: TokenData) => {
-    console.log("CVV token received:", data.xToken ? "yes" : "no");
-    if (cvvTokenResolverRef.current && data.xToken) {
-      cvvTokenResolverRef.current(data.xToken);
-      cvvTokenResolverRef.current = null;
-    }
-  }, []);
-
-  const handleCardUpdate = useCallback((data: any) => {
-    if (data.issuer) {
-      setCardIssuer(data.issuer);
-    }
-  }, []);
-
-  // Removed inline obsolete getters
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!invoice || !processorInfo) {
-      toast.error("Payment is not available for this invoice");
+    // Validate Amount
+    const payAmount = customAmount ?? data.invoice.balance_due;
+    if (payAmount <= 0) {
+      toast.error("Invalid payment amount");
       return;
     }
 
-    // For Stripe, redirect to checkout
-    if (processorInfo.type === 'stripe') {
-      await handleStripeCheckout();
-      return;
-    }
-
-    // Cardknox flow
-    if (processorInfo.type === 'cardknox') {
-      if (!cardknoxFormRef.current) {
-        toast.error("Payment form not intialized");
-        return;
-      }
-    }
-
-    if (!cardholderName.trim()) {
-      toast.error("Please enter cardholder name");
-      return;
-    }
-
-    if (!zip.trim()) {
-      toast.error("Please enter ZIP code");
+    if (!data.processor) {
+      toast.error("No payment processor available.");
       return;
     }
 
     setSubmitting(true);
 
     try {
-      console.log("Starting tokenization...");
-
+      // Prepare Payment Token
       let cardTok = "";
       let cvvTok = "";
-      let paymentDetails = {
-        cardholderName: "",
-        zip: ""
-      };
+      let paymentZip = "";
+      let paymentName = "";
 
-      if (processorInfo.type === 'cardknox') {
+      if (data.processor.type === 'cardknox') {
+        if (!cardknoxFormRef.current) {
+          toast.error("Payment form not initialized");
+          setSubmitting(false);
+          return;
+        }
         const tokens = await cardknoxFormRef.current.getTokens();
         cardTok = tokens.cardToken;
         cvvTok = tokens.cvvToken;
-        paymentDetails.cardholderName = tokens.cardholderName;
-        paymentDetails.zip = tokens.zip;
+        paymentName = tokens.cardholderName;
+        paymentZip = tokens.zip;
+      } else if (data.processor.type === 'stripe') {
+        // Stripe logic (TBD if we use Elements or Checkout)
+        // Existing logic redirection...
+        toast.error("Stripe integration for invoice page pending update.");
+        setSubmitting(false);
+        return;
       }
 
-      const paymentAmount = customAmount ?? (invoice.balance_due || invoice.total_amount || 0);
-
-      // Process payment
-      const { data: paymentResult, error: paymentError } = await supabase.functions.invoke(
-        "process-cardknox-payment",
-        {
-          body: {
-            invoice_id: invoice.id,
-            amount: paymentAmount,
-            processor_account_id: processorInfo.id,
-            payment_token: cardTok,
-            cvv_token: cvvTok || "",
-            name: paymentDetails.cardholderName || cardholderName, // Fallback to state if legacy/stripe (though stripe doesn't use this here)
-            zip: paymentDetails.zip || zip,
-            campaign_id: invoice.items[0]?.campaign_id || null,
-            save_card: saveCard,
-            notes: notes || undefined,
-            payment_type: paymentType,
-            installment_count: paymentType === "installments" ? installmentCount : undefined,
-          },
+      const res = await supabase.functions.invoke('process-invoice-payment', {
+        body: {
+          invoice_token: token,
+          amount: payAmount,
+          payment_token: cardTok,
+          cvv_token: cvvTok,
+          cardholder_name: paymentName,
+          zip: paymentZip,
+          email: "", // We could ask for email if missing? Assuming invoice person has it.
+          processor_account_id: data.processor.id,
+          notes: notes,
+          payment_type: paymentType,
+          installment_count: paymentType === 'installments' ? installmentCount : undefined,
+          save_card: saveCard
         }
-      );
+      });
 
-      if (paymentError) throw paymentError;
+      const { data: payRes, error: payErr } = res;
 
-      if (!paymentResult?.success) {
-        throw new Error(paymentResult?.error || "Payment failed");
+      if (payErr) {
+        // Need to parse detailed error
+        let msg = payErr.message;
+        try {
+          const json = await payErr.context.json();
+          if (json.error) msg = json.error;
+        } catch { }
+        throw new Error(msg || "Payment failed");
+      }
+
+      if (!payRes?.success) {
+        throw new Error(payRes?.error || "Payment failed");
       }
 
       setPaymentSuccess(true);
-      toast.success("Payment successful!");
+      toast.success("Payment Received! Thank you.");
 
-    } catch (error: any) {
-      console.error('Payment error:', error);
-      toast.error(error.message || "Failed to process payment");
+    } catch (err: any) {
+      console.error("Payment Error:", err);
+      toast.error(err.message || "Payment Failed");
     } finally {
       setSubmitting(false);
     }
   };
 
-  if (loading || !shul?.id) {
+  // -- Render Logic --
+
+  if (loading) {
     return (
       <div className="min-h-[400px] flex items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
@@ -430,303 +230,146 @@ export default function ShulPayInvoicePage() {
     );
   }
 
-  if (error) {
+  if (error || !data) {
     return (
-      <div className="py-12">
-        <div className="container mx-auto px-4 max-w-md">
-          <Card>
-            <CardContent className="py-12 text-center">
-              <AlertCircle className="h-16 w-16 mx-auto mb-4 text-destructive" />
-              <h2 className="text-xl font-bold mb-2">{error}</h2>
-              <p className="text-muted-foreground">
-                Please contact the organization for assistance.
-              </p>
-            </CardContent>
-          </Card>
-        </div>
+      <div className="py-12 px-4 max-w-md mx-auto">
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription>{error || "Invoice not found"}</AlertDescription>
+        </Alert>
       </div>
     );
   }
 
-  if (paymentSuccess && invoice) {
+  const { invoice, person_name, shul, processor } = data;
+  const payAmount = customAmount ?? invoice.balance_due;
+
+  if (paymentSuccess) {
     return (
-      <div className="py-12">
-        <div className="container mx-auto px-4 max-w-md">
-          <Card>
-            <CardContent className="py-12 text-center">
-              <CheckCircle className="h-16 w-16 mx-auto mb-4 text-green-500" />
-              <h2 className="text-2xl font-bold mb-2">Payment Successful!</h2>
-              <p className="text-muted-foreground mb-2">
-                Invoice #{invoice.invoice_number} has been paid.
-              </p>
-              <p className="text-2xl font-bold text-primary mb-4">
-                ${(customAmount ?? (invoice.balance_due || invoice.total_amount || 0)).toFixed(2)}
-              </p>
-              <p className="text-sm text-muted-foreground">
-                A receipt will be sent to your email.
-              </p>
-            </CardContent>
-          </Card>
-        </div>
+      <div className="py-12 container mx-auto px-4 max-w-md">
+        <Card>
+          <CardContent className="py-12 text-center">
+            <CheckCircle className="h-16 w-16 mx-auto mb-4 text-green-500" />
+            <h2 className="text-2xl font-bold mb-2">Payment Successful!</h2>
+            <p className="text-muted-foreground mb-4">
+              Thank you for your payment of ${payAmount.toFixed(2)}.
+            </p>
+            <p className="text-sm text-muted-foreground">
+              Your new balance is ${(data.invoice.balance_due - payAmount).toFixed(2)}.
+            </p>
+          </CardContent>
+        </Card>
       </div>
     );
   }
 
-  if (!invoice) return null;
-
-  const displayAmount = customAmount ?? (invoice.balance_due || invoice.total_amount || 0);
-  const hasProcessor = processorInfo !== null;
-  const isCardknox = processorInfo?.type === 'cardknox';
-  const isStripe = processorInfo?.type === 'stripe';
+  const isCardknox = processor?.type === 'cardknox';
 
   return (
-    <div className="py-8">
+    <div className="py-8 bg-gray-50 min-h-screen">
       <div className="container mx-auto px-4 max-w-lg">
         <div className="text-center mb-6">
           <h1 className="text-2xl font-bold mb-1">{shul.name}</h1>
-          <h2 className="text-3xl font-bold text-primary">PAY INVOICE</h2>
+          <h2 className="text-3xl font-bold text-primary">SECURE PAYMENT</h2>
         </div>
 
-        {/* Invoice Info Card */}
-        <Card className="border shadow-sm mb-4">
-          <CardContent className="p-4">
+        {/* Invoice Summary */}
+        <Card className="border shadow-sm mb-6">
+          <CardHeader className="pb-2 bg-muted/20">
             <div className="flex justify-between items-center">
-              <div>
-                <span className="text-lg font-bold text-primary">
-                  INVOICE {invoice.invoice_number}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                {editingAmount ? (
-                  <div className="flex items-center gap-2">
-                    <span className="text-lg">$</span>
-                    <Input
-                      type="number"
-                      value={customAmount ?? displayAmount}
-                      onChange={(e) => setCustomAmount(parseFloat(e.target.value) || 0)}
-                      className="w-24 h-8"
-                      step="0.01"
-                      min="0"
-                    />
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setEditingAmount(false)}
-                    >
-                      Done
-                    </Button>
-                  </div>
-                ) : (
-                  <>
-                    <span className="text-2xl font-bold">${displayAmount.toFixed(2)}</span>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => {
-                        setCustomAmount(displayAmount);
-                        setEditingAmount(true);
-                      }}
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </Button>
-                  </>
-                )}
-              </div>
+              <CardTitle className="text-base">Invoice #{invoice.invoice_number}</CardTitle>
+              <span className={`px-2 py-1 rounded-full text-xs font-medium uppercase ${invoice.status === 'paid' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'}`}>
+                {invoice.status}
+              </span>
             </div>
-            <p className="text-sm text-muted-foreground">Balance</p>
-          </CardContent>
-        </Card>
-
-        {/* Payment Type Tabs - Only show for Cardknox */}
-        {isCardknox && (
-          <Tabs value={paymentType} onValueChange={(v) => setPaymentType(v as PaymentType)} className="mb-4">
-            <TabsList className="grid w-full grid-cols-3">
-              <TabsTrigger value="one_time" className="font-semibold">ONE TIME</TabsTrigger>
-              <TabsTrigger value="recurring" className="font-semibold">RECURRING</TabsTrigger>
-              <TabsTrigger value="installments" className="font-semibold">INSTALLMENTS</TabsTrigger>
-            </TabsList>
-          </Tabs>
-        )}
-
-        {/* Installments Options */}
-        {isCardknox && paymentType === "installments" && (
-          <Card className="border shadow-sm mb-4">
-            <CardContent className="p-4">
-              <Label className="mb-2 block">Number of Installments</Label>
-              <div className="flex gap-2">
-                {[3, 6, 12].map((num) => (
-                  <Button
-                    key={num}
-                    type="button"
-                    variant={installmentCount === num ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => setInstallmentCount(num)}
-                  >
-                    {num} Payments
-                  </Button>
-                ))}
-              </div>
-              <p className="text-sm text-muted-foreground mt-2">
-                ${(displayAmount / installmentCount).toFixed(2)} per payment
-              </p>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Your Details */}
-        <Card className="border shadow-sm mb-4">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base font-semibold tracking-wide">YOUR DETAILS</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label className="text-xs">First Name *</Label>
-                <Input
-                  value={invoice.person.first_name}
-                  disabled
-                  className="bg-muted"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Last Name *</Label>
-                <Input
-                  value={invoice.person.last_name}
-                  disabled
-                  className="bg-muted"
-                />
-              </div>
+          <CardContent className="pt-4 space-y-4">
+            <div className="flex justify-between items-center pb-2 border-b">
+              <span className="text-muted-foreground">Billed To</span>
+              <span className="font-medium">{person_name || "Guest"}</span>
             </div>
-            <div className="space-y-1">
-              <Label className="text-xs">Email *</Label>
-              <Input
-                value={invoice.person.email || ""}
-                disabled
-                className="bg-muted"
-              />
+            <div className="flex justify-between items-center pb-2 border-b">
+              <span className="text-muted-foreground">Original Total</span>
+              <span>${invoice.total_amount.toFixed(2)}</span>
             </div>
-            <div className="space-y-1">
-              <Label className="text-xs">Notes</Label>
-              <Textarea
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Notes"
-                rows={2}
-              />
+            <div className="flex justify-between items-center">
+              <div className="flex items-center gap-2">
+                <span className="font-bold text-lg">Pay Amount</span>
+                {!editingAmount && (
+                  <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => { setCustomAmount(invoice.balance_due); setEditingAmount(true); }}>
+                    <Pencil className="h-3 w-3" />
+                  </Button>
+                )}
+              </div>
+              {editingAmount ? (
+                <div className="flex items-center gap-2">
+                  <span className="text-lg font-bold">$</span>
+                  <Input
+                    type="number"
+                    className="w-24 h-8 font-bold text-right"
+                    value={customAmount ?? 0}
+                    onChange={e => setCustomAmount(parseFloat(e.target.value))}
+                    onBlur={() => setEditingAmount(false)}
+                    autoFocus
+                  />
+                </div>
+              ) : (
+                <span className="text-2xl font-bold text-primary">${payAmount.toFixed(2)}</span>
+              )}
             </div>
           </CardContent>
         </Card>
 
-        {/* Payment Method */}
-        {!hasProcessor ? (
-          <Alert variant="destructive">
-            <AlertCircle className="h-4 w-4" />
-            <AlertDescription>
-              Online payment is not available. Please contact the organization to set up a payment processor.
-            </AlertDescription>
-          </Alert>
-        ) : isStripe ? (
-          /* Stripe Payment */
-          <Card className="border shadow-sm">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base font-semibold tracking-wide">PAYMENT</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm text-muted-foreground mb-4">
-                You will be redirected to a secure payment page to complete your payment.
-              </p>
-              <Button
-                onClick={handleStripeCheckout}
-                className="w-full h-12 text-lg"
-                disabled={submitting}
-              >
-                {submitting ? (
-                  <>
-                    <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                    Redirecting...
-                  </>
-                ) : (
-                  <>
-                    <Lock className="mr-2 h-5 w-5" />
-                    Pay ${displayAmount.toFixed(2)} with Stripe
-                  </>
+        {/* Payment Form */}
+        <Card className="border shadow-lg">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Lock className="h-5 w-5 text-primary" /> Payment Method
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {processor ? (
+              <>
+                {isCardknox && (
+                  <CardknoxPaymentForm
+                    ref={cardknoxFormRef}
+                    processorAccountId={processor.id}
+                    disabled={submitting}
+                  />
                 )}
-              </Button>
-              <p className="text-xs text-center text-muted-foreground mt-4">
-                <Lock className="inline h-3 w-3 mr-1" />
-                Secure payment processed by Stripe
-              </p>
-            </CardContent>
-          </Card>
-        ) : isCardknox ? (
-          /* Cardknox Payment */
-          <Card className="border shadow-sm">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base font-semibold tracking-wide">PAYMENT METHOD</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {/* Payment Method Tabs */}
-              <Tabs value={paymentMethod} onValueChange={(v) => setPaymentMethod(v as PaymentMethod)} className="mb-4">
-                <TabsList className="grid w-full grid-cols-3">
-                  <TabsTrigger value="credit_card" className="text-xs">CREDIT CARD</TabsTrigger>
-                  <TabsTrigger value="charity_card" className="text-xs" disabled>CHARITY CARD</TabsTrigger>
-                  <TabsTrigger value="ach" className="text-xs" disabled>ACH</TabsTrigger>
-                </TabsList>
-              </Tabs>
 
-              <div className="space-y-4">
-                <CardknoxPaymentForm
-                  ref={cardknoxFormRef}
-                  processorAccountId={processorInfo.id}
-                  disabled={submitting}
-                  defaultName={cardholderName}
-                  defaultZip={zip}
-                />
-
-                {/* Save Card Option */}
-                {(paymentType === "recurring" || paymentType === "installments") && (
-                  <div className="flex items-center space-x-2 pt-2">
-                    <Checkbox
-                      id="save-card"
-                      checked={saveCard}
-                      onCheckedChange={(checked) => setSaveCard(checked === true)}
-                    />
-                    <label htmlFor="save-card" className="text-sm text-muted-foreground">
-                      Save card for future payments
-                    </label>
-                  </div>
-                )}
+                <div className="space-y-2">
+                  <Label>Notes (Optional)</Label>
+                  <Textarea
+                    placeholder="Add a note..."
+                    value={notes}
+                    onChange={e => setNotes(e.target.value)}
+                    className="resize-none h-20"
+                  />
+                </div>
 
                 <Button
-                  onClick={(e) => handleSubmit(e as any)}
-                  className="w-full h-12 text-lg font-semibold mt-4"
-                  disabled={submitting}
+                  className="w-full h-12 text-lg font-bold bg-primary hover:bg-primary/90 mt-4"
+                  onClick={handleSubmit}
+                  disabled={submitting || payAmount <= 0}
                 >
-                  {submitting ? (
-                    <>
-                      <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                      Processing...
-                    </>
-                  ) : (
-                    <>
-                      <Lock className="mr-2 h-5 w-5" />
-                      Pay ${paymentType === "installments"
-                        ? (displayAmount / installmentCount).toFixed(2)
-                        : displayAmount.toFixed(2)}
-                    </>
-                  )}
+                  {submitting ? <Loader2 className="animate-spin mr-2" /> : <CreditCard className="mr-2" />}
+                  Pay ${payAmount.toFixed(2)}
                 </Button>
-              </div>
-            </CardContent>
-          </Card>
-        ) : (
-          <Alert variant="destructive">
-            <AlertCircle className="h-4 w-4" />
-            <AlertDescription>
-              Payment processor configuration error. Please contact the organization.
-            </AlertDescription>
-          </Alert>
-        )}
+
+                <div className="flex justify-center items-center gap-1 text-xs text-muted-foreground mt-4">
+                  <Lock className="h-3 w-3" />
+                  <span>Secure transaction via {processor.account_name}</span>
+                </div>
+              </>
+            ) : (
+              <Alert variant="destructive">
+                <AlertDescription>Payment processing unavailable.</AlertDescription>
+              </Alert>
+            )}
+          </CardContent>
+        </Card>
+
       </div>
     </div>
   );

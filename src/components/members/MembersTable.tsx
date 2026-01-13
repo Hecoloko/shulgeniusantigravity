@@ -25,6 +25,23 @@ import { InviteMemberDialog } from "./InviteMemberDialog";
 import { SortConfig, SortField } from "./MemberSortMenu";
 import { ColumnId } from "./MemberColumnsMenu";
 
+export type SortField =
+  | "id" | "member_number"
+  | "created_at"
+  | "first_name" | "last_name" | "title" | "gender" | "date_of_birth"
+  | "spouse_first_name" | "spouse_last_name" | "spouse_title"
+  | "email" | "phone" | "cell" | "sms_enabled" | "address" | "city" | "state" | "zip" | "country"
+  | "hebrew_name" | "hebrew_last_name" | "kohen_levi_yisroel"
+  | "company" | "tags_raw" | "notes"
+  | "balance" | "last_donation" | "last_donation_date" | "last_login";
+
+export type SortDirection = "asc" | "desc";
+
+export interface SortConfig {
+  key: SortField;
+  direction: SortDirection;
+}
+
 interface MembersTableProps {
   members: any[];
   visibleColumns: ColumnId[];
@@ -235,7 +252,75 @@ export function MembersTable({
 
   return (
     <>
-      <Card className="shadow-elegant overflow-hidden">
+      {/* Mobile View: Card List */}
+      <div className="md:hidden space-y-4">
+        {members.map((member) => (
+          <Card key={member.id} className="p-4 space-y-3">
+            <div className="flex justify-between items-start">
+              <div>
+                <div className="font-medium text-lg">
+                  {member.title && <span className="text-muted-foreground mr-1">{member.title}</span>}
+                  {member.first_name} {member.last_name}
+                </div>
+                {member.hebrew_name && <div className="text-sm text-muted-foreground">{member.hebrew_name}</div>}
+                <div className="text-xs text-muted-foreground font-mono mt-1">#{member.member_number || member.id.substring(0, 6)}</div>
+              </div>
+              <Badge variant={member.balance > 0 ? "default" : member.balance < 0 ? "destructive" : "secondary"}>
+                ${Math.abs(member.balance || 0).toFixed(2)}
+                {member.balance < 0 ? " CR" : ""}
+              </Badge>
+            </div>
+
+            <div className="space-y-1 text-sm">
+              {member.email && (
+                <div className="flex items-center gap-2">
+                  <Mail className="h-3 w-3 text-muted-foreground" />
+                  <span className="truncate">{member.email}</span>
+                </div>
+              )}
+              {(member.mobile || member.phone) && (
+                <div className="flex items-center gap-2">
+                  <Phone className="h-3 w-3 text-muted-foreground" />
+                  <span>{member.mobile || member.phone}</span>
+                </div>
+              )}
+              {member.city && (
+                <div className="flex items-center gap-2">
+                  <MapPin className="h-3 w-3 text-muted-foreground" />
+                  <span>{[member.city, member.state].filter(Boolean).join(", ")}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="pt-2 flex justify-between items-center border-t">
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" onClick={() => navigate(`/members/${member.id}`)}>
+                  Profile
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => setPaymentMember(member)}>
+                  <DollarSign className="h-4 w-4 mr-1" /> Pay
+                </Button>
+              </div>
+              <QuickActionsDropdown actions={getQuickActions(member)} />
+            </div>
+          </Card>
+        ))}
+      </div>
+
+      {/* Desktop View: Table */}
+      <Card className="hidden md:block shadow-elegant overflow-hidden">
+        {selectedIds.length > 0 && (
+          <div className="bg-primary/5 border-b border-primary/10 p-2 flex items-center gap-2">
+            <Checkbox
+              checked={selectedIds.length > 0 && selectedIds.length === members.length}
+              onCheckedChange={(checked) => handleSelectAll(!!checked)}
+              aria-label="Select all"
+              className="ml-4"
+            />
+            <span className="text-sm font-medium">{selectedIds.length} selected</span>
+            {/* Add Bulk Actions Here if needed inside the table header area */}
+          </div>
+        )}
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
@@ -247,7 +332,7 @@ export function MembersTable({
                     aria-label="Select all"
                   />
                 </TableHead>
-                {visibleColumns.includes("id") && <SortableHead label="ID" field="id" />}
+                {visibleColumns.includes("id") && <SortableHead label="ID" field="member_number" />}
                 {visibleColumns.includes("name") && <SortableHead label="Name" field="last_name" />}
                 {visibleColumns.includes("gender") && <SortableHead label="Gender" field="gender" />}
                 {visibleColumns.includes("contact") && <SortableHead label="Contact" field="email" />}
@@ -276,7 +361,7 @@ export function MembersTable({
 
                   {visibleColumns.includes("id") && (
                     <TableCell>
-                      <span className="text-xs text-muted-foreground font-mono">#{member.member_number || member.id.substring(0, 6)}</span>
+                      <span className="text-xs text-muted-foreground font-mono">{member.member_number || '-'}</span>
                     </TableCell>
                   )}
 
@@ -409,8 +494,8 @@ export function MembersTable({
               ))}
             </TableBody>
           </Table>
-        </div>
-      </Card>
+        </div >
+      </Card >
 
       <AlertDialog open={!!deleteId} onOpenChange={(open) => !open && setDeleteId(null)}>
         <AlertDialogContent>
@@ -433,33 +518,39 @@ export function MembersTable({
         </AlertDialogContent>
       </AlertDialog>
 
-      {editMember && (
-        <EditMemberDialog
-          open={!!editMember}
-          onOpenChange={(open) => !open && setEditMember(null)}
-          onMemberUpdated={onMemberUpdated}
-          member={editMember}
-        />
-      )}
+      {
+        editMember && (
+          <EditMemberDialog
+            open={!!editMember}
+            onOpenChange={(open) => !open && setEditMember(null)}
+            onMemberUpdated={onMemberUpdated}
+            member={editMember}
+          />
+        )
+      }
 
-      {paymentMember && (
-        <BulkPaymentDialog
-          open={!!paymentMember}
-          onOpenChange={(open) => !open && setPaymentMember(null)}
-          onPaymentRecorded={onMemberUpdated}
-          preselectedMemberId={paymentMember.id}
-        />
-      )}
+      {
+        paymentMember && (
+          <BulkPaymentDialog
+            open={!!paymentMember}
+            onOpenChange={(open) => !open && setPaymentMember(null)}
+            onPaymentRecorded={onMemberUpdated}
+            preselectedMemberId={paymentMember.id}
+          />
+        )
+      }
 
-      {inviteMember && shulInfo && (
-        <InviteMemberDialog
-          open={!!inviteMember}
-          onOpenChange={(open) => !open && setInviteMember(null)}
-          member={inviteMember}
-          shulSlug={shulInfo.slug}
-          shulName={shulInfo.name}
-        />
-      )}
+      {
+        inviteMember && shulInfo && (
+          <InviteMemberDialog
+            open={!!inviteMember}
+            onOpenChange={(open) => !open && setInviteMember(null)}
+            member={inviteMember}
+            shulSlug={shulInfo.slug}
+            shulName={shulInfo.name}
+          />
+        )
+      }
     </>
   );
 }

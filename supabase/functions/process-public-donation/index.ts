@@ -55,7 +55,7 @@ serve(async (req) => {
 
     console.log("=== PROCESSING PUBLIC DONATION ===");
     console.log("Shul ID:", shul_id);
-    console.log("Donor:", first_name, last_name, email);
+    console.log("Donor:", "REDACTED"); // Privacy: Do not log name/email
     console.log("Amount:", amount);
     console.log("Campaign:", campaign_name);
 
@@ -119,47 +119,19 @@ serve(async (req) => {
       }
     }
 
-    // Create invoice
+    // Create invoice number but do NOT insert to DB yet (Atomic RPC will do it)
     const invoiceNumber = `DON-${Date.now().toString(36).toUpperCase()}`;
     const donationAmount = parseFloat(amount);
 
-    const { data: invoice, error: invoiceError } = await supabase
-      .from('invoices')
-      .insert({
-        shul_id: shul_id,
-        person_id: personId,
-        invoice_number: invoiceNumber,
-        total_amount: donationAmount,
-        balance_due: donationAmount,
-        status: 'sent',
-        notes: notes || `Online Donation - ${campaign_name}`,
-        metadata: {
-          payment_type: payment_type,
-          frequency: payment_type === 'recurring' ? frequency : null,
-          duration: payment_type === 'recurring' ? duration : null,
-          installments: payment_type === 'installments' ? installments : null,
-          source: 'public_donation',
-        }
-      })
-      .select()
-      .single();
+    /* REMOVED: Sequential Invoice Creation - moved to RPC
+    const { data: invoice, error: invoiceError } = await supabase.from('invoices')...
+    */
 
-    if (invoiceError) {
-      console.error("Invoice creation error:", invoiceError);
-      throw new Error("Failed to create invoice");
-    }
+    // We still need an Invoice ID for Cardknox 'xCustom01', but since we haven't created it,
+    // we will generate a UUID here to pass to both Cardknox and the RPC
+    const invoiceId = crypto.randomUUID();
 
-    console.log("Created invoice:", invoice.id);
-
-    // Create invoice item
-    await supabase.from('invoice_items').insert({
-      invoice_id: invoice.id,
-      description: `Donation to ${campaign_name}`,
-      quantity: 1,
-      unit_price: donationAmount,
-      total_amount: donationAmount,
-      campaign_id: campaign_id,
-    });
+    console.log("Generated Invoice ID for transaction:", invoiceId);
 
     // Decrypt processor credentials from Vault
     console.log("Decrypting processor credentials...");
@@ -181,6 +153,42 @@ serve(async (req) => {
 
       const stripe = new Stripe(credentials.stripe_secret_key, {
         apiVersion: '2023-10-16',
+      });
+
+      // === STRIPE: Create Invoice DB Record First (Draft/Sent) ===
+      // Check for Stripe requires an existing invoice ID for metadata/webhooks
+      console.log("Creating Invoice for Stripe Session...");
+      const { data: stripeInvoice, error: sInvError } = await supabase
+        .from('invoices')
+        .insert({
+          id: invoiceId, // Use the generated UUID
+          shul_id: shul_id,
+          person_id: personId,
+          invoice_number: invoiceNumber,
+          total_amount: donationAmount,
+          balance_due: donationAmount,
+          status: 'sent',
+          notes: notes || `Online Donation - ${campaign_name}`,
+          metadata: {
+            payment_type: payment_type,
+            frequency: payment_type === 'recurring' ? frequency : null,
+            duration: payment_type === 'recurring' ? duration : null,
+            installments: payment_type === 'installments' ? installments : null,
+            source: 'public_donation_stripe',
+          }
+        })
+        .select()
+        .single();
+
+      if (sInvError) throw new Error("Failed to create invoice for Stripe: " + sInvError.message);
+
+      await supabase.from('invoice_items').insert({
+        invoice_id: invoiceId,
+        description: `Donation to ${campaign_name}`,
+        quantity: 1,
+        unit_price: donationAmount,
+        total_amount: donationAmount,
+        campaign_id: campaign_id,
       });
 
       // Variables payment_type, frequency are already available from destructuring above
@@ -272,12 +280,12 @@ serve(async (req) => {
         // Redirect back to the donation page with success flag or a dedicated success page
         // Redirect back to the donation page with success flag
         // Use provided return_url or fallback to origin (frontend handles the params)
-        success_url: `${return_url || req.headers.get('origin') || 'http://localhost:8080'}?success=true&session_id={CHECKOUT_SESSION_ID}&invoice_id=${invoice.id}&amount=${amount}&email=${email}`,
+        success_url: `${return_url || req.headers.get('origin') || 'http://localhost:8080'}?success=true&session_id={CHECKOUT_SESSION_ID}&invoice_id=${invoiceId}&amount=${amount}&email=${email}`,
         cancel_url: `${return_url || req.headers.get('origin') || 'http://localhost:8080'}`,
 
         customer_email: email,
         metadata: {
-          invoice_id: invoice.id,
+          invoice_id: invoiceId,
           person_id: personId,
           shul_id: shul_id,
           processor_account_id: processor_account_id,
@@ -288,7 +296,7 @@ serve(async (req) => {
         ...(mode === 'subscription' ? {
           subscription_data: {
             metadata: {
-              invoice_id: invoice.id,
+              invoice_id: invoiceId,
               person_id: personId,
               shul_id: shul_id,
               processor_account_id: processor_account_id,
@@ -306,7 +314,7 @@ serve(async (req) => {
         JSON.stringify({
           success: true,
           checkout_url: session.url,
-          invoice_id: invoice.id,
+          invoice_id: invoiceId, // Passed generated ID
         }),
         {
           headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -366,7 +374,7 @@ serve(async (req) => {
         xBillFirstName: cardFirstName,
         xBillLastName: cardLastName,
         xBillZip: zip || "",
-        xCustom01: invoice.id,
+        xCustom01: invoiceId,
         xCustom02: shul_id,
       };
 
@@ -408,73 +416,60 @@ serve(async (req) => {
 
       console.log("Payment APPROVED!");
 
-      // Create payment record
-      const { data: payment, error: paymentError } = await supabase
-        .from("payments")
-        .insert({
-          shul_id: shul_id,
-          person_id: personId,
-          amount: donationAmount,
-          payment_method: "credit_card",
-          payment_date: new Date().toISOString().split("T")[0],
-          processor_account_id: processor_account_id,
-          processor_transaction_id: result.xRefNum,
-          status: "completed",
-          campaign_id: campaign_id,
-          metadata: {
-            cardknox_ref: result.xRefNum,
-            auth_code: result.xAuthCode,
-            masked_card: result.xMaskedCardNumber,
-            card_type: result.xCardType,
-            source: 'public_donation',
-          },
-        })
-        .select()
-        .single();
 
-      if (paymentError) {
-        console.error("Payment record error:", paymentError);
-        throw new Error("Payment succeeded but failed to create record");
-      }
+      // === ATOMIC DATABASE TRANSACTION ===
+      console.log("Payment approved. Executing Atomic DB Transaction...");
 
-      // Apply payment to invoice
-      await supabase.from("payment_applications").insert({
-        payment_id: payment.id,
-        invoice_id: invoice.id,
-        amount: donationAmount,
+      const { data: rpcResult, error: rpcError } = await supabase.rpc('process_donation_transaction', {
+        p_user_id: personId,
+        p_amount: donationAmount,
+        p_payment_method_id: 'cardknox_token',
+        p_campaign_id: campaign_id,
+        p_invoice_number: invoiceNumber,
+        p_transaction_id: result.xRefNum // Pass Cardknox RefNum for Idempotency
       });
 
-      // Update invoice
-      await supabase
-        .from("invoices")
-        .update({
-          amount_paid: donationAmount,
-          balance_due: 0,
-          status: "paid",
-        })
-        .eq("id", invoice.id);
-
-      // Update member balance
-      const { data: person } = await supabase
-        .from("people")
-        .select("balance")
-        .eq("id", personId)
-        .single();
-
-      if (person) {
-        await supabase
-          .from("people")
-          .update({ balance: (person.balance || 0) - donationAmount })
-          .eq("id", personId);
+      if (rpcError) {
+        console.error("RPC Error:", rpcError);
+        // CRITICAL: Payment succeeded but DB failed.
+        // In a real system, we'd queue a retry or alert admin.
+        throw new Error("Payment succeeded but database record failed. Ref: " + result.xRefNum);
       }
 
+      const { payment_id: paymentId, invoice_id: finalInvoiceId } = rpcResult;
+
+      /* REMOVED: Sequential updates (payments, applications, invoices, people) - handled by RPC */
+
+
       console.log("=== DONATION COMPLETE ===");
+
+      // Log Activity
+      try {
+        await supabase.from('activity_logs').insert({
+          shul_id: shul_id,
+          type: 'donation',
+          status: 'completed',
+          person_id: personId,
+          entity_type: 'payment',
+          entity_id: paymentId,
+          description: `Public donation of $${donationAmount.toFixed(2)} to ${campaign_name}`,
+          metadata: {
+            campaign_id: campaign_id,
+            amount: donationAmount,
+            processor_id: processor_account_id,
+            transaction_id: result.xRefNum,
+            source: 'public_web'
+          }
+        });
+      } catch (logErr) {
+        console.error("Log error:", logErr);
+      }
 
       return new Response(
         JSON.stringify({
           success: true,
-          payment_id: payment.id,
-          invoice_id: invoice.id,
+          payment_id: paymentId,
+          invoice_id: finalInvoiceId,
           transaction_id: result.xRefNum,
           amount: donationAmount,
         }),

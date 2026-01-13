@@ -54,7 +54,7 @@ serve(async (req) => {
             xSoftwareVersion: "2.0.0",
             xCommand: command,
             xAmount: intent.amount.toFixed(2),
-            xToken: intent.method?.sola_payment_method_id,
+            xCardNum: intent.method?.sola_payment_method_id,
             xCustom01: intent.shul_id,
             xCustom02: intent.id,
             xInvoice: intent.id

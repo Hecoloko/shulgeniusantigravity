@@ -368,66 +368,11 @@ const EnterAliyahs = () => {
 
   return (
     <div className="min-h-screen bg-gradient-hero">
-      {/* Header */}
-      <header className="border-b border-border bg-background/80 backdrop-blur-sm sticky top-0 z-50">
-        <div className="container mx-auto px-4 py-4">
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-lg bg-gradient-primary flex items-center justify-center">
-                <Building2 className="h-5 w-5 text-primary-foreground" />
-              </div>
-              <div>
-                <h1 className="text-xl font-bold text-primary">{shulName}</h1>
-                <p className="text-sm text-muted-foreground">Enter Aliyahs</p>
-              </div>
-            </div>
-            <Button variant="outline" onClick={handleSignOut}>
-              <LogOut className="h-4 w-4 mr-2" />
-              Sign Out
-            </Button>
-          </div>
-
-          {/* Navigation Menu */}
-          <nav className="flex gap-2 overflow-x-auto">
-            <Button variant="ghost" onClick={() => navigate("/dashboard")}>
-              Dashboard
-            </Button>
-            <Button variant="ghost" onClick={() => navigate("/members")}>
-              <Users className="h-4 w-4 mr-2" />
-              Members
-            </Button>
-            <Button variant="ghost" onClick={() => navigate("/invoices")}>
-              <CreditCard className="h-4 w-4 mr-2" />
-              Invoices
-            </Button>
-            <Button variant="ghost" onClick={() => navigate("/campaigns")}>
-              <DollarSign className="h-4 w-4 mr-2" />
-              Campaigns
-            </Button>
-            <Button variant="ghost" onClick={() => navigate("/activity-log")}>
-              <Activity className="h-4 w-4 mr-2" />
-              Activity Log
-            </Button>
-            <Button variant="ghost" onClick={() => navigate("/reports")}>
-              <BarChart3 className="h-4 w-4 mr-2" />
-              Reports
-            </Button>
-            <Button variant="ghost" onClick={() => navigate("/settings")}>
-              <Settings className="h-4 w-4 mr-2" />
-              Settings
-            </Button>
-          </nav>
-        </div>
-      </header>
-
       {/* Main Content */}
       <main className="container mx-auto px-4 py-6">
         <div className="">
-          {/* Back Button and Title */}
-          <div className="flex items-center gap-4 mb-6">
-            <Button variant="ghost" size="sm" onClick={() => navigate(-1)}>
-              <ArrowLeft className="h-4 w-4" />
-            </Button>
+          {/* Title */}
+          <div className="flex items-center justify-between gap-4 mb-6">
             <h2 className="text-3xl font-bold text-primary">Enter Aliyahs</h2>
           </div>
 

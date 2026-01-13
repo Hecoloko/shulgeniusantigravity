@@ -13,21 +13,37 @@ import {
   Mail,
   Building2,
   ShieldAlert,
-  Globe,
   Calendar,
   ChevronDown,
   ChevronRight,
-  Shield // Using Shield as a icon for the main Platform Admin button
+  Shield,
+  RefreshCw,
+  MoreHorizontal,
+  ScrollText
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 
-const navItems = [
+// Essential Items + Enter Aliyahs
+const mainNavItems = [
   { path: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { path: "/members", label: "Members", icon: Users },
   { path: "/invoices", label: "Invoices", icon: CreditCard },
   { path: "/campaigns", label: "Campaigns", icon: DollarSign },
+  { path: "/enter-aliyahs", label: "Enter Aliyahs", icon: ScrollText },
+];
+
+// Items to move to "Coming Soon" / "More"
+const moreNavItems = [
   { path: "/activity-log", label: "Activity Log", icon: Activity },
   { path: "/reports", label: "Reports", icon: BarChart3 },
   { path: "/statements", label: "Statements", icon: FileText },
@@ -36,17 +52,19 @@ const navItems = [
   { path: "/forms", label: "Forms", icon: FileText },
   { path: "/events", label: "Events", icon: Calendar },
   { path: "/seating", label: "Seating", icon: Armchair },
-  { path: "/settings", label: "Settings", icon: Settings },
 ];
 
-const NavButton = ({ item, isActive, isPlatform }: { item: any; isActive: boolean; isPlatform?: boolean }) => {
+const NavButton = ({ item, isActive, isPlatform, onClick }: { item: any; isActive: boolean; isPlatform?: boolean, onClick?: () => void }) => {
   const navigate = useNavigate();
   const Icon = item.icon;
 
   return (
     <Button
       variant={isActive ? "secondary" : "ghost"}
-      onClick={() => navigate(item.path)}
+      onClick={() => {
+        if (onClick) onClick();
+        else navigate(item.path);
+      }}
       className={`w-full justify-start mb-1
         ${isActive ? "font-semibold bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground"}
         ${isPlatform ? "pl-8 text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50" : ""}
@@ -63,6 +81,7 @@ export const AdminNav = ({ className }: { className?: string }) => {
   const location = useLocation();
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
   const [isPlatformOpen, setIsPlatformOpen] = useState(true);
+  const [showMoreDialog, setShowMoreDialog] = useState(false);
 
   useEffect(() => {
     const checkRole = async () => {
@@ -85,13 +104,54 @@ export const AdminNav = ({ className }: { className?: string }) => {
   return (
     <nav className={`flex flex-col gap-2 ${className}`}>
       <div className="space-y-1">
-        {navItems.map((item) => (
+        {mainNavItems.map((item) => (
           <NavButton
             key={item.path}
             item={item}
             isActive={location.pathname === item.path}
           />
         ))}
+
+        <Dialog open={showMoreDialog} onOpenChange={setShowMoreDialog}>
+          <DialogTrigger asChild>
+            <Button
+              variant="ghost"
+              className="w-full justify-start mb-1 text-muted-foreground hover:text-foreground"
+            >
+              <MoreHorizontal className="h-4 w-4 mr-3" />
+              More Applications...
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="sm:max-w-[425px]">
+            <DialogHeader>
+              <DialogTitle>Coming Soon</DialogTitle>
+              <DialogDescription>
+                Additional modules and features currently in development.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="grid grid-cols-2 gap-2 py-4">
+              {moreNavItems.map((item) => (
+                <Button
+                  key={item.path}
+                  variant="outline"
+                  className="h-24 flex-col gap-2 hover:border-primary hover:text-primary"
+                  onClick={() => {
+                    setShowMoreDialog(false);
+                    navigate(item.path);
+                  }}
+                >
+                  <item.icon className="h-6 w-6" />
+                  {item.label}
+                </Button>
+              ))}
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        <NavButton
+          item={{ path: "/settings", label: "Settings", icon: Settings }}
+          isActive={location.pathname === "/settings"}
+        />
       </div>
 
       {isPlatformAdmin && (
@@ -117,8 +177,8 @@ export const AdminNav = ({ className }: { className?: string }) => {
                 isPlatform
               />
               <NavButton
-                item={{ path: "/platform/users", label: "Global Members", icon: Globe }}
-                isActive={location.pathname === "/platform/users"}
+                item={{ path: "/billing", label: "Billing & Subscription", icon: RefreshCw }}
+                isActive={location.pathname === "/billing"}
                 isPlatform
               />
               <NavButton

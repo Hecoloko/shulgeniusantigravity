@@ -17,11 +17,13 @@ import { WebsiteSettings } from "@/components/settings/WebsiteSettings";
 import { RecurringBillingManagement } from "@/components/settings/RecurringBillingManagement";
 import { CSVDataImporter } from "@/components/settings/CSVDataImporter";
 import { MinyanScheduleSettings } from "@/components/settings/MinyanScheduleSettings";
+import Billing from "@/pages/admin/Billing";
 
 const Settings = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
+  const [activeTab, setActiveTab] = useState("general");
 
   useEffect(() => {
     checkAuth();
@@ -63,18 +65,27 @@ const Settings = () => {
 
       {/* Main Content */}
       <main className="container mx-auto px-4 py-8">
-        <div className="mb-8">
-          <h2 className="text-3xl font-bold mb-2">Settings & Configuration (Updated)</h2>
-          <p className="text-muted-foreground">Manage your shul's settings, payment processors, website, and integrations</p>
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
+          <div>
+            <h2 className="text-3xl font-bold mb-2">Settings & Configuration</h2>
+            <p className="text-muted-foreground">Manage your shul's settings, payment processors, website, and integrations</p>
+          </div>
+          <Button
+            onClick={() => setActiveTab("account")}
+            variant={activeTab === "account" ? "secondary" : "default"}
+            className="shadow-sm"
+          >
+            <Users className="h-4 w-4 mr-2" />
+            My Account
+          </Button>
         </div>
 
-        <Tabs defaultValue="general" className="w-full">
-          <TabsList className="grid w-full grid-cols-8">
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+          <TabsList className="grid w-full grid-cols-7">
             <TabsTrigger value="general">General</TabsTrigger>
             <TabsTrigger value="users">Users & Admins</TabsTrigger>
             <TabsTrigger value="website">Website</TabsTrigger>
             <TabsTrigger value="financial">Financial</TabsTrigger>
-            <TabsTrigger value="billing">Billing</TabsTrigger>
             <TabsTrigger value="communications">Communications</TabsTrigger>
             <TabsTrigger value="quickbooks">QuickBooks</TabsTrigger>
             <TabsTrigger value="import">Import</TabsTrigger>
@@ -105,16 +116,8 @@ const Settings = () => {
             </div>
           </TabsContent>
 
-          <TabsContent value="billing">
-            <Card className="shadow-elegant">
-              <CardHeader>
-                <CardTitle>Billing Customization</CardTitle>
-                <CardDescription>Customize invoices, statements, and billing settings</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-muted-foreground">Billing customization coming soon...</p>
-              </CardContent>
-            </Card>
+          <TabsContent value="account">
+            <Billing />
           </TabsContent>
 
           <TabsContent value="communications">
