@@ -225,9 +225,10 @@ export default function ShulPublicLayout() {
                 {user ? (
                   <>
                     <Link to={`/s/${slug}/portal`}>
-                      <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
+                      {console.log("Rendering Portal Button", { user, slug, isAdmin })}
+                      <Button variant="default" size="sm" className="bg-blue-600 text-white hover:bg-blue-700 font-bold shadow-lg">
                         <LayoutDashboard className="h-4 w-4 mr-2" />
-                        Portal
+                        MEMBER PORTAL
                       </Button>
                     </Link>
                     {isAdmin && (
