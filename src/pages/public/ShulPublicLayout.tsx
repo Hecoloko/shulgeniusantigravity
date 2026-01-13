@@ -224,6 +224,12 @@ export default function ShulPublicLayout() {
               <div className="flex items-center gap-2 ml-4 pl-4 border-l border-border/50">
                 {user ? (
                   <>
+                    <Link to={`/s/${slug}/portal`}>
+                      <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
+                        <LayoutDashboard className="h-4 w-4 mr-2" />
+                        Portal
+                      </Button>
+                    </Link>
                     {isAdmin && (
                       <Link to="/dashboard">
                         <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
@@ -311,6 +317,14 @@ export default function ShulPublicLayout() {
 
               {user ? (
                 <>
+                  <Link
+                    to={`/s/${slug}/portal`}
+                    onClick={() => setMenuOpen(false)}
+                    className="flex items-center gap-3 px-4 py-4 text-foreground transition-colors border-b border-border/50 hover:bg-secondary/50"
+                  >
+                    <LayoutDashboard className="h-5 w-5" />
+                    Member Portal
+                  </Link>
                   {isAdmin && (
                     <Link
                       to="/dashboard"
