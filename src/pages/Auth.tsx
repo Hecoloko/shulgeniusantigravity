@@ -106,7 +106,7 @@ const Auth = () => {
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
-    console.log("Debug: Starting signup handleSignup - v1.0.5 (Sonner Removed)");
+    console.log("Debug: Starting signup handleSignup - v1.0.6 (Shadowing Fix)");
 
     // Hoist userData to top of scope to avoid any possible block-scope/minification issues
     let userData: any = null;
@@ -174,16 +174,17 @@ const Auth = () => {
             console.log(`Debug: loop attempt ${attempts}`);
             try {
               console.log("Debug: calling supabase.from('users')");
-              const { data, error } = await supabase
+              // Rename variables to avoid shadowing 'data' from the outer scope (which holds user.id)
+              const { data: pollingData, error: pollingError } = await supabase
                 .from("users")
                 .select("shul_id")
                 .eq("id", data.user.id)
                 .maybeSingle();
-              console.log("Debug: supabase response", { data, error });
+              console.log("Debug: supabase response", { pollingData, pollingError });
 
-              if (data?.shul_id) {
-                console.log("Debug: shul_id found:", data.shul_id);
-                userData = data;
+              if (pollingData?.shul_id) {
+                console.log("Debug: shul_id found:", pollingData.shul_id);
+                userData = pollingData;
                 break;
               }
             } catch (err) {
