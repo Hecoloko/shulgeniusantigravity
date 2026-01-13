@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Building2, Loader2, Users } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { toast } from "sonner";
+import { useToast } from "@/hooks/use-toast";
 import { z } from "zod";
 import { buildTenantUrl } from "@/hooks/useTenantRouting";
 
@@ -24,6 +24,7 @@ const loginSchema = z.object({
 
 const Auth = () => {
   const navigate = useNavigate();
+  const { toast } = useToast();
   const [searchParams] = useSearchParams();
   const mode = searchParams.get("mode") || "login";
   const [isSignup, setIsSignup] = useState(mode === "signup");
@@ -54,7 +55,11 @@ const Auth = () => {
 
     const code = shulCode.trim().toLowerCase();
     if (!code) {
-      toast.error("Please enter a shul code");
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "Please enter a shul code"
+      });
       return;
     }
 
@@ -104,19 +109,32 @@ const Auth = () => {
       });
 
       if (error) {
-        // Handle specific trigger errors
         if (error.message.includes("already exists")) {
-          console.error("A shul with this name already exists. Please use a different name.");
-          // toast.error("A shul with this name already exists. Please use a different name.");
+          // console.error("A shul with this name already exists. Please use a different name.");
+          toast({
+            variant: "destructive",
+            title: "Shul name not available",
+            description: "A shul with this name already exists. Please use a different name."
+          });
         } else if (error.message.includes("already registered")) {
-          console.error("This email is already registered. Please sign in instead.");
-          // toast.error("This email is already registered. Please sign in instead.");
+          // console.error("This email is already registered. Please sign in instead.");
+          toast({
+            variant: "destructive",
+            title: "Email already registered",
+            description: "This email is already registered. Please sign in instead."
+          });
         } else if (error.message.includes("Signup failed")) {
-          console.error(error.message.replace("Signup failed: ", ""));
-          // toast.error(error.message.replace("Signup failed: ", ""));
+          toast({
+            variant: "destructive",
+            title: "Signup failed",
+            description: error.message.replace("Signup failed: ", "")
+          });
         } else {
-          console.error(error.message);
-          // toast.error(error.message);
+          toast({
+            variant: "destructive",
+            title: "Error",
+            description: error.message
+          });
         }
         return;
       }
@@ -146,7 +164,11 @@ const Auth = () => {
         }
 
         if (!userData?.shul_id) {
-          toast.error("Account setup incomplete. Please try again or contact support.");
+          toast({
+            variant: "destructive",
+            title: "Setup Incomplete",
+            description: "Account setup incomplete. Please try again or contact support."
+          });
           // Clean up the auth user if shul wasn't created
           await supabase.auth.signOut();
           return;
@@ -160,7 +182,11 @@ const Auth = () => {
           .single();
 
         if (shulError || !shulData) {
-          toast.error("Shul creation failed. Please try again.");
+          toast({
+            variant: "destructive",
+            title: "Creation Failed",
+            description: "Shul creation failed. Please try again."
+          });
           await supabase.auth.signOut();
           return;
         }
@@ -188,7 +214,10 @@ const Auth = () => {
           // Don't block signup if email fails
         }
 
-        toast.success(`Account created for ${shulData.name}! Check your email for next steps.`);
+        toast({
+          title: "Account created!",
+          description: `Account created for ${shulData.name}! Check your email for next steps.`,
+        });
 
         // Navigate to dashboard
         const useSubdomainRouting = import.meta.env.VITE_USE_SUBDOMAIN_ROUTING === 'true';
@@ -204,10 +233,18 @@ const Auth = () => {
       }
     } catch (error) {
       if (error instanceof z.ZodError) {
-        toast.error(error.errors[0].message);
+        toast({
+          variant: "destructive",
+          title: "Validation Error",
+          description: error.errors[0].message
+        });
       } else {
         console.error("Signup error:", error);
-        // toast.error("An error occurred during signup");
+        toast({
+          variant: "destructive",
+          title: "Error",
+          description: "An error occurred during signup"
+        });
       }
     } finally {
       setLoading(false);
@@ -227,7 +264,11 @@ const Auth = () => {
       });
 
       if (error) {
-        toast.error(error.message);
+        toast({
+          variant: "destructive",
+          title: "Login failed",
+          description: error.message
+        });
         return;
       }
 
@@ -255,7 +296,11 @@ const Auth = () => {
           .maybeSingle();
 
         if (userError || !userData?.shul_id) {
-          toast.error("Your account is not properly configured. Please contact support.");
+          toast({
+            variant: "destructive",
+            title: "Configuration Error",
+            description: "Your account is not properly configured. Please contact support."
+          });
           await supabase.auth.signOut();
           return;
         }
@@ -268,7 +313,11 @@ const Auth = () => {
           .maybeSingle();
 
         if (shulError || !shulData) {
-          toast.error("Your shul no longer exists. Please contact support.");
+          toast({
+            variant: "destructive",
+            title: "Shul Not Found",
+            description: "Your shul no longer exists. Please contact support."
+          });
           await supabase.auth.signOut();
           return;
         }
@@ -281,7 +330,11 @@ const Auth = () => {
           .eq("shul_id", shulData.id);
 
         if (!rolesData || rolesData.length === 0) {
-          toast.error("You don't have access to any shul. Please contact support.");
+          toast({
+            variant: "destructive",
+            title: "Access Denied",
+            description: "You don't have access to any shul. Please contact support."
+          });
           await supabase.auth.signOut();
           return;
         }
@@ -300,9 +353,17 @@ const Auth = () => {
       }
     } catch (error) {
       if (error instanceof z.ZodError) {
-        toast.error(error.errors[0].message);
+        toast({
+          variant: "destructive",
+          title: "Validation Error",
+          description: error.errors[0].message
+        });
       } else {
-        toast.error("An error occurred during login");
+        toast({
+          variant: "destructive",
+          title: "Error",
+          description: "An error occurred during login"
+        });
       }
     } finally {
       setLoading(false);
