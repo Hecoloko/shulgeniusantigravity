@@ -31,6 +31,15 @@ export default function Debug() {
 
                 newCounts[shul.id] = count || 0;
             }
+
+            // 3. Count orphans (shul_id is null)
+            const { count: orphanCount } = await supabase
+                .from('people')
+                .select('id', { count: 'exact', head: true })
+                .is('shul_id', null);
+
+            newCounts['orphans'] = orphanCount || 0;
+
             setCounts(newCounts);
         }
         setLoading(false);
@@ -43,6 +52,15 @@ export default function Debug() {
                 <p>Loading...</p>
             ) : (
                 <div className="grid gap-4">
+                    <Card className="bg-red-50 border-red-200">
+                        <CardHeader>
+                            <CardTitle className="text-red-800">Orphaned Members (No Shul)</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <div className="text-xl font-bold text-red-800">{counts['orphans'] || 0}</div>
+                        </CardContent>
+                    </Card>
+
                     {shuls.map(shul => (
                         <Card key={shul.id}>
                             <CardHeader>
