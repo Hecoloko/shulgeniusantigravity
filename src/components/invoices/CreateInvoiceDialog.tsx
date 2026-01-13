@@ -8,6 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { useShulContext } from "@/contexts/ShulContext";
 
 interface Item {
   id: string;
@@ -24,6 +25,7 @@ interface CreateInvoiceDialogProps {
 }
 
 export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated, preselectedMemberId }: CreateInvoiceDialogProps) {
+  const { activeShulId } = useShulContext();
   const [loading, setLoading] = useState(false);
   const [members, setMembers] = useState<any[]>([]);
   const [items, setItems] = useState<Item[]>([]);
@@ -158,17 +160,17 @@ export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated, pres
     try {
       setLoading(true);
 
-      // Get shul_id
+      setLoading(true);
+
+      // Get shul_id from context
+      if (!activeShulId) throw new Error("No active shul selected");
+
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Not authenticated");
 
-      const { data: userData } = await supabase
-        .from('users')
-        .select('shul_id')
-        .eq('id', user.id)
-        .single();
+      // Verify user has permission (optional, RLS handles this mostly)
+      // but strictly we just need the shul_id for the insert
 
-      if (!userData?.shul_id) throw new Error("No shul associated with user");
 
       // Generate invoice number
       const invoiceNumber = `INV-${Date.now()}`;
@@ -180,7 +182,7 @@ export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated, pres
       const { data: invoice, error: invoiceError } = await supabase
         .from('invoices')
         .insert({
-          shul_id: userData.shul_id,
+          shul_id: activeShulId,
           person_id: selectedMember,
           invoice_number: invoiceNumber,
           invoice_date: new Date().toISOString().split('T')[0],
@@ -250,7 +252,7 @@ export function CreateInvoiceDialog({ open, onOpenChange, onInvoiceCreated, pres
       // Log Activity
       try {
         await supabase.from('activity_logs').insert({
-          shul_id: userData.shul_id,
+          shul_id: activeShulId,
           type: 'invoice',
           status: 'sent',
           person_id: selectedMember,

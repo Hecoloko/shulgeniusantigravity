@@ -21,6 +21,8 @@ const Dashboard = () => {
     queryFn: async () => {
       if (!shul?.id) return { memberCount: 0, campaignCount: 0, outstandingAmount: 0 };
 
+      console.log('Dashboard: Fetching stats for shul:', shul.id, shul.name);
+
       const { data, error } = await supabase
         .rpc('get_shul_stats', { p_shul_id: shul.id });
 
@@ -28,6 +30,8 @@ const Dashboard = () => {
         console.error('Error fetching dashboard stats:', error);
         throw error;
       }
+
+      console.log('Dashboard: Stats received:', data);
 
       // data is returned as JSON object based on our SQL function
       const stats = data as any;

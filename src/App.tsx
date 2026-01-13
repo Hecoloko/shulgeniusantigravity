@@ -26,7 +26,9 @@ import AccountsPayable from "./pages/AccountsPayable";
 import Communications from "./pages/Communications";
 import EnterAliyahs from "./pages/EnterAliyahs";
 import TestPayment from "./pages/TestPayment";
+import TestPayment from "./pages/TestPayment";
 import NotFound from "./pages/NotFound";
+import Debug from "./pages/Debug";
 
 // Public shul pages
 import ShulPublicLayout from "./pages/public/ShulPublicLayout";
@@ -102,6 +104,7 @@ const App = () => (
             <Route path="/platform/users" element={<PlatformUsers />} />
             <Route path="/platform/admins" element={<PlatformAdmins />} />
             <Route path="/platform/settings" element={<div>Platform Settings (Coming Soon)</div>} />
+            <Route path="/debug" element={<Debug />} />
           </Route>
 
           {/* Public Shul Pages - accessible via /s/shul-slug */}
