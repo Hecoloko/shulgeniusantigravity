@@ -162,6 +162,7 @@ const Auth = () => {
       if (data.user) {
         console.log("Debug: user created, checking shul_id");
         // Check if shul was actually created
+        let userData: any = null;
         if (!userData?.shul_id) {
           console.log("Debug: entering polling loop");
           let attempts = 0;
