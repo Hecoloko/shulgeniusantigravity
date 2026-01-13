@@ -106,13 +106,17 @@ const Auth = () => {
       if (error) {
         // Handle specific trigger errors
         if (error.message.includes("already exists")) {
-          toast.error("A shul with this name already exists. Please use a different name.");
+          console.error("A shul with this name already exists. Please use a different name.");
+          // toast.error("A shul with this name already exists. Please use a different name.");
         } else if (error.message.includes("already registered")) {
-          toast.error("This email is already registered. Please sign in instead.");
+          console.error("This email is already registered. Please sign in instead.");
+          // toast.error("This email is already registered. Please sign in instead.");
         } else if (error.message.includes("Signup failed")) {
-          toast.error(error.message.replace("Signup failed: ", ""));
+          console.error(error.message.replace("Signup failed: ", ""));
+          // toast.error(error.message.replace("Signup failed: ", ""));
         } else {
-          toast.error(error.message);
+          console.error(error.message);
+          // toast.error(error.message);
         }
         return;
       }
@@ -203,7 +207,7 @@ const Auth = () => {
         toast.error(error.errors[0].message);
       } else {
         console.error("Signup error:", error);
-        toast.error("An error occurred during signup");
+        // toast.error("An error occurred during signup");
       }
     } finally {
       setLoading(false);

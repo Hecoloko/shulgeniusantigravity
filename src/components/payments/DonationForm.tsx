@@ -108,15 +108,19 @@ export function DonationForm({ shulId, initialCampaignId, initialAmount, onSucce
         const { data: { user } } = await supabase.auth.getUser();
         if (user) {
             setUser(user);
-            const { data: person } = await supabase.from('people').select('id, first_name, last_name, email, phone').eq('user_id', user.id).single();
-            if (person) {
-                if (!firstName) setFirstName(person.first_name || '');
-                if (!lastName) setLastName(person.last_name || '');
-                if (!email) setEmail(person.email || '');
-                if (!phone) setPhone(person.phone || '');
+            const { data: userData } = await supabase.from('users').select('person_id').eq('id', user.id).single();
 
-                // Fetch saved methods
-                fetchSavedMethods(person.id);
+            if (userData?.person_id) {
+                const { data: person } = await supabase.from('people').select('id, first_name, last_name, email, phone').eq('id', userData.person_id).single();
+                if (person) {
+                    if (!firstName) setFirstName(person.first_name || '');
+                    if (!lastName) setLastName(person.last_name || '');
+                    if (!email) setEmail(person.email || '');
+                    if (!phone) setPhone(person.phone || '');
+
+                    // Fetch saved methods
+                    fetchSavedMethods(person.id);
+                }
             }
         }
     };
@@ -237,11 +241,14 @@ export function DonationForm({ shulId, initialCampaignId, initialAmount, onSucce
             let paymentResult, paymentError;
 
             if (useSavedMethod && selectedMethodId) {
-                const { data: person } = await supabase.from('people').select('id').eq('user_id', user.id).single();
+                // Fetch person_id from users table first
+                const { data: userData } = await supabase.from('users').select('person_id').eq('id', user.id).single();
+                if (!userData?.person_id) throw new Error("User not linked to a person record");
+
                 const res = await supabase.functions.invoke("process-member-donation", {
                     body: {
                         shul_id: shulId,
-                        person_id: person.id,
+                        person_id: userData.person_id,
                         amount: donationAmount,
                         campaign_id: selectedCampaign,
                         payment_method_id: selectedMethodId,
