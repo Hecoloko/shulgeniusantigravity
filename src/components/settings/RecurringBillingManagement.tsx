@@ -17,22 +17,28 @@ export function RecurringBillingManagement() {
 
     try {
       setProcessing(true);
-      
-      const { data, error } = await supabase.functions.invoke('process-recurring-billing', {
+
+      const promise = supabase.functions.invoke('process-recurring-billing', {
         body: {}
+      }).then(({ data, error }) => {
+        if (error) throw error;
+        setLastRun({
+          timestamp: new Date().toISOString(),
+          ...data
+        });
+        return data;
       });
 
-      if (error) throw error;
-
-      setLastRun({
-        timestamp: new Date().toISOString(),
-        ...data
+      toast.promise(promise, {
+        loading: 'Running recurring billing...',
+        success: (data) => `Processed ${data.processed || 0} subscriptions`,
+        error: (err) => err.message || 'Failed to process recurring billing',
       });
 
-      toast.success(`Processed ${data.processed || 0} subscriptions`);
+      await promise;
     } catch (error: any) {
       console.error('Error running recurring billing:', error);
-      toast.error(error.message || 'Failed to process recurring billing');
+      // Toast handled by promise
     } finally {
       setProcessing(false);
     }
@@ -76,8 +82,8 @@ export function RecurringBillingManagement() {
               Manually trigger billing or view automated billing history
             </CardDescription>
           </div>
-          <Button 
-            onClick={handleManualRun} 
+          <Button
+            onClick={handleManualRun}
             disabled={processing}
             className="bg-gradient-primary"
           >
@@ -113,7 +119,7 @@ export function RecurringBillingManagement() {
               <ScrollArea className="h-[400px] rounded-lg border border-border">
                 <div className="p-4 space-y-3">
                   {lastRun.results.map((result: any, index: number) => (
-                    <div 
+                    <div
                       key={index}
                       className="flex items-start gap-3 p-3 rounded-lg bg-muted/30 border border-border"
                     >
@@ -129,25 +135,25 @@ export function RecurringBillingManagement() {
                             {result.status}
                           </Badge>
                         </div>
-                        
+
                         {result.amount && (
                           <div className="text-sm text-muted-foreground">
                             Amount: ${result.amount.toFixed(2)}
                           </div>
                         )}
-                        
+
                         {result.next_billing_date && (
                           <div className="text-sm text-muted-foreground">
                             Next billing: {format(new Date(result.next_billing_date), 'MMM dd, yyyy')}
                           </div>
                         )}
-                        
+
                         {result.reason && (
                           <div className="text-sm text-yellow-600">
                             {result.reason}
                           </div>
                         )}
-                        
+
                         {result.error && (
                           <div className="text-sm text-destructive">
                             Error: {result.error}

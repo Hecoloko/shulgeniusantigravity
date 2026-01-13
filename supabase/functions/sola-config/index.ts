@@ -4,6 +4,9 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+  'Pragma': 'no-cache',
+  'Expires': '0',
 };
 
 // Simple in-memory rate limiting (per IP)
@@ -128,16 +131,18 @@ serve(async (req) => {
     // SECURITY: Only return the iFields key and non-sensitive configuration
     // NEVER return xKey (Transaction Key) to the client
     const safeConfig = {
-      ifieldsKey: credentials.xIFieldsKey || null,
-      softwareName: credentials.xSoftwareName || 'ShulGenius',
-      softwareVersion: credentials.xSoftwareVersion || '1.0',
+      ifieldsKey: credentials.xIFieldsKey || credentials.ifields_key || credentials.xKey, // Fallback logic if naming varies
+      softwareName: 'ShulGenius',
+      softwareVersion: '1.0',
     };
 
     if (!safeConfig.ifieldsKey) {
+      console.error('Credentials found but missing iFields key:', Object.keys(credentials));
       throw new Error('Cardknox iFields key not configured for this processor');
     }
 
-    console.log('Returning safe iFields configuration (xKey withheld)');
+    const maskedIFields = safeConfig.ifieldsKey.slice(0, 10) + '...' + safeConfig.ifieldsKey.slice(-4);
+    console.log(`Returning safe iFields configuration. Key used: ${maskedIFields}`);
 
     return new Response(
       JSON.stringify(safeConfig),

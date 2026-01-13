@@ -410,31 +410,39 @@ export function RecordPaymentDialog({ open, onOpenChange, invoice, onPaymentReco
                         setLoading(true);
                         if (!cardknoxFormRef.current) return;
 
-                        const tokens = await cardknoxFormRef.current.getTokens();
+                        const paymentPromise = (async () => {
+                          const tokens = await cardknoxFormRef.current.getTokens();
+                          const { data, error } = await supabase.functions.invoke("process-cardknox-payment", {
+                            body: {
+                              invoice_id: invoice.id,
+                              amount: invoice.balance_due,
+                              processor_account_id: selectedProcessorId || cardknoxProcessors[0]?.id,
+                              payment_token: tokens.cardToken,
+                              cvv_token: tokens.cvvToken,
+                              name: tokens.cardholderName,
+                              zip: tokens.zip,
+                              save_card: false,
+                            },
+                          });
 
-                        const { data, error } = await supabase.functions.invoke("process-cardknox-payment", {
-                          body: {
-                            invoice_id: invoice.id,
-                            amount: invoice.balance_due,
-                            processor_account_id: selectedProcessorId || cardknoxProcessors[0]?.id,
-                            payment_token: tokens.cardToken,
-                            cvv_token: tokens.cvvToken,
-                            name: tokens.cardholderName,
-                            zip: tokens.zip,
-                            save_card: false,
-                          },
+                          if (error) throw error;
+                          if (!data?.success) throw new Error(data?.error || "Payment failed");
+                          return data;
+                        })();
+
+                        toast.promise(paymentPromise, {
+                          loading: 'Processing payment...',
+                          success: 'Payment processed successfully!',
+                          error: (e) => e.message || "Payment failed"
                         });
 
-                        if (error) throw error;
-                        if (!data?.success) throw new Error(data?.error || "Payment failed");
-
-                        toast.success("Payment processed successfully!");
+                        await paymentPromise;
                         onPaymentRecorded();
                         onOpenChange(false);
 
                       } catch (e: any) {
                         console.error(e);
-                        toast.error(e.message || "Payment failed");
+                        // Toast handled by promise
                       } finally {
                         setLoading(false);
                       }

@@ -106,10 +106,13 @@ serve(async (req) => {
 
     const cardSUT = extractSUT(String(payment_token));
 
+    // Extract IP address from headers
+    const ip_address = req.headers.get("x-forwarded-for")?.split(',')[0].trim() || "0.0.0.0";
+
     // Fetch invoice with person details
     const { data: invoice, error: invoiceError } = await supabase
       .from("invoices")
-      .select("*, people:person_id(id, email, first_name, last_name, phone, cell)")
+      .select("*, people:person_id(id, email, first_name, last_name, phone, cell, address, city, state, zip)")
       .eq("id", invoice_id)
       .single();
 
@@ -141,10 +144,18 @@ serve(async (req) => {
       throw new Error("Processor credentials not found or failed to decrypt");
     }
 
-    const xSoftwareName = String(credentials.xSoftwareName || "ShulGenius").trim();
-    const xSoftwareVersion = String(credentials.xSoftwareVersion || "2.0.0").trim();
-    const xKey = String(credentials.xKey || credentials.payment_api_key || "").trim();
-    const recurringKey = String(credentials.recurring_api_key || credentials.xTokenKey || "").trim();
+    const xSoftwareName = "ShulGenius";
+    const xSoftwareVersion = "1.0";
+
+    // Dynamic Credentials from DB (Decrypted)
+    const xKey = (credentials.xKey || credentials.api_key || credentials.xTransactionKey || "").trim();
+    const recurringKey = (credentials.recurring_api_key || credentials.xTokenKey || xKey).trim();
+    const iFieldsKeyUsed = (credentials.xIFieldsKey || credentials.ifields_key || "").trim();
+
+    console.log("Using Processor Credentials:");
+    console.log(`- xKey: ${xKey.slice(0, 4)}...${xKey.slice(-4)} (Len: ${xKey.length})`);
+    console.log(`- iFieldsKey: ${iFieldsKeyUsed.slice(0, 8)}...${iFieldsKeyUsed.slice(-4)} (Len: ${iFieldsKeyUsed.length})`);
+    console.log(`- xKey Hex: ${Array.from(xKey).slice(0, 4).map(c => c.charCodeAt(0).toString(16)).join(' ')}...`);
 
     if (!xKey) {
       throw new Error(`Missing Cardknox API Key (xKey) for account ${processor_account_id}`);
@@ -227,18 +238,22 @@ serve(async (req) => {
         xCommand: xCommand,
         xVersion: "4.5.9",
         xSoftwareName: xSoftwareName,
-        xSoftwareVersion: xSoftwareVersion,
+        xSoftwareVersion: xSoftwareVersion, // "1.0"
         xAmount: Number(amount).toFixed(2),
         xInvoice: invoice.invoice_number || "",
         xEmail: invoice.people?.email || "",
         xBillFirstName: firstName,
         xBillLastName: lastName,
-        xBillZip: zip || "",
+        xBillStreet: invoice.people?.address || "",
+        xBillCity: invoice.people?.city || "",
+        xBillState: invoice.people?.state || "",
+        xBillZip: zip || invoice.people?.zip || "",
         xCustom01: invoice_id,
         xCustom02: invoice.shul_id,
+        xIP: ip_address
       };
 
-      const isLikelySUTOrRaw = tokenStr.toLowerCase().startsWith('sut_') || /^\d+$/.test(tokenStr.replace(/\s/g, ''));
+      const isLikelySUTOrRaw = tokenStr.toLowerCase().includes('sut_') || /^\d+$/.test(tokenStr.replace(/\s/g, ''));
 
       if (isSandbox && isLikelySUTOrRaw) {
         console.log("SANDBOX: Using test card");
@@ -246,10 +261,18 @@ serve(async (req) => {
         cardknoxPayload.xExp = "1230";
         cardknoxPayload.xCVV = "123";
       } else {
+        // Clean tokens (remove "MASKED;" prefix if present) - Standard practice
         cardknoxPayload.xCardNum = extractSUT(tokenStr);
         if (cvv_token) cardknoxPayload.xCVV = extractSUT(String(cvv_token));
         if (exp) cardknoxPayload.xExp = exp;
       }
+
+      // Log payload for debugging (mask sensitive data)
+      const maskedPayload = { ...cardknoxPayload };
+      maskedPayload.xKey = xKey.slice(0, 4) + "..." + xKey.slice(-4);
+      maskedPayload.xCardNum = maskedPayload.xCardNum.substring(0, 10) + "...";
+      if (maskedPayload.xCVV) maskedPayload.xCVV = "***";
+      console.log("Creating Gateway transaction with payload:", JSON.stringify(maskedPayload));
 
       const gatewayRes = await fetch("https://x1.cardknox.com/gatewayjson", {
         method: "POST",
@@ -319,8 +342,16 @@ serve(async (req) => {
 
     // Standardize Response handling
     if (transactionResult.xResult !== 'A' && transactionResult.xStatus !== 'Approved') {
-      const errorMsg = transactionResult.xError || transactionResult.ErrorMessage || transactionResult.xResult || "Payment declined";
+      let errorMsg = transactionResult.xError || transactionResult.ErrorMessage || transactionResult.xResult || "Payment declined";
       const errorCode = transactionResult.xErrorCode || transactionResult.Result || "unknown";
+
+      if (errorMsg.includes("Signature Invalid")) {
+        const maskedXKey = xKey.slice(0, 4) + '...' + xKey.slice(-4);
+        const maskedIFields = credentials.xIFieldsKey ? (credentials.xIFieldsKey.slice(0, 10) + '...' + credentials.xIFieldsKey.slice(-4)) : 'MISSING';
+
+        errorMsg += `. DEBUG INFO: iFields Key used for token likely ends in ...${maskedIFields.slice(-4)}, but Backend used API Key: ${maskedXKey}. MATCH THESE IN SETTINGS!`;
+      }
+
       const debugStr = `[Token: ${tokenStr}, Type: ${isSolaToken ? 'Sola' : 'Gateway'}]`;
 
       console.error("Payment Failed:", { error: errorMsg, code: errorCode });

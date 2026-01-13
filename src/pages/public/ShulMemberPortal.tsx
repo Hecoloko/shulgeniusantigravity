@@ -136,14 +136,34 @@ export default function ShulMemberPortal() {
 
         setSubscriptions(subscriptionsData || []);
 
-        // Fetch member's payment methods
-        const { data: paymentMethodsData } = await supabase
+        // Fetch member's payment methods (Legacy)
+        const { data: legacyPaymentMethodsData } = await supabase
           .from('payment_methods')
           .select('*, processor:processor_accounts(account_name)')
           .eq('person_id', personData.id)
           .order('is_default', { ascending: false });
 
-        setPaymentMethods(paymentMethodsData || []);
+        // Fetch Sola payment methods (New)
+        const { data: solaPaymentMethodsData } = await supabase
+          .from('sola_payment_methods')
+          .select('*')
+          .eq('person_id', personData.id)
+          .eq('status', 'active')
+          .order('is_default', { ascending: false });
+
+        // Merge and deduplicate (though they should be distinct tables)
+        const combinedMethods = [
+          ...(solaPaymentMethodsData || []).map(m => ({
+            ...m,
+            // Map Sola fields to UI expectations if needed
+            // Sola has: label, brand, last4, exp_month, exp_year, is_default
+            // UI expects: label, brand, last4, exp_month, exp_year, is_default
+            source: 'sola'
+          })),
+          ...(legacyPaymentMethodsData || []).map(m => ({ ...m, source: 'legacy' }))
+        ].sort((a, b) => (Number(b.is_default) - Number(a.is_default)));
+
+        setPaymentMethods(combinedMethods);
       }
 
     } catch (error) {

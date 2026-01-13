@@ -115,8 +115,14 @@ export const CardknoxPaymentForm = forwardRef<CardknoxPaymentFormRef, CardknoxPa
 
     const fetchSolaConfig = async () => {
       try {
+        console.log("Fetching iFields config for account:", processorAccountId);
+
+        // Add timestamp to body to ensure unique request hash (busting any potential caches)
         const { data, error } = await supabase.functions.invoke("sola-config", {
-          body: { processor_account_id: processorAccountId },
+          body: {
+            processor_account_id: processorAccountId,
+            timestamp: Date.now()
+          },
         });
 
         if (error) throw error;
@@ -137,8 +143,8 @@ export const CardknoxPaymentForm = forwardRef<CardknoxPaymentFormRef, CardknoxPa
     const account = useMemo(() => (solaConfig
       ? {
         xKey: solaConfig.ifieldsKey,
-        xSoftwareName: solaConfig.softwareName,
-        xSoftwareVersion: solaConfig.softwareVersion,
+        xSoftwareName: "ShulGenius",
+        xSoftwareVersion: "1.0",
       }
       : {
         xKey: "",
@@ -225,7 +231,7 @@ export const CardknoxPaymentForm = forwardRef<CardknoxPaymentFormRef, CardknoxPa
           console.error("Card tokenization timed out");
           cardTokenResolverRef.current = null;
           reject(new Error("Card tokenization timed out"));
-        }, 10000);
+        }, 30000);
 
         const originalResolver = cardTokenResolverRef.current;
         cardTokenResolverRef.current = (token: string) => {
@@ -250,7 +256,7 @@ export const CardknoxPaymentForm = forwardRef<CardknoxPaymentFormRef, CardknoxPa
         const timeout = setTimeout(() => {
           cvvTokenResolverRef.current = null;
           reject(new Error("CVV tokenization timed out"));
-        }, 10000);
+        }, 30000);
 
         const originalResolver = cvvTokenResolverRef.current;
         cvvTokenResolverRef.current = (token: string) => {
