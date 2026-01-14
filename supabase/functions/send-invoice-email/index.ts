@@ -162,7 +162,7 @@ const handler = async (req: Request): Promise<Response> => {
 
     // Fallback logic for production URL
     if (!projectUrl || projectUrl.includes("localhost") || projectUrl.includes("127.0.0.1")) {
-      projectUrl = "https://shulgenius2.vercel.app";
+      projectUrl = "https://shulgenius.com";
       console.log("PROJECT_URL not set or localhost, using fallback:", projectUrl);
     }
 
@@ -313,7 +313,7 @@ const handler = async (req: Request): Promise<Response> => {
         "Authorization": `Bearer ${resendApiKey}`
       },
       body: JSON.stringify({
-        from: `${shulName} <noreply@notifications.primeairupstate.com>`,
+        from: `${shulName} <notifications@notifications.shulgenius.com>`,
         to: [memberEmail],
         subject: emailSubject,
         html: emailHtml,

@@ -50,7 +50,7 @@ const handler = async (req: Request): Promise<Response> => {
 
     // Fallback logic for production URL
     if (!projectUrl || projectUrl.includes("localhost") || projectUrl.includes("127.0.0.1")) {
-      projectUrl = "https://shulgenius2.vercel.app";
+      projectUrl = "https://shulgenius.com";
       console.log("[send-welcome-email] PROJECT_URL not set or localhost, using fallback:", projectUrl);
     }
 

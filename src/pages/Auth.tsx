@@ -12,7 +12,7 @@ import { z } from "zod";
 
 // Inline helper to avoid circular dependency risks
 const buildTenantUrl = (slug: string, path: string = ''): string => {
-  const BASE_DOMAIN = 'shulgenius.primeairupstate.com';
+  const BASE_DOMAIN = 'shulgenius.com';
   const useSubdomainRouting = import.meta.env.VITE_USE_SUBDOMAIN_ROUTING === 'true';
 
   if (useSubdomainRouting) {
