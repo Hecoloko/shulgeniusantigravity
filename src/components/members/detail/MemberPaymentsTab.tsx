@@ -22,6 +22,26 @@ export const MemberPaymentsTab = ({ memberId, memberEmail, memberPhone, onDataCh
 
   useEffect(() => {
     fetchPayments();
+
+    const channel = supabase
+      .channel('member-payments-list-changes')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'payments',
+          filter: `person_id=eq.${memberId}`,
+        },
+        () => {
+          fetchPayments();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, [memberId]);
 
   const fetchPayments = async () => {
@@ -204,17 +224,17 @@ export const MemberPaymentsTab = ({ memberId, memberEmail, memberPhone, onDataCh
                   <TableCell className="max-w-xs truncate">{payment.notes || '-'}</TableCell>
                   <TableCell>
                     <div className="flex gap-1">
-                      {payment.status === 'completed' && 
-                       payment.payment_method === 'credit_card' && 
-                       payment.processor_transaction_id && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleRefund(payment)}
-                        >
-                          <RotateCcw className="h-4 w-4" />
-                        </Button>
-                      )}
+                      {payment.status === 'completed' &&
+                        payment.payment_method === 'credit_card' &&
+                        payment.processor_transaction_id && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleRefund(payment)}
+                          >
+                            <RotateCcw className="h-4 w-4" />
+                          </Button>
+                        )}
                       <QuickActionsDropdown actions={getQuickActions(payment)} />
                     </div>
                   </TableCell>

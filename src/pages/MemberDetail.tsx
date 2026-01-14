@@ -89,6 +89,45 @@ const MemberDetail = () => {
     }
   };
 
+  useEffect(() => {
+    if (!id) return;
+
+    console.log('Setting up realtime subscription for member:', id);
+    const channel = supabase
+      .channel('member-detail-changes')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'invoices',
+          filter: `person_id=eq.${id}`,
+        },
+        (payload) => {
+          console.log('Realtime invoice update:', payload);
+          fetchMember();
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'payments',
+          filter: `person_id=eq.${id}`,
+        },
+        (payload) => {
+          console.log('Realtime payment update:', payload);
+          fetchMember();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [id]);
+
   const handleSignOut = async () => {
     await supabase.auth.signOut();
     toast.success("Signed out successfully");

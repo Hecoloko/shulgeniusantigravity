@@ -280,8 +280,8 @@ serve(async (req) => {
         // Redirect back to the donation page with success flag or a dedicated success page
         // Redirect back to the donation page with success flag
         // Use provided return_url or fallback to origin (frontend handles the params)
-        success_url: `${return_url || req.headers.get('origin') || 'http://localhost:8080'}?success=true&session_id={CHECKOUT_SESSION_ID}&invoice_id=${invoiceId}&amount=${amount}&email=${email}`,
-        cancel_url: `${return_url || req.headers.get('origin') || 'http://localhost:8080'}`,
+        success_url: `${return_url || req.headers.get('origin') || 'https://shulgenius2.vercel.app'}?success=true&session_id={CHECKOUT_SESSION_ID}&invoice_id=${invoiceId}&amount=${amount}&email=${email}`,
+        cancel_url: `${return_url || req.headers.get('origin') || 'https://shulgenius2.vercel.app'}`,
 
         customer_email: email,
         metadata: {

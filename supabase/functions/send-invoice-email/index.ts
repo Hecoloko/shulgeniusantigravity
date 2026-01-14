@@ -158,13 +158,12 @@ const handler = async (req: Request): Promise<Response> => {
     const dueDate = invoice.due_date ? new Date(invoice.due_date).toLocaleDateString() : "Upon Receipt";
 
     // Build payment URL - requires PROJECT_URL to be set in secrets
-    const projectUrl = Deno.env.get("PROJECT_URL");
-    if (!projectUrl) {
-      console.error("PROJECT_URL environment variable is not set");
-      return new Response(
-        JSON.stringify({ error: "Payment URL configuration missing. Please set PROJECT_URL in secrets." }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
+    let projectUrl = Deno.env.get("PROJECT_URL");
+
+    // Fallback logic for production URL
+    if (!projectUrl || projectUrl.includes("localhost") || projectUrl.includes("127.0.0.1")) {
+      projectUrl = "https://shulgenius2.vercel.app";
+      console.log("PROJECT_URL not set or localhost, using fallback:", projectUrl);
     }
 
     // Check if subdomain routing is enabled

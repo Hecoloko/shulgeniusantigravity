@@ -36,6 +36,26 @@ export const MemberInvoicesTab = ({ memberId, memberEmail, memberPhone, memberNa
   useEffect(() => {
     fetchInvoices();
     fetchShulInfo();
+
+    const channel = supabase
+      .channel('member-invoices-list-changes')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'invoices',
+          filter: `person_id=eq.${memberId}`,
+        },
+        () => {
+          fetchInvoices();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, [memberId]);
 
   const fetchShulInfo = async () => {

@@ -163,8 +163,22 @@ const Auth = () => {
 
       // Verify the user was created and has a shul
       if (data.user) {
-        console.log("Debug: user created, checking shul_id");
-        // Check if shul was actually created
+        console.log("Debug: user created", { userId: data.user.id, hasSession: !!data.session });
+
+        // If no session, it likely means Email Confirmation is enabled.
+        // We cannot poll for the user record because RLS requires a logged-in user.
+        if (!data.session) {
+          console.log("Debug: No session returned. Assuming email confirmation required.");
+          toast({
+            title: "Account Created - Please Confirm Email",
+            description: "Please check your email to confirm your account before logging in.",
+          });
+          return;
+        }
+
+        console.log("Debug: Session active, checking for shul_id via polling");
+
+        // Check if shul was actually created using the authenticated client
         if (!userData?.shul_id) {
           console.log("Debug: entering polling loop");
           let attempts = 0;

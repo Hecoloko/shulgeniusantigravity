@@ -46,14 +46,12 @@ const handler = async (req: Request): Promise<Response> => {
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const projectUrl = Deno.env.get("PROJECT_URL");
+    let projectUrl = Deno.env.get("PROJECT_URL");
 
-    if (!projectUrl) {
-      console.error("[send-welcome-email] PROJECT_URL not configured");
-      return new Response(
-        JSON.stringify({ error: "PROJECT_URL not configured" }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
+    // Fallback logic for production URL
+    if (!projectUrl || projectUrl.includes("localhost") || projectUrl.includes("127.0.0.1")) {
+      projectUrl = "https://shulgenius2.vercel.app";
+      console.log("[send-welcome-email] PROJECT_URL not set or localhost, using fallback:", projectUrl);
     }
 
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
