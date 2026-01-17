@@ -63,7 +63,7 @@ export default function ShulMemberPortal() {
         .eq('shul_id', shul.id);
 
       const userRoles = rolesData?.map(r => r.role) || [];
-      const hasAdminRole = userRoles.includes('shul_admin') || userRoles.includes('super_admin');
+      const hasAdminRole = userRoles.includes('shul_admin') || userRoles.includes('super_admin') || userRoles.includes('platform_admin');
       setIsAdmin(hasAdminRole);
 
       // First try to find person via user record (for admins created via signup)
@@ -82,7 +82,11 @@ export default function ShulMemberPortal() {
           .select('*')
           .eq('id', userData.person_id)
           .single();
-        personData = data;
+
+        // CRITICAL FIX: Ensure the person record belongs to THIS shul
+        if (data && data.shul_id === shul.id) {
+          personData = data;
+        }
       }
 
       // Fallback: find by email (for legacy members)
@@ -98,7 +102,8 @@ export default function ShulMemberPortal() {
 
       // If still no person but user has admin role, they're valid (show admin dashboard option)
       if (!personData && !hasAdminRole) {
-        toast.error("Member record not found for your account");
+        // Don't show error immediately, as they might just be a newly registered user without a person record yet
+        // toast.error("Member record not found for your account");
         setLoading(false);
         return;
       }
@@ -112,6 +117,7 @@ export default function ShulMemberPortal() {
           .from('invoices')
           .select('*, invoice_items(*)')
           .eq('person_id', personData.id)
+          .eq('shul_id', shul.id) // Security: Ensure shul isolation
           .order('invoice_date', { ascending: false })
           .limit(50);
 
@@ -122,6 +128,7 @@ export default function ShulMemberPortal() {
           .from('payments')
           .select('*')
           .eq('person_id', personData.id)
+          .eq('shul_id', shul.id) // Security: Ensure shul isolation
           .order('payment_date', { ascending: false })
           .limit(50);
 
@@ -132,6 +139,7 @@ export default function ShulMemberPortal() {
           .from('subscriptions')
           .select('*, campaigns(name)')
           .eq('person_id', personData.id)
+          .eq('shul_id', shul.id) // Security: Ensure shul isolation
           .order('created_at', { ascending: false });
 
         setSubscriptions(subscriptionsData || []);
@@ -221,16 +229,23 @@ export default function ShulMemberPortal() {
 
   if (!member) {
     return (
-      <div className="container mx-auto px-4 py-12 text-center">
-        <h1 className="text-2xl font-bold mb-4">Account Not Linked</h1>
-        <p className="text-muted-foreground mb-6">
-          Your account is not linked to a member record at {shul.name}.
-          Please contact the shul office for assistance.
-        </p>
-        <Button onClick={handleSignOut} variant="outline">
-          <LogOut className="h-4 w-4 mr-2" />
-          Sign Out
-        </Button>
+      <div className="container mx-auto px-4 py-12 text-center max-w-md">
+        <div className="bg-white p-8 rounded-2xl shadow-sm border border-border/50">
+          <div className="h-16 w-16 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-6">
+            <User className="h-8 w-8" />
+          </div>
+          <h1 className="text-xl font-bold mb-3 text-foreground">Membership Pending</h1>
+          <p className="text-muted-foreground mb-8 leading-relaxed">
+            Your account has been created but isn't linked to a member profile yet.
+            If you recently joined, please wait for admin approval.
+            <br /><br />
+            Need help? Contact the office at <span className="font-semibold text-foreground">{shul.phone || shul.email || "the main office"}</span>.
+          </p>
+          <Button onClick={handleSignOut} variant="outline" className="w-full">
+            <LogOut className="h-4 w-4 mr-2" />
+            Sign Out
+          </Button>
+        </div>
       </div>
     );
   }

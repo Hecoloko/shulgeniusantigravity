@@ -1,7 +1,15 @@
 import { useState, useEffect } from "react";
-import { useParams, Link, Outlet, useLocation } from "react-router-dom";
+import { useParams, Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { Menu, X, Calendar, MapPin, LogIn, Heart, FileText, Home, LogOut, LayoutDashboard } from "lucide-react";
+import { Menu, X, Calendar, MapPin, LogIn, Heart, FileText, Home, LogOut, LayoutDashboard, ChevronDown, Building2, ArrowLeftRight } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -25,12 +33,14 @@ interface ShulData {
 export default function ShulPublicLayout() {
   const { slug: pathSlug } = useParams<{ slug: string }>();
   const location = useLocation();
+  const navigate = useNavigate();
   const [shul, setShul] = useState<ShulData | null>(null);
   const [loading, setLoading] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [myShuls, setMyShuls] = useState<ShulData[]>([]);
 
   const slug = getTenantSlugFromUrl() || pathSlug;
 
@@ -67,10 +77,44 @@ export default function ShulPublicLayout() {
   }, [slug]);
 
   useEffect(() => {
-    if (user && shul?.id) {
-      checkAdminRole(user.id, shul.id);
+    if (user) {
+      if (shul?.id) {
+        checkAdminRole(user.id, shul.id);
+      }
+      fetchUserShuls(user.id);
     }
   }, [user, shul?.id]);
+
+  const fetchUserShuls = async (userId: string) => {
+    const { data: userRoles } = await supabase
+      .from('user_roles')
+      .select('shul_id, shuls(id, name, slug, logo_url)')
+      .eq('user_id', userId);
+
+    let foundShuls: any[] = [];
+    if (userRoles && userRoles.length > 0) {
+      foundShuls = userRoles
+        .filter(r => r.shuls)
+        .map(r => r.shuls);
+    }
+
+    // Legacy fallback check if empty
+    if (foundShuls.length === 0) {
+      const { data: legacyUser } = await supabase
+        .from('users')
+        .select('shul_id, shuls:shul_id(id, name, slug, logo_url)')
+        .eq('id', userId)
+        .maybeSingle();
+
+      if (legacyUser?.shul_id && legacyUser?.shuls) {
+        foundShuls = [legacyUser.shuls];
+      }
+    }
+
+    // De-duplicate
+    const unique = foundShuls.filter((v, i, a) => a.findIndex(t => t.id === v.id) === i);
+    setMyShuls(unique);
+  };
 
   const checkAdminRole = async (userId: string, shulId: string) => {
     const { data: roles } = await supabase
@@ -161,9 +205,7 @@ export default function ShulPublicLayout() {
   const navItems = [
     { to: `/s/${slug}`, label: "Home", icon: Home, show: true },
     { to: `/s/${slug}#schedule`, label: "Schedule", icon: Calendar, show: true },
-    { to: `/s/${slug}/events`, label: "Events", icon: Calendar, show: true },
     { to: donateLink, label: "Donate", icon: Heart, show: donationsEnabled },
-    { to: `/s/${slug}#forms`, label: "Forms", icon: FileText, show: true },
   ].filter(item => item.show);
 
   return (
@@ -178,20 +220,50 @@ export default function ShulPublicLayout() {
         <div className="container mx-auto px-4">
           <div className="flex items-center justify-between h-16">
             {/* Logo & Name */}
-            <Link to={`/s/${slug}`} className="flex items-center gap-3 group">
-              {shul.logo_url ? (
-                <img
-                  src={shul.logo_url}
-                  alt={shul.name}
-                  className="h-10 w-10 rounded-full object-cover ring-2 ring-border/50 group-hover:ring-primary/50 transition-all"
-                />
-              ) : (
-                <div className="h-10 w-10 rounded-full bg-primary/20 flex items-center justify-center ring-2 ring-border/50 group-hover:ring-primary/50 transition-all">
-                  <span className="text-lg font-bold text-primary">{shul.name.charAt(0)}</span>
+            {/* Logo & Name - Switcher (Only on Member Portal) */}
+            {location.pathname.includes('/portal') && myShuls.length > 0 ? (
+              <Button
+                variant="ghost"
+                className="flex items-center gap-3 p-0 hover:bg-transparent group h-auto"
+                onClick={() => navigate(`/select-shul`)}
+              >
+                {shul.logo_url ? (
+                  <img
+                    src={shul.logo_url}
+                    alt={shul.name}
+                    className="h-10 w-10 rounded-full object-cover ring-2 ring-border/50 group-hover:ring-primary/50 transition-all"
+                  />
+                ) : (
+                  <div className="h-10 w-10 rounded-full bg-primary/20 flex items-center justify-center ring-2 ring-border/50 group-hover:ring-primary/50 transition-all">
+                    <span className="text-lg font-bold text-primary">{shul.name.charAt(0)}</span>
+                  </div>
+                )}
+                <div className="flex flex-col items-start">
+                  <span className="font-semibold text-lg text-foreground hidden sm:block flex items-center gap-2">
+                    {shul.name}
+                  </span>
+                  <span className="text-xs text-muted-foreground font-normal ml-0.5 flex items-center gap-1 hover:text-primary transition-colors">
+                    <ArrowLeftRight className="h-3 w-3" />
+                    Switch Organization
+                  </span>
                 </div>
-              )}
-              <span className="font-semibold text-lg text-foreground hidden sm:block">{shul.name}</span>
-            </Link>
+              </Button>
+            ) : (
+              <Link to={`/s/${slug}`} className="flex items-center gap-3 group">
+                {shul.logo_url ? (
+                  <img
+                    src={shul.logo_url}
+                    alt={shul.name}
+                    className="h-10 w-10 rounded-full object-cover ring-2 ring-border/50 group-hover:ring-primary/50 transition-all"
+                  />
+                ) : (
+                  <div className="h-10 w-10 rounded-full bg-primary/20 flex items-center justify-center ring-2 ring-border/50 group-hover:ring-primary/50 transition-all">
+                    <span className="text-lg font-bold text-primary">{shul.name.charAt(0)}</span>
+                  </div>
+                )}
+                <span className="font-semibold text-lg text-foreground hidden sm:block">{shul.name}</span>
+              </Link>
+            )}
 
             {/* Desktop Navigation */}
             <nav className="hidden md:flex items-center gap-1">
@@ -367,29 +439,23 @@ export default function ShulPublicLayout() {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-border/50 py-12 bg-secondary/30">
-        <div className="container mx-auto px-4">
-          <div className="flex flex-col md:flex-row justify-between items-center gap-6">
-            <div className="text-center md:text-left">
-              <h3 className="font-semibold text-lg text-foreground">{shul.name}</h3>
-              {shul.address && (
-                <p className="text-sm text-muted-foreground flex items-center gap-2 justify-center md:justify-start mt-1">
-                  <MapPin className="h-4 w-4" />
-                  {shul.address}, {shul.city}, {shul.state} {shul.zip}
-                </p>
-              )}
-            </div>
-            {donationsEnabled && (
-              <Link to={donateLink}>
-                <Button className="bg-primary hover:bg-primary/90 text-primary-foreground">
-                  <Heart className="h-4 w-4 mr-2" />
-                  Support Us
-                </Button>
-              </Link>
+      <footer className="border-t border-border/50 bg-secondary/30 mt-auto">
+        <div className="container mx-auto px-4 py-8">
+          <div className="flex flex-col items-center justify-center gap-4 text-center">
+
+            {shul.address && (
+              <p className="text-sm text-muted-foreground flex items-center gap-2">
+                <MapPin className="h-4 w-4 opacity-50" />
+                {shul.address}, {shul.city}, {shul.state} {shul.zip}
+              </p>
             )}
-          </div>
-          <div className="mt-8 pt-6 border-t border-border/50 text-center text-sm text-muted-foreground">
-            Powered by ShulGenius
+
+            <div className="w-full max-w-xs h-px bg-border/50 my-2"></div>
+
+            <div className="flex flex-col gap-1 text-xs text-muted-foreground/70">
+              <p>&copy; {new Date().getFullYear()} {shul.name}. All rights reserved.</p>
+              <p className="font-medium text-muted-foreground/50">Powered by ShulGenius</p>
+            </div>
           </div>
         </div>
       </footer>

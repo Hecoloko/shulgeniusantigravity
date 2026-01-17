@@ -25,80 +25,31 @@ interface ShulSwitcherProps {
 }
 
 export const ShulSwitcher = ({ currentShulName, onShulChange }: ShulSwitcherProps) => {
-  const { activeShul, setActiveShul, userId, refetch } = useShulContext();
+  const { activeShul, setActiveShul, userId, refetch, memberships } = useShulContext();
   const [shuls, setShuls] = useState<Shul[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const fetchUserShuls = async () => {
-      if (!userId) {
-        setLoading(false);
-        return;
-      }
-
-      try {
-        // Get all shuls the user has roles in
-        const { data: userRoles, error: rolesError } = await supabase
-          .from("user_roles")
-          .select("shul_id")
-          .eq("user_id", userId);
-
-        if (rolesError) {
-          console.error("Error fetching user roles:", rolesError);
-          setLoading(false);
-          return;
-        }
-
-        if (!userRoles || userRoles.length === 0) {
-          // User might be a new admin - check users table
-          const { data: userData, error: userError } = await supabase
-            .from("users")
-            .select("shul_id")
-            .eq("id", userId)
-            .single();
-
-          if (userError || !userData?.shul_id) {
-            setLoading(false);
-            return;
+    if (memberships && memberships.length > 0) {
+      // De-duplicate shuls
+      const uniqueShuls = memberships.reduce((acc: Shul[], curr) => {
+        if (!acc.find(s => s.id === curr.shul_id)) {
+          if (curr.shuls) {
+            acc.push({
+              id: curr.shul_id,
+              name: curr.shuls.name,
+              slug: curr.shuls.slug
+            });
           }
-
-          const { data: shulData } = await supabase
-            .from("shuls")
-            .select("id, name, slug")
-            .eq("id", userData.shul_id)
-            .single();
-
-          if (shulData) {
-            setShuls([shulData]);
-          }
-          setLoading(false);
-          return;
         }
-
-        const shulIds = [...new Set(userRoles.map((r) => r.shul_id).filter(id => id !== null))];
-
-        // Get shul details
-        const { data: shulsData, error: shulsError } = await supabase
-          .from("shuls")
-          .select("id, name, slug")
-          .in("id", shulIds);
-
-        if (shulsError) {
-          console.error("Error fetching shuls:", shulsError);
-          setLoading(false);
-          return;
-        }
-
-        setShuls(shulsData || []);
-      } catch (error) {
-        console.error("Error in fetchUserShuls:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchUserShuls();
-  }, [userId]);
+        return acc;
+      }, []);
+      setShuls(uniqueShuls);
+      setLoading(false);
+    } else {
+      setLoading(false);
+    }
+  }, [memberships]);
 
   const handleShulSwitch = async (shul: Shul) => {
     if (shul.id === activeShul?.id) return;

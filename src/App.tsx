@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import Landing from "./pages/Landing";
 import Auth from "./pages/Auth";
+import SelectShul from "./pages/auth/SelectShul";
 import Dashboard from "./pages/Dashboard";
 import Members from "./pages/Members";
 import MemberDetail from "./pages/MemberDetail";
@@ -76,6 +77,11 @@ const App = () => (
         <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/auth" element={<Auth />} />
+          <Route path="/select-shul" element={
+            <ShulProvider>
+              <SelectShul />
+            </ShulProvider>
+          } />
 
           {/* Admin routes wrapped in ShulProvider */}
           {/* Admin routes - using Layout to persist Sidebar */}

@@ -22,11 +22,11 @@ export default function ShulAuthPage() {
   const { shul } = useOutletContext<ShulContext>();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  
+
   // Pre-fill email from URL params (from invite link)
   const prefilledEmail = searchParams.get('email') || '';
   const isSignup = searchParams.get('signup') === 'true';
-  
+
   const [loading, setLoading] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
   const [showResetPassword, setShowResetPassword] = useState(false);
@@ -70,7 +70,7 @@ export default function ShulAuthPage() {
       const hashParams = new URLSearchParams(window.location.hash.substring(1));
       const accessToken = hashParams.get('access_token');
       const type = hashParams.get('type');
-      
+
       if (accessToken && type === 'recovery') {
         // User clicked password reset link - show set new password form
         setShowSetNewPassword(true);
@@ -86,10 +86,10 @@ export default function ShulAuthPage() {
           .select('role')
           .eq('user_id', session.user.id)
           .eq('shul_id', shul.id);
-        
+
         const userRoles = roles?.map(r => r.role) || [];
         const isAdmin = userRoles.includes('shul_admin') || userRoles.includes('super_admin');
-        
+
         if (isAdmin) {
           navigate('/dashboard');
         } else {
@@ -113,21 +113,87 @@ export default function ShulAuthPage() {
 
       if (error) throw error;
 
-      // Check user roles to determine redirect
+      // Check user roles for THIS shul
       const { data: roles } = await supabase
         .from('user_roles')
         .select('role')
         .eq('user_id', data.user.id)
         .eq('shul_id', shul.id);
-      
-      const userRoles = roles?.map(r => r.role) || [];
+
+      let userRoles = roles?.map(r => r.role) || [];
+
+      // 4. Check for multiple memberships to determine redirect
+      const { data: allRoles } = await supabase
+        .from('user_roles')
+        .select('shul_id')
+        .eq('user_id', data.user.id);
+
+      const distinctShuls = new Set(allRoles?.map(r => r.shul_id)).size;
+      const shulIds = Array.from(new Set(allRoles?.map(r => r.shul_id)));
+
+      // FIX: If user logs in but has no role in this shul
+      // Only auto-join if they have NO other memberships (fresh user)
+      // If they are members elsewhere, they probably logged in here by mistake or want to switch context, 
+      // but we shouldn't force-join them as a member without consent.
+      if (userRoles.length === 0 && distinctShuls === 0) {
+        console.log('User logged in but has no role in this shul. Auto-joining as it is their first shul.');
+
+        // 1. Check/Link Person Record
+        const { data: existingPerson } = await supabase
+          .from('people')
+          .select('id')
+          .eq('shul_id', shul.id)
+          .eq('email', loginEmail.toLowerCase())
+          .maybeSingle();
+
+        // 2. Insert Role
+        const { error: roleError } = await supabase
+          .from('user_roles')
+          .insert({
+            user_id: data.user.id,
+            shul_id: shul.id,
+            role: 'member'
+          });
+
+        if (!roleError) {
+          userRoles = ['member'];
+          toast.success("You have successfully joined this shul!");
+        }
+      }
+
       const isAdmin = userRoles.includes('shul_admin') || userRoles.includes('super_admin');
 
       toast.success("Logged in successfully!");
-      
-      if (isAdmin) {
-        navigate('/dashboard');
+
+      // 5. Smart Redirect Logic
+      if (distinctShuls > 1) {
+        navigate('/select-shul');
+      } else if (distinctShuls === 1) {
+        // If they only have one shul, check if it's the current one
+        const myShulId = shulIds[0];
+
+        if (myShulId === shul.id) {
+          // Yes, they are in their home shul.
+          if (isAdmin) {
+            navigate('/dashboard');
+          } else {
+            navigate(`/s/${shul.slug}/portal`);
+          }
+        } else {
+          // No, they are a member of another shul. Redirect them THERE.
+          try {
+            const { data: otherShul } = await supabase.from('shuls').select('slug').eq('id', myShulId).single();
+            if (otherShul) {
+              navigate(`/s/${otherShul.slug}/portal`);
+            } else {
+              navigate('/select-shul');
+            }
+          } catch (e) {
+            navigate('/select-shul');
+          }
+        }
       } else {
+        // No roles at all (fresh user)
         navigate(`/s/${shul.slug}/portal`);
       }
     } catch (error: any) {
@@ -140,7 +206,7 @@ export default function ShulAuthPage() {
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (signupPassword !== signupConfirmPassword) {
       toast.error("Passwords do not match");
       return;
@@ -250,7 +316,7 @@ export default function ShulAuthPage() {
 
     try {
       const redirectUrl = `${window.location.origin}/s/${shul.slug}/login`;
-      
+
       const { error } = await supabase.auth.resetPasswordForEmail(resetEmail, {
         redirectTo: redirectUrl,
       });
@@ -269,7 +335,7 @@ export default function ShulAuthPage() {
 
   const handleSetNewPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (newPassword !== confirmNewPassword) {
       toast.error("Passwords do not match");
       return;
@@ -378,11 +444,11 @@ export default function ShulAuthPage() {
                   </div>
                   <h3 className="font-semibold text-lg">Check Your Email</h3>
                   <p className="text-muted-foreground text-sm">
-                    We've sent a password reset link to <strong>{resetEmail}</strong>. 
+                    We've sent a password reset link to <strong>{resetEmail}</strong>.
                     Click the link in the email to reset your password.
                   </p>
-                  <Button 
-                    variant="outline" 
+                  <Button
+                    variant="outline"
                     className="w-full mt-4"
                     onClick={() => {
                       setShowResetPassword(false);
@@ -415,9 +481,9 @@ export default function ShulAuthPage() {
                     )}
                     Send Reset Link
                   </Button>
-                  <Button 
+                  <Button
                     type="button"
-                    variant="ghost" 
+                    variant="ghost"
                     className="w-full"
                     onClick={() => setShowResetPassword(false)}
                   >
@@ -466,9 +532,9 @@ export default function ShulAuthPage() {
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
                       <Label htmlFor="login-password">Password</Label>
-                      <Button 
+                      <Button
                         type="button"
-                        variant="link" 
+                        variant="link"
                         className="px-0 h-auto text-xs text-muted-foreground hover:text-primary"
                         onClick={() => {
                           setShowResetPassword(true);
