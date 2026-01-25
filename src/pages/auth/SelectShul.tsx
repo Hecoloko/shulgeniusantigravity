@@ -84,7 +84,7 @@ export default function SelectShul() {
 
     const handleLogout = async () => {
         await supabase.auth.signOut();
-        navigate("/login");
+        navigate("/auth");
     };
 
     if (loading) {

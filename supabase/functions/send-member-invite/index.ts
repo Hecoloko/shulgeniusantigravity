@@ -22,13 +22,23 @@ const handler = async (req: Request): Promise<Response> => {
 
   try {
     const resendApiKey = Deno.env.get("RESEND_API_KEY");
-    if (!resendApiKey) {
-      console.error("[send-member-invite] RESEND_API_KEY not configured");
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+
+    if (!resendApiKey || !supabaseUrl || !supabaseServiceKey) {
+      console.error("[send-member-invite] Configuration missing", {
+        hasResend: !!resendApiKey,
+        hasUrl: !!supabaseUrl,
+        hasKey: !!supabaseServiceKey
+      });
       return new Response(
-        JSON.stringify({ error: "RESEND_API_KEY not configured" }),
+        JSON.stringify({ error: "Server configuration missing" }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
+
+    const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2");
+    const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
     const resend = new Resend(resendApiKey);
 
     const { memberEmail, memberName, shulName, signupUrl, customMessage }: InviteRequest = await req.json();
@@ -40,10 +50,115 @@ const handler = async (req: Request): Promise<Response> => {
       );
     }
 
-    console.log("Sending member invite email to:", memberEmail);
+    console.log("Processing invite for:", memberEmail);
 
-    const emailSubject = `${shulName} - You're invited to the Member Portal`;
-    const emailHtml = `
+    // Check if user already exists
+    const { data: existingUser } = await supabaseAdmin
+      .from("users")
+      .select("id")
+      .eq("email", memberEmail)
+      .maybeSingle();
+
+    const isExistingUser = !!existingUser;
+    console.log("Is existing user:", isExistingUser);
+
+    let emailSubject = "";
+    let emailHtml = "";
+
+    if (isExistingUser) {
+      // EXISTING USER TEMPLATE
+      const loginUrl = `${new URL(signupUrl).origin}/auth`; // Redirect to login/auth
+      emailSubject = `${shulName} - You have been added as a member`;
+      emailHtml = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      </head>
+      <body style="margin: 0; padding: 0; background-color: #f0f4f8; font-family: Arial, sans-serif;">
+        <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f0f4f8; padding: 20px 0;">
+          <tr>
+            <td align="center">
+              <table width="600" cellpadding="0" cellspacing="0" style="max-width: 600px; width: 100%;">
+                <!-- Header -->
+                <tr>
+                  <td align="center" style="padding: 20px 0;">
+                    <h1 style="margin: 0; color: #2563eb; font-size: 28px; font-weight: bold;">${shulName}</h1>
+                  </td>
+                </tr>
+                
+                <!-- Welcome Message -->
+                <tr>
+                  <td align="center" style="padding: 10px 0 20px;">
+                    <p style="margin: 0; color: #374151; font-size: 18px;">You have been added to the member portal!</p>
+                  </td>
+                </tr>
+                
+                <!-- Member Info Card -->
+                <tr>
+                  <td style="background-color: #ffffff; border-radius: 8px; padding: 20px; margin-bottom: 15px;">
+                    <table width="100%" cellpadding="0" cellspacing="0">
+                      <tr>
+                        <td>
+                          <p style="margin: 0 0 5px; font-size: 18px; font-weight: bold; color: #1f2937;">${memberName}</p>
+                          <p style="margin: 0; font-size: 14px; color: #6b7280;">
+                            E: <a href="mailto:${memberEmail}" style="color: #2563eb; text-decoration: none;">${memberEmail}</a>
+                          </p>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+                
+                <tr><td style="height: 15px;"></td></tr>
+                
+                <!-- Action Card -->
+                <tr>
+                  <td style="background-color: #ffffff; border-radius: 8px; padding: 20px;">
+                    <table width="100%" cellpadding="0" cellspacing="0">
+                      <tr>
+                        <td>
+                          <p style="margin: 0 0 5px; font-size: 20px; color: #374151;">Access Your Account</p>
+                          <p style="margin: 0 0 15px; font-size: 14px; color: #6b7280;">Since you already have a ShulGenius account, simply log in to access your new workspace.</p>
+                          <a href="${loginUrl}" style="display: inline-block; background-color: #1f2937; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-size: 14px; font-weight: bold;">LOG IN TO PORTAL</a>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+                
+                ${customMessage ? `
+                <tr><td style="height: 15px;"></td></tr>
+                <tr>
+                  <td style="background-color: #ffffff; border-radius: 8px; padding: 20px;">
+                    <p style="margin: 0 0 10px; font-size: 16px; color: #374151; font-weight: bold;">Notes</p>
+                    <div style="border: 1px solid #e5e7eb; border-radius: 4px; padding: 15px;">
+                      <p style="margin: 0; color: #2563eb; font-size: 14px;">${customMessage}</p>
+                    </div>
+                  </td>
+                </tr>
+                ` : ''}
+
+                 <!-- Footer -->
+                <tr>
+                  <td align="center" style="padding: 30px 20px;">
+                    <p style="margin: 0 0 10px; font-size: 12px; color: #6b7280;">
+                      If you have any questions, please contact the shul office.
+                    </p>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </body>
+      </html>
+      `;
+    } else {
+      // NEW USER TEMPLATE (Original)
+      emailSubject = `${shulName} - You're invited to the Member Portal`;
+      emailHtml = `
       <!DOCTYPE html>
       <html>
       <head>
@@ -164,6 +279,7 @@ const handler = async (req: Request): Promise<Response> => {
       </body>
       </html>
     `;
+    }
 
     const emailResponse = await resend.emails.send({
       from: `${shulName} <notifications@notifications.shulgenius.com>`,
